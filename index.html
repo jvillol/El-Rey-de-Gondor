@@ -374,6 +374,7 @@
     ];
 
     let levelUpChoices = [];
+    let pendingLevelUps = 0;
 
     const shopContinueButton = {
       x: CONFIG.width / 2 - 155,
@@ -513,6 +514,18 @@
 
       spawnParticles(aragorn.x, aragorn.y - 16, 18, [up.accent, "#ffffff", "#ffe066"], 55, 185, 2, 4.2, 0.45);
       addFloatingText(aragorn.x, aragorn.y - 54, `¡Mejora: ${up.stat}!`, up.accent, 16);
+    }
+
+    function chooseLevelUp(index) {
+      const choice = levelUpChoices[index];
+      if (!choice) return;
+      applyUpgrade(choice.id);
+      pendingLevelUps = Math.max(0, pendingLevelUps - 1);
+      if (pendingLevelUps > 0) {
+        openLevelUpMenu();
+      } else {
+        gameState = "playing";
+      }
     }
 
     function openLevelUpMenu() {
@@ -992,6 +1005,7 @@
         vitality: 0
       };
       levelUpChoices = [];
+      pendingLevelUps = 0;
 
       generateDungeon(0);
     }
@@ -1093,9 +1107,9 @@
       if (event.code === "KeyD" || event.code === "ArrowRight") keys.right = true;
 
       if (gameState === "levelup" && !event.repeat) {
-        if (event.code === "Digit1" && levelUpChoices[0]) { applyUpgrade(levelUpChoices[0].id); gameState = "playing"; return; }
-        if (event.code === "Digit2" && levelUpChoices[1]) { applyUpgrade(levelUpChoices[1].id); gameState = "playing"; return; }
-        if (event.code === "Digit3" && levelUpChoices[2]) { applyUpgrade(levelUpChoices[2].id); gameState = "playing"; return; }
+        if (event.code === "Digit1") { chooseLevelUp(0); return; }
+        if (event.code === "Digit2") { chooseLevelUp(1); return; }
+        if (event.code === "Digit3") { chooseLevelUp(2); return; }
       }
 
       if (event.code === "KeyQ" && !event.repeat) toggleWeapon();
@@ -1282,8 +1296,7 @@
           const my = (event.clientY - rect.top) * (CONFIG.height / rect.height);
           for (const c of getLevelUpCardRects()) {
             if (mx >= c.x && mx <= c.x + c.w && my >= c.y && my <= c.y + c.h) {
-              applyUpgrade(c.item.id);
-              gameState = "playing";
+              chooseLevelUp(c.index);
               break;
             }
           }
@@ -1431,15 +1444,20 @@
 
     function grantXp(amount) {
       aragorn.xp += amount;
-      if (aragorn.xp >= aragorn.xpToNext) {
+      let leveledUp = false;
+      while (aragorn.xp >= aragorn.xpToNext) {
         aragorn.xp -= aragorn.xpToNext;
         aragorn.level += 1;
         aragorn.xpToNext = Math.round(aragorn.xpToNext * 1.35);
         aragorn.maxHp += 10;
         aragorn.hp = Math.min(aragorn.maxHp, aragorn.hp + 20);
+        pendingLevelUps += 1;
+        leveledUp = true;
+      }
 
+      if (leveledUp) {
         spawnParticles(aragorn.x, aragorn.y - 16, 20, ["#ffe066", "#ffffff", "#80e5ff"], 60, 190, 2, 4.5, 0.5);
-        openLevelUpMenu();
+        addFloatingText(aragorn.x, aragorn.y - 54, `¡NIVEL ${aragorn.level}! (Mejora al despejar)`, "#ffd166", 15);
       }
     }
 
@@ -2168,6 +2186,11 @@
             : "¡Entra al portal de la victoria!";
           showBanner("¡Jefe derrotado!", nextMsg, 3.0);
         }
+      }
+
+      // Solo abrimos el menú de mejoras cuando ya no quedan enemigos en la sala
+      if (room.cleared && room.orcs.length === 0 && pendingLevelUps > 0 && gameState === "playing") {
+        openLevelUpMenu();
       }
     }
 
