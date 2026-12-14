@@ -2313,13 +2313,9 @@
         roomPortalMesh.rotation.z = worldTime * 2.5;
       }
 
-      // Cámara 3D con seguimiento suave + sacudida en impactos
-      const panX = to3DX(aragorn.x) * 0.22;
-      const panZ = to3DZ(aragorn.y) * 0.16;
-      const shakeX = screenShake > 0.2 ? (Math.random() - 0.5) * screenShake * 0.12 : 0;
-      const shakeZ = screenShake > 0.2 ? (Math.random() - 0.5) * screenShake * 0.12 : 0;
-      camera.position.set(panX + shakeX, 34, 28 + panZ + shakeZ);
-      camera.lookAt(panX * 0.55, 0, panZ * 0.55 + 1.2);
+      // Cámara 3D completamente fija para evitar cualquier mareo o balanceo del escenario
+      camera.position.set(0, 35, 29);
+      camera.lookAt(0, 0, 1.0);
 
       // Aragorn 3D
       const u = aragornMesh.userData;
