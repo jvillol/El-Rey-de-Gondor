@@ -265,27 +265,87 @@
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x0a1410);
-    scene.fog = new THREE.Fog(0x0a1410, 48, 95);
+    scene.fog = new THREE.Fog(0x0a1410, 52, 105);
 
     const camera = new THREE.PerspectiveCamera(42, CONFIG.width / CONFIG.height, 0.5, 160);
-    camera.position.set(0, 34, 28);
-    camera.lookAt(0, 0, 1.5);
+    camera.position.set(0, 35, 29);
+    camera.lookAt(0, 0, 1.0);
 
-    const ambientLight = new THREE.AmbientLight(0x628070, 0.95);
+    const ambientLight = new THREE.AmbientLight(0x628070, 0.85);
     scene.add(ambientLight);
 
-    const dirLight = new THREE.DirectionalLight(0xaad4ff, 1.25);
-    dirLight.position.set(16, 32, 14);
+    const hemiLight = new THREE.HemisphereLight(0xaad4ff, 0x1a1512, 0.65);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xaad4ff, 1.35);
+    dirLight.position.set(16, 36, 16);
     dirLight.castShadow = true;
-    dirLight.shadow.mapSize.set(1024, 1024);
-    dirLight.shadow.camera.left = -30;
-    dirLight.shadow.camera.right = 30;
-    dirLight.shadow.camera.top = 20;
-    dirLight.shadow.camera.bottom = -20;
+    dirLight.shadow.mapSize.set(2048, 2048);
+    dirLight.shadow.camera.left = -32;
+    dirLight.shadow.camera.right = 32;
+    dirLight.shadow.camera.top = 22;
+    dirLight.shadow.camera.bottom = -22;
     scene.add(dirLight);
+
+    // Texturas procedurales 3D para dar volumen y detalle real a piedra, madera y lava
+    function makeProceduralTexture(baseHex, lineHex, accentHex, style = "stone", repX = 4, repY = 4) {
+      const c = document.createElement("canvas");
+      c.width = 128;
+      c.height = 128;
+      const g = c.getContext("2d");
+      g.fillStyle = baseHex;
+      g.fillRect(0, 0, 128, 128);
+
+      if (style === "stone") {
+        // Bloques de sillería y textura rugosa
+        g.strokeStyle = lineHex;
+        g.lineWidth = 3;
+        for (let row = 0; row < 4; row++) {
+          const y = row * 32;
+          const off = (row % 2) * 32;
+          g.beginPath(); g.moveTo(0, y); g.lineTo(128, y); g.stroke();
+          for (let col = 0; col < 3; col++) {
+            const x = (col * 64 + off) % 128;
+            g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 32); g.stroke();
+          }
+        }
+        g.fillStyle = accentHex;
+        for (let i = 0; i < 45; i++) {
+          g.fillRect((i * 37) % 124, (i * 53) % 124, 3 + (i % 4), 2 + (i % 3));
+        }
+      } else if (style === "wood") {
+        g.strokeStyle = lineHex;
+        g.lineWidth = 2;
+        for (let y = 8; y < 128; y += 16) {
+          g.beginPath(); g.moveTo(0, y); g.lineTo(128, y); g.stroke();
+        }
+        g.strokeStyle = accentHex;
+        g.lineWidth = 6;
+        g.strokeRect(4, 4, 120, 120);
+        g.beginPath(); g.moveTo(6, 6); g.lineTo(122, 122); g.stroke();
+      } else if (style === "lava") {
+        // Suelo volcánico oscuro con grietas incandescentes
+        g.strokeStyle = accentHex;
+        g.lineWidth = 2.5;
+        g.beginPath();
+        g.moveTo(10, 0); g.lineTo(42, 46); g.lineTo(28, 92); g.lineTo(64, 128);
+        g.moveTo(90, 0); g.lineTo(74, 58); g.lineTo(114, 102); g.lineTo(102, 128);
+        g.stroke();
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(repX, repY);
+      return tex;
+    }
+
+    const woodCrateTex = makeProceduralTexture("#6e4926", "#3d2612", "#8f6237", "wood", 1, 1);
 
     // 4 antorchas 3D dinámicas en las esquinas
     const torchLights = [];
@@ -769,53 +829,73 @@
       const W3 = CONFIG.width * S;
       const H3 = CONFIG.height * S;
       const wt = CONFIG.wallThickness * S;
-      const wallH = 3.2;
+      const wallH = 3.6;
 
-      // Suelo principal 3D
+      // Suelo 3D con textura de losas / piedra o grietas de lava en Mordor y Moria
+      const hexStr = (h) => "#" + h.toString(16).padStart(6, "0");
+      const floorStyle = level.id >= 4 ? "lava" : "stone";
+      const floorTex = makeProceduralTexture(
+        hexStr(level.floorHex),
+        "rgba(0,0,0,0.35)",
+        level.id >= 4 ? "rgba(255,115,35,0.42)" : "rgba(255,255,255,0.06)",
+        floorStyle,
+        8,
+        5
+      );
       const floor = new THREE.Mesh(
         new THREE.BoxGeometry(W3, 0.6, H3),
-        makeMat(level.floorHex, 0.92, 0.05)
+        new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.88, metalness: 0.08 })
       );
       floor.position.set(0, -0.3, 0);
       floor.receiveShadow = true;
       roomGroup.add(floor);
 
       // Parches/losas 3D en el suelo para textura visual
-      const patchMat = makeMat(level.rockHex, 0.95, 0.04);
+      const patchMat = makeMat(level.rockHex, 0.92, 0.06);
       for (const p of room.decorations) {
-        const pm = new THREE.Mesh(new THREE.BoxGeometry(p.w * S, 0.06, p.h * S), patchMat);
-        pm.position.set(to3DX(p.x + p.w / 2), 0.02, to3DZ(p.y + p.h / 2));
+        const pm = new THREE.Mesh(new THREE.BoxGeometry(p.w * S, 0.08, p.h * S), patchMat);
+        pm.position.set(to3DX(p.x + p.w / 2), 0.03, to3DZ(p.y + p.h / 2));
         pm.receiveShadow = true;
         roomGroup.add(pm);
       }
 
-      // Muros perimetrales con huecos reales para puertas
-      const wallMat = makeMat(level.wallHex, 0.85, 0.1);
+      // Muros perimetrales con textura de piedra, cornisa y marcos arquitectónicos en puertas
+      const wallTex = makeProceduralTexture(hexStr(level.wallHex), "rgba(0,0,0,0.45)", "rgba(255,255,255,0.06)", "stone", 6, 1.5);
+      const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.82, metalness: 0.12 });
+      const trimMat = makeMat(level.rockHex, 0.65, 0.2);
       const doorW3 = CONFIG.doorSize * S;
-      const barMat = makeMat(0x8a3a32, 0.4, 0.75);
-      const openGlowMat = makeMat(0xffe89e, 0.2, 0.2, 0xffcc66, 0.85);
+      const barMat = makeMat(0x8a3a32, 0.35, 0.8);
+      const openGlowMat = makeMat(0xffe89e, 0.2, 0.2, 0xffcc66, 0.95);
 
       function addWallWithDoor(hasDoor, isHorizontal, posVal) {
         if (!hasDoor) {
-          if (isHorizontal) addBox(roomGroup, W3, wallH, wt, 0, wallH / 2, posVal, wallMat);
-          else addBox(roomGroup, wt, wallH, H3, posVal, wallH / 2, 0, wallMat);
+          if (isHorizontal) {
+            addBox(roomGroup, W3, wallH, wt, 0, wallH / 2, posVal, wallMat);
+            addBox(roomGroup, W3, 0.26, wt + 0.25, 0, wallH + 0.13, posVal, trimMat);
+          } else {
+            addBox(roomGroup, wt, wallH, H3, posVal, wallH / 2, 0, wallMat);
+            addBox(roomGroup, wt + 0.25, 0.26, H3, posVal, wallH + 0.13, 0, trimMat);
+          }
         } else {
           if (isHorizontal) {
             const seg = (W3 - doorW3) / 2;
             addBox(roomGroup, seg, wallH, wt, -(doorW3 / 2 + seg / 2), wallH / 2, posVal, wallMat);
             addBox(roomGroup, seg, wallH, wt, (doorW3 / 2 + seg / 2), wallH / 2, posVal, wallMat);
-            // Umbral luminoso
-            addBox(roomGroup, doorW3, 0.14, wt * 0.6, 0, 0.07, posVal, openGlowMat);
-            // Reja metálica (visible mientras haya enemigos)
-            const bars = addBox(roomGroup, doorW3, wallH * 0.85, 0.25, 0, wallH * 0.42, posVal, barMat);
+            // Pilares de marco de puerta
+            addBox(roomGroup, 0.65, wallH + 0.5, wt + 0.35, -doorW3 / 2, (wallH + 0.5) / 2, posVal, trimMat);
+            addBox(roomGroup, 0.65, wallH + 0.5, wt + 0.35, doorW3 / 2, (wallH + 0.5) / 2, posVal, trimMat);
+            addBox(roomGroup, doorW3, 0.16, wt * 0.65, 0, 0.08, posVal, openGlowMat);
+            const bars = addBox(roomGroup, doorW3, wallH * 0.85, 0.28, 0, wallH * 0.42, posVal, barMat);
             bars.visible = !room.cleared;
             roomDoorBars.push(bars);
           } else {
             const seg = (H3 - doorW3) / 2;
             addBox(roomGroup, wt, wallH, seg, posVal, wallH / 2, -(doorW3 / 2 + seg / 2), wallMat);
             addBox(roomGroup, wt, wallH, seg, posVal, wallH / 2, (doorW3 / 2 + seg / 2), wallMat);
-            addBox(roomGroup, wt * 0.6, 0.14, doorW3, posVal, 0.07, 0, openGlowMat);
-            const bars = addBox(roomGroup, 0.25, wallH * 0.85, doorW3, posVal, wallH * 0.42, 0, barMat);
+            addBox(roomGroup, wt + 0.35, wallH + 0.5, 0.65, posVal, (wallH + 0.5) / 2, -doorW3 / 2, trimMat);
+            addBox(roomGroup, wt + 0.35, wallH + 0.5, 0.65, posVal, (wallH + 0.5) / 2, doorW3 / 2, trimMat);
+            addBox(roomGroup, wt * 0.65, 0.16, doorW3, posVal, 0.08, 0, openGlowMat);
+            const bars = addBox(roomGroup, 0.28, wallH * 0.85, doorW3, posVal, wallH * 0.42, 0, barMat);
             bars.visible = !room.cleared;
             roomDoorBars.push(bars);
           }
@@ -827,21 +907,29 @@
       addWallWithDoor(room.doors.W, false, -(W3 / 2 - wt / 2));
       addWallWithDoor(room.doors.E, false, (W3 / 2 - wt / 2));
 
-      // Antorchas 3D en las 4 esquinas
-      const flameMat = makeMat(0xffaa33, 0.2, 0, 0xff7700, 1.8);
+      // Antorchas 3D esculpidas con brasero de hierro y doble llama
+      const ironMat = makeMat(0x282e36, 0.4, 0.78);
+      const outerFlameMat = makeMat(0xff7b1a, 0.2, 0, 0xff5500, 1.8);
+      const innerFlameMat = makeMat(0xfff3b0, 0.1, 0, 0xffd166, 2.2);
       for (const tp of torchPositions) {
-        addCyl(roomGroup, 0.16, 0.22, 2.2, tp.x, 1.1, tp.z, makeMat(0x4a301a));
-        addSphere(roomGroup, 0.3, tp.x, 2.4, tp.z, flameMat);
+        addCyl(roomGroup, 0.18, 0.3, 2.1, tp.x, 1.05, tp.z, ironMat);
+        addCyl(roomGroup, 0.48, 0.22, 0.45, tp.x, 2.2, tp.z, ironMat);
+        addSphere(roomGroup, 0.36, tp.x, 2.58, tp.z, outerFlameMat);
+        addSphere(roomGroup, 0.20, tp.x, 2.74, tp.z, innerFlameMat);
       }
 
-      // Obstáculos 3D (rocas / columnas de ruinas)
-      const obsMat = makeMat(level.rockHex, 0.88, 0.08);
+      // Obstáculos 3D como pilares antiguos con base y capitel
+      const obsMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.82, metalness: 0.12 });
       for (const obs of room.obstacles) {
-        addBox(roomGroup, obs.w * S, 2.1, obs.h * S, to3DX(obs.x + obs.w / 2), 1.05, to3DZ(obs.y + obs.h / 2), obsMat);
+        const ox = to3DX(obs.x + obs.w / 2), oz = to3DZ(obs.y + obs.h / 2);
+        const ow = obs.w * S, od = obs.h * S;
+        addBox(roomGroup, ow + 0.25, 0.35, od + 0.25, ox, 0.18, oz, trimMat);
+        addBox(roomGroup, ow, 2.1, od, ox, 1.25, oz, obsMat);
+        addBox(roomGroup, ow + 0.2, 0.28, od + 0.2, ox, 2.4, oz, trimMat);
       }
 
-      // Cajas rompibles 3D
-      const crateMat = makeMat(0x734b28, 0.85);
+      // Cajas rompibles 3D con textura de madera reforzada
+      const crateMat = new THREE.MeshStandardMaterial({ map: woodCrateTex, roughness: 0.85, metalness: 0.05 });
       for (const c of room.crates) {
         const cm = addBox(roomGroup, c.w * S, 1.25, c.h * S, to3DX(c.x + c.w / 2), 0.62, to3DZ(c.y + c.h / 2), crateMat);
         c.mesh = cm;
@@ -977,6 +1065,7 @@
     const arrows = [];
     const enemyArrows = [];
     const allyProjectiles = [];
+    const bossHazards = [];        // Zonas rojas de aviso 3D en el suelo (estilo Elden Ring)
     const particles = [];
     const effects = [];
 
@@ -1305,6 +1394,7 @@
       arrows.length = 0;
       enemyArrows.length = 0;
       allyProjectiles.length = 0;
+      bossHazards.length = 0;
       particles.length = 0;
       effects.length = 0;
 
@@ -1768,8 +1858,70 @@
       }
     }
 
+    // =========================================================================
+    // ATAQUES DE ÁREA DE JEFES ESTILO ELDEN RING (AVISO 3D EN EL SUELO)
+    // =========================================================================
+    function spawnBossAoE(x, y, radiusPx, delaySec, damage, colorHex = 0xff3b2f) {
+      const r3 = radiusPx * S;
+      const group = new THREE.Group();
+      group.position.set(to3DX(x), 0.08, to3DZ(y));
+
+      // Borde exterior que marca el alcance exacto del ataque
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(r3 - 0.16, r3, 32),
+        new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      group.add(ring);
+
+      // Disco interior que se llena progresivamente hasta detonar
+      const fill = new THREE.Mesh(
+        new THREE.CircleGeometry(r3, 32),
+        new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.28 })
+      );
+      fill.rotation.x = -Math.PI / 2;
+      fill.scale.set(0.05, 0.05, 1);
+      group.add(fill);
+
+      fxGroup.add(group);
+      bossHazards.push({ x, y, radius: radiusPx, timer: delaySec, maxTimer: delaySec, damage, colorHex, group, fill });
+    }
+
+    function updateBossHazards(dt) {
+      for (let i = bossHazards.length - 1; i >= 0; i--) {
+        const hz = bossHazards[i];
+        hz.timer -= dt;
+        const progress = Math.max(0.05, Math.min(1, 1 - hz.timer / hz.maxTimer));
+        hz.fill.scale.set(progress, progress, 1);
+
+        if (hz.timer <= 0) {
+          // Detonación del ataque de área
+          const burstColors = hz.colorHex === 0x40c097 ? ["#40c097", "#b8fff0", "#ffffff"] : ["#ff4d2e", "#ffd166", "#ffffff"];
+          spawnParticles(hz.x, hz.y, 18, burstColors);
+
+          if (Math.hypot(aragorn.x - hz.x, aragorn.y - hz.y) <= hz.radius + aragorn.radius * 0.6) {
+            damageAragorn(hz.damage, null);
+          }
+          if (companion && Math.hypot(companion.x - hz.x, companion.y - hz.y) <= hz.radius + companion.radius * 0.6) {
+            damageCompanion(hz.damage, null);
+          }
+
+          fxGroup.remove(hz.group);
+          bossHazards.splice(i, 1);
+        }
+      }
+    }
+
     function damageAragorn(amount, attackerOrc = null) {
       if (gameState !== "playing" || aragorn.invulnTimer > 0) return;
+
+      // Esquiva tipo Elden Ring (i-frames al rodar a pie con Espacio)
+      if (aragorn.dashTimer > 0 && !aragorn.mounted) {
+        addFloatingText(aragorn.x, aragorn.y, "¡Esquiva perfecta!", "#80ffdb", 14);
+        spawnParticles(aragorn.x, aragorn.y, 8, ["#80ffdb", "#ffffff"]);
+        aragorn.invulnTimer = 0.22;
+        return;
+      }
       if (aragorn.isBlocking && aragorn.weapon === "sword") {
         spawnParticles(aragorn.x, aragorn.y, 12, ["#70cbff", "#ffe066", "#ffffff"]);
         triggerShake(4.5);
@@ -1809,6 +1961,7 @@
       arrows.length = 0;
       enemyArrows.length = 0;
       allyProjectiles.length = 0;
+      bossHazards.length = 0;
       particles.length = 0;
       roomTransitionAlpha = 0.5;
 
@@ -2143,22 +2296,27 @@
         }
         orc.facing = dx >= 0 ? 1 : -1;
 
-        // Especiales de Jefes
+        // Especiales de Jefes (patrones con avisos en el suelo estilo Elden Ring)
         if (orc.role === "balrog") {
           if (!orc.phaseTwoTriggered && orc.hp <= orc.maxHp * 0.5) {
-            orc.phaseTwoTriggered = true; triggerShake(11);
-            showBanner("¡LLAMA DE UDÛN!", "El Balrog desata su furia de sombra y fuego", 2.8);
+            orc.phaseTwoTriggered = true;
+            showBanner("¡FASE 2 · LLAMA DE UDÛN!", "El Balrog desata explosiones de lava y ráfagas infernales", 2.8);
           }
           orc.specialCooldown -= dt;
           if (orc.specialCooldown <= 0) {
-            orc.specialCooldown = orc.phaseTwoTriggered ? 2.1 : 2.9;
+            orc.specialCooldown = orc.phaseTwoTriggered ? 1.9 : 2.6;
+            // Onda de fuego alrededor del Balrog + pilar de lava bajo Aragorn
+            spawnBossAoE(aragorn.x, aragorn.y, 108, 0.85, Math.round(orc.damage * 0.85), 0xff4d1a);
+            if (orc.phaseTwoTriggered) {
+              spawnBossAoE(orc.x, orc.y, 165, 1.0, Math.round(orc.damage * 0.9), 0xff881a);
+            }
             const ba = Math.atan2(dy, dx), half = orc.phaseTwoTriggered ? 3 : 2;
-            for (let k = -half; k <= half; k++) { const a = ba + k * 0.22; spawnEnemyShot(orc.x, orc.y, Math.cos(a) * 470, Math.sin(a) * 470, Math.round(orc.damage * 0.72), "fire"); }
+            for (let k = -half; k <= half; k++) { const a = ba + k * 0.22; spawnEnemyShot(orc.x, orc.y, Math.cos(a) * 480, Math.sin(a) * 480, Math.round(orc.damage * 0.72), "fire"); }
           }
         } else if (orc.role === "fell_beast") {
           if (!orc.phaseTwoTriggered && orc.hp <= orc.maxHp * 0.55) {
-            orc.phaseTwoTriggered = true; triggerShake(9);
-            showBanner("¡Grito del Rey Brujo!", "Invoca a dos Nazgûl desde las sombras", 2.8);
+            orc.phaseTwoTriggered = true;
+            showBanner("¡FASE 2 · GRITO DEL REY BRUJO!", "Invoca a dos Nazgûl y bombardea con fuego espectral", 2.8);
             const lvl = getCurrentLevel();
             for (const pos of [{ x: CONFIG.width * 0.25, y: CONFIG.height * 0.28 }, { x: CONFIG.width * 0.75, y: CONFIG.height * 0.72 }]) {
               const n = createOrcEntity(pos.x, pos.y, lvl, "nazgul", 170, "Nazgûl");
@@ -2167,23 +2325,29 @@
           }
           orc.specialCooldown -= dt;
           if (orc.specialCooldown <= 0) {
-            orc.specialCooldown = orc.phaseTwoTriggered ? 2.3 : 3.0;
+            orc.specialCooldown = orc.phaseTwoTriggered ? 2.1 : 2.8;
+            spawnBossAoE(aragorn.x, aragorn.y, 96, 0.9, Math.round(orc.damage * 0.85), 0x40c097);
             const ba = Math.atan2(dy, dx);
-            for (let k = -2; k <= 2; k++) { const a = ba + k * 0.24; spawnEnemyShot(orc.x, orc.y, Math.cos(a) * 460, Math.sin(a) * 460, Math.round(orc.damage * 0.72), k % 2 === 0 ? "fire" : "wraith"); }
+            for (let k = -2; k <= 2; k++) { const a = ba + k * 0.24; spawnEnemyShot(orc.x, orc.y, Math.cos(a) * 470, Math.sin(a) * 470, Math.round(orc.damage * 0.72), k % 2 === 0 ? "fire" : "wraith"); }
           }
         } else if (orc.role === "mumakil") {
           orc.specialCooldown -= dt;
           if (orc.specialCooldown <= 0) {
-            orc.specialCooldown = 2.1;
+            orc.specialCooldown = 2.2;
+            // Pisotón sísmico colosal alrededor del Olifante + flechas desde la torre
+            spawnBossAoE(orc.x, orc.y, 155, 0.98, Math.round(orc.damage * 0.95), 0xff5722);
             const ba = Math.atan2(dy, dx);
-            for (let k = -1; k <= 1; k++) { const a = ba + k * 0.2; spawnEnemyShot(orc.x, orc.y, Math.cos(a) * 450, Math.sin(a) * 450, Math.round(orc.damage * 0.6), "arrow"); }
+            for (let k = -1; k <= 1; k++) { const a = ba + k * 0.2; spawnEnemyShot(orc.x, orc.y, Math.cos(a) * 460, Math.sin(a) * 460, Math.round(orc.damage * 0.6), "arrow"); }
           }
         } else if (orc.role === "nazgul" || orc.role === "black_rider") {
           orc.specialCooldown -= dt;
           if (orc.specialCooldown <= 0) {
-            orc.specialCooldown = 2.6 + Math.random();
+            orc.specialCooldown = 2.4 + Math.random() * 0.8;
+            if (orc.role === "black_rider") {
+              spawnBossAoE(aragorn.x, aragorn.y, 82, 0.95, Math.round(orc.damage * 0.8), 0x40c097);
+            }
             const ba = Math.atan2(dy, dx);
-            for (let k = -1; k <= 1; k++) { const a = ba + k * 0.25; spawnEnemyShot(orc.x, orc.y, Math.cos(a) * 440, Math.sin(a) * 440, Math.round(orc.damage * 0.7), "wraith"); }
+            for (let k = -1; k <= 1; k++) { const a = ba + k * 0.25; spawnEnemyShot(orc.x, orc.y, Math.cos(a) * 450, Math.sin(a) * 450, Math.round(orc.damage * 0.7), "wraith"); }
           }
         }
 
@@ -2495,9 +2659,16 @@
       ctx.fillText(`Vida: ${aragorn.hp}/${aragorn.maxHp}   (Nv.${aragorn.level})`, barX + 6, boxY + 23);
 
       ctx.fillStyle = "#1a222d";
-      ctx.fillRect(barX, boxY + 31, barW, 6);
+      ctx.fillRect(barX, boxY + 31, barW, 5);
       ctx.fillStyle = "#ffd166";
-      ctx.fillRect(barX, boxY + 31, barW * Math.min(1, aragorn.xp / aragorn.xpToNext), 6);
+      ctx.fillRect(barX, boxY + 31, barW * Math.min(1, aragorn.xp / aragorn.xpToNext), 5);
+
+      // Barra de Esquiva (Espacio) estilo Elden Ring
+      const dodgeReadyRatio = 1 - Math.min(1, aragorn.dashCooldownTimer / getDashCooldown());
+      ctx.fillStyle = "#14202b";
+      ctx.fillRect(barX, boxY + 39, barW, 4);
+      ctx.fillStyle = dodgeReadyRatio >= 1 ? "#80ffdb" : "#4da6a6";
+      ctx.fillRect(barX, boxY + 39, barW * dodgeReadyRatio, 4);
 
       ctx.font = "600 13px 'Segoe UI', sans-serif";
       ctx.fillStyle = "#93a4b8"; ctx.fillText("Arma:", barX, boxY + 56);
@@ -2737,6 +2908,7 @@
         updateCompanion(dt);
         updateProjectiles(dt);
         updateOrcs(dt);
+        updateBossHazards(dt);
       }
       updatePickupsAndFx(dt);
 
