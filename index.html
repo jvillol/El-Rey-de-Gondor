@@ -81,8 +81,7 @@
     <span>Clic Der.</span> Bloquear &nbsp;·&nbsp;
     <span>Q</span> Arma &nbsp;·&nbsp;
     <span>Espacio</span> Esquivar / Galope &nbsp;·&nbsp;
-    <span>E</span> Caballo Brego &nbsp;·&nbsp;
-    <span>M</span> Mapa grande
+    <span>E</span> Caballo Brego
   </p>
 
   <script>
@@ -237,21 +236,74 @@
     ];
 
     // =========================================================================
-    // 2. ESTADO GLOBAL, MAPA DINÁMICO Y PERSONAJE
+    // 2. ESTADO GLOBAL, MONEDAS, TIENDA DE LA COMPAÑÍA Y PERSONAJE
     // =========================================================================
-    let gameState = "playing";     // "playing", "gameover", "victory"
+    let gameState = "playing";     // "playing", "shop", "gameover", "victory"
     let currentLevelIndex = 0;
     let worldTime = 0;
     let roomTransitionAlpha = 0;
-    let showBigMap = false;
     let screenShake = 0;
     let bannerTimer = 0;
     let bannerTitle = "";
     let bannerSubtitle = "";
     let orcsDefeated = 0;
+    let shopMessage = "";
+    let shopMessageTimer = 0;
 
     let dungeon = {};
     let currentRoomKey = "0,0";
+
+    // Acompañante de la Compañía del Anillo contratado en la tienda (dura 2 niveles)
+    let companion = null;
+    const allyProjectiles = [];
+
+    // Catálogo de la Tienda del Campamento (aparece cada 2 niveles: tras Nivel 1 y tras Nivel 3)
+    const SHOP_COMPANIONS = [
+      {
+        id: "boromir",
+        name: "Boromir",
+        title: "Capitán de Gondor",
+        cost: 40,
+        desc: "Espada y escudo · Protege cerca de ti (2 niveles)",
+        accent: "#6c8ebf"
+      },
+      {
+        id: "legolas",
+        name: "Legolas",
+        title: "Príncipe del Bosque",
+        cost: 45,
+        desc: "Flechas élficas rápidas a distancia (2 niveles)",
+        accent: "#63e6be"
+      },
+      {
+        id: "gimli",
+        name: "Gimli",
+        title: "Hijo de Glóin",
+        cost: 45,
+        desc: "Hachazos devastadores cuerpo a cuerpo (2 niveles)",
+        accent: "#e88d4f"
+      },
+      {
+        id: "gandalf",
+        name: "Gandalf el Gris",
+        title: "Mago Istari",
+        cost: 65,
+        desc: "Rayos de luz blanca y curación periódica (2 niveles)",
+        accent: "#d8ecff"
+      }
+    ];
+
+    const SHOP_SUPPLIES = [
+      { id: "arrows", name: "Carcaj (+10 flechas)", cost: 15 },
+      { id: "heal", name: "Hierba Athelas (+50 Vida)", cost: 20 }
+    ];
+
+    const shopContinueButton = {
+      x: CONFIG.width / 2 - 155,
+      y: CONFIG.height - 96,
+      width: 310,
+      height: 48
+    };
 
     const mouse = {
       x: CONFIG.width * 0.65,
@@ -282,6 +334,7 @@
       xp: 0,
       xpToNext: 100,
       level: 1,
+      coins: 0,
 
       weapon: "sword",
       isBlocking: false,
@@ -664,15 +717,47 @@
       currentRoomKey = "0,0";
       aragorn.x = CONFIG.width * 0.24;
       aragorn.y = CONFIG.height * 0.5;
+      if (companion) {
+        companion.x = aragorn.x - 36;
+        companion.y = aragorn.y + 24;
+      }
       arrows.length = 0;
       enemyArrows.length = 0;
+      allyProjectiles.length = 0;
       particles.length = 0;
       effects.length = 0;
 
       const subtitle = !aragorn.hasHorse
-        ? "Derrota a los orcos, rescata a Brego (sala dorada) y vence al Jefe (sala roja)"
-        : "Explora el mapa dinámico (M) y derrota al Jefe para avanzar";
+        ? "Sin minimapa: orientate, rescata a Brego y vence al Jefe"
+        : (companion
+          ? `${companion.name} lucha a tu lado (${companion.levelsRemaining} nv. restantes)`
+          : "Explora a ciegas las salas y derrota al Jefe para avanzar");
       showBanner(`Nivel ${levelData.id}: ${levelData.name}`, subtitle, 3.3);
+    }
+
+    function createCompanion(id) {
+      const data = SHOP_COMPANIONS.find((c) => c.id === id);
+      return {
+        id,
+        name: data.name,
+        x: aragorn.x - 36,
+        y: aragorn.y + 24,
+        radius: 15,
+        vx: 0,
+        vy: 0,
+        facing: 1,
+        walkCycle: 0,
+        attackCooldown: 0.5,
+        swingTimer: 0,
+        healTimer: 7.5,
+        levelsRemaining: 2
+      };
+    }
+
+    function enterNextDungeonLevel() {
+      gameState = "playing";
+      roomTransitionAlpha = 0.85;
+      generateDungeon(currentLevelIndex);
     }
 
     function advanceToNextLevel() {
@@ -680,18 +765,39 @@
         gameState = "victory";
         return;
       }
+
+      // Reducimos en 1 los niveles restantes del acompañante actual
+      if (companion) {
+        companion.levelsRemaining -= 1;
+        if (companion.levelsRemaining <= 0) {
+          companion = null;
+        }
+      }
+
       currentLevelIndex += 1;
-      aragorn.hp = Math.min(aragorn.maxHp, aragorn.hp + 40);
-      aragorn.arrows += 6;
-      roomTransitionAlpha = 0.85;
-      generateDungeon(currentLevelIndex);
+      aragorn.hp = Math.min(aragorn.maxHp, aragorn.hp + 35);
+      aragorn.arrows += 5;
+
+      // Cada 2 niveles (al completar Nivel 1 y al completar Nivel 3) aparece la Tienda de la Compañía
+      if (currentLevelIndex === 1 || currentLevelIndex === 3) {
+        gameState = "shop";
+        shopMessage = "Recluta a un héroe de la Compañía para los 2 siguientes niveles";
+        shopMessageTimer = 5;
+        aragorn.isBlocking = false;
+        aragorn.isChargingBow = false;
+        aragorn.bowCharge = 0;
+        return;
+      }
+
+      enterNextDungeonLevel();
     }
 
     function resetGame() {
       gameState = "playing";
       currentLevelIndex = 0;
       orcsDefeated = 0;
-      showBigMap = false;
+      companion = null;
+      allyProjectiles.length = 0;
 
       aragorn.hp = CONFIG.baseMaxHp;
       aragorn.maxHp = CONFIG.baseMaxHp;
@@ -699,6 +805,7 @@
       aragorn.xp = 0;
       aragorn.xpToNext = 100;
       aragorn.level = 1;
+      aragorn.coins = 0;
       aragorn.weapon = "sword";
       aragorn.isBlocking = false;
       aragorn.swordTimer = 0;
@@ -812,9 +919,9 @@
 
       if (event.code === "KeyQ" && !event.repeat) toggleWeapon();
       if (event.code === "KeyE" && !event.repeat) toggleMountHorse();
-      if (event.code === "KeyM" && !event.repeat && gameState === "playing") showBigMap = !showBigMap;
-      if (event.code === "Space" && !event.repeat) tryDashOrCharge();
-      if (event.code === "KeyR" && !event.repeat && gameState !== "playing") resetGame();
+      if (event.code === "Space" && !event.repeat && gameState === "playing") tryDashOrCharge();
+      if (event.code === "Enter" && !event.repeat && gameState === "shop") enterNextDungeonLevel();
+      if (event.code === "KeyR" && !event.repeat && (gameState === "gameover" || gameState === "victory")) resetGame();
     });
 
     window.addEventListener("keyup", (event) => {
@@ -832,7 +939,114 @@
 
     canvas.addEventListener("contextmenu", (event) => event.preventDefault());
 
+    function getShopCardRects() {
+      const compCards = [];
+      const cardW = 260;
+      const cardH = 185;
+      const gap = 22;
+      const startX = (CONFIG.width - (cardW * 4 + gap * 3)) / 2;
+      const startY = 175;
+      for (let i = 0; i < SHOP_COMPANIONS.length; i++) {
+        compCards.push({
+          item: SHOP_COMPANIONS[i],
+          x: startX + i * (cardW + gap),
+          y: startY,
+          w: cardW,
+          h: cardH
+        });
+      }
+
+      const supplyCards = [];
+      const supW = 310;
+      const supH = 62;
+      const supStartX = CONFIG.width / 2 - supW - 16;
+      const supY = 408;
+      for (let i = 0; i < SHOP_SUPPLIES.length; i++) {
+        supplyCards.push({
+          item: SHOP_SUPPLIES[i],
+          x: supStartX + i * (supW + 32),
+          y: supY,
+          w: supW,
+          h: supH
+        });
+      }
+      return { compCards, supplyCards };
+    }
+
+    function handleShopClick(mx, my) {
+      const { compCards, supplyCards } = getShopCardRects();
+
+      // Comprar héroe de la Compañía del Anillo (para los 2 siguientes niveles)
+      for (const c of compCards) {
+        if (mx >= c.x && mx <= c.x + c.w && my >= c.y && my <= c.y + c.h) {
+          if (companion && companion.id === c.item.id && companion.levelsRemaining === 2) {
+            shopMessage = `${c.item.name} ya está en tu grupo para los 2 siguientes niveles`;
+            shopMessageTimer = 2.5;
+            return;
+          }
+          if (aragorn.coins >= c.item.cost) {
+            aragorn.coins -= c.item.cost;
+            companion = createCompanion(c.item.id);
+            shopMessage = `¡${c.item.name} se une a tu viaje durante los próximos 2 niveles!`;
+            shopMessageTimer = 3.2;
+          } else {
+            shopMessage = `Te faltan ${c.item.cost - aragorn.coins} monedas para reclutar a ${c.item.name}`;
+            shopMessageTimer = 2.4;
+          }
+          return;
+        }
+      }
+
+      // Comprar suministros (flechas o curación)
+      for (const s of supplyCards) {
+        if (mx >= s.x && mx <= s.x + s.w && my >= s.y && my <= s.y + s.h) {
+          if (aragorn.coins < s.item.cost) {
+            shopMessage = `No tienes suficientes monedas (${s.item.cost} requeridas)`;
+            shopMessageTimer = 2.2;
+            return;
+          }
+          if (s.item.id === "arrows") {
+            aragorn.coins -= s.item.cost;
+            aragorn.arrows += 10;
+            shopMessage = "¡Compraste +10 flechas!";
+            shopMessageTimer = 2.2;
+          } else if (s.item.id === "heal") {
+            if (aragorn.hp >= aragorn.maxHp) {
+              shopMessage = "Tu vida ya está al máximo";
+              shopMessageTimer = 2.0;
+              return;
+            }
+            aragorn.coins -= s.item.cost;
+            aragorn.hp = Math.min(aragorn.maxHp, aragorn.hp + 50);
+            shopMessage = "¡Recuperaste +50 de Vida con Athelas!";
+            shopMessageTimer = 2.2;
+          }
+          return;
+        }
+      }
+
+      // Botón Continuar al siguiente nivel
+      if (
+        mx >= shopContinueButton.x &&
+        mx <= shopContinueButton.x + shopContinueButton.width &&
+        my >= shopContinueButton.y &&
+        my <= shopContinueButton.y + shopContinueButton.height
+      ) {
+        enterNextDungeonLevel();
+      }
+    }
+
     canvas.addEventListener("mousedown", (event) => {
+      if (gameState === "shop") {
+        if (event.button === 0) {
+          const rect = canvas.getBoundingClientRect();
+          const mx = (event.clientX - rect.left) * (CONFIG.width / rect.width);
+          const my = (event.clientY - rect.top) * (CONFIG.height / rect.height);
+          handleShopClick(mx, my);
+        }
+        return;
+      }
+
       if (gameState !== "playing") {
         if (event.button === 0) {
           const rect = canvas.getBoundingClientRect();
@@ -914,11 +1128,13 @@
       spawnParticles(cx, cy, 12, ["#9c6b30", "#6e471e", "#d4a96a"], 50, 170, 2, 4.2, 0.38);
       room.crates.splice(crateIndex, 1);
 
-      // Posibilidad de botín dentro de la caja
+      // Posibilidad de botín dentro de la caja (monedas, flechas o curación)
       const roll = Math.random();
-      if (roll < 0.45) {
-        room.pickups.push({ type: "arrows", x: cx, y: cy, amount: 3, bobTime: 0 });
+      if (roll < 0.42) {
+        room.pickups.push({ type: "coin", x: cx, y: cy, amount: 6, bobTime: 0 });
       } else if (roll < 0.72) {
+        room.pickups.push({ type: "arrows", x: cx, y: cy, amount: 4, bobTime: 0 });
+      } else if (roll < 0.90) {
         room.pickups.push({ type: "heal", x: cx, y: cy, amount: 20, bobTime: 0 });
       }
     }
@@ -1000,10 +1216,20 @@
         spawnParticles(orc.x, orc.y, 18, ["#6e7f59", "#3d423a", "#a34839"], 50, 185, 2.5, 4.5, 0.42);
         addFloatingText(orc.x, orc.y - 44, `+${xpGain} XP`, "#ffe89e", 13);
 
+        // Todos los enemigos sueltan monedas de oro para la Tienda de la Compañía
+        const coinDrop = orc.isBoss ? 30 : (orc.role === "brute" ? 10 : 6 + Math.floor(Math.random() * 4));
+        room.pickups.push({
+          type: "coin",
+          x: orc.x + 14,
+          y: orc.y + 4,
+          amount: coinDrop,
+          bobTime: Math.random() * Math.PI * 2
+        });
+
         if (orc.isBoss || aragorn.arrows <= 4 || Math.random() < CONFIG.arrowDropChance) {
           room.pickups.push({
             type: "arrows",
-            x: orc.x,
+            x: orc.x - 14,
             y: orc.y,
             amount: orc.isBoss ? 8 : CONFIG.arrowPickupAmount,
             bobTime: Math.random() * Math.PI * 2
@@ -1011,7 +1237,7 @@
         } else if (aragorn.hp < aragorn.maxHp * 0.78 && Math.random() < 0.48) {
           room.pickups.push({
             type: "heal",
-            x: orc.x,
+            x: orc.x - 14,
             y: orc.y,
             amount: 25,
             bobTime: Math.random() * Math.PI * 2
@@ -1092,8 +1318,14 @@
 
       arrows.length = 0;
       enemyArrows.length = 0;
+      allyProjectiles.length = 0;
       particles.length = 0;
       roomTransitionAlpha = 0.5;
+
+      if (companion) {
+        companion.x = aragorn.x - 28;
+        companion.y = aragorn.y + 18;
+      }
 
       if (nextRoom.type === "horse" && !aragorn.hasHorse) {
         showBanner("Claro de Brego", "Derrota a los orcos y acércate a tu caballo", 2.5);
@@ -1586,8 +1818,12 @@
         const item = room.pickups[i];
         item.bobTime += dt * 4.5;
 
-        if (Math.hypot(aragorn.x - item.x, aragorn.y - item.y) < aragorn.radius + 20) {
-          if (item.type === "arrows") {
+        if (Math.hypot(aragorn.x - item.x, aragorn.y - item.y) < aragorn.radius + 22) {
+          if (item.type === "coin") {
+            aragorn.coins += item.amount;
+            spawnParticles(item.x, item.y, 9, ["#ffd700", "#fff4b8", "#f0a500"], 40, 125, 1.8, 3.2, 0.3);
+            addFloatingText(item.x, item.y - 12, `+${item.amount} oro`, "#ffd700", 14);
+          } else if (item.type === "arrows") {
             aragorn.arrows += item.amount;
             spawnParticles(item.x, item.y, 8, ["#ffe066", "#fff4c2", "#d9a441"], 40, 120, 1.8, 3.2, 0.3);
             addFloatingText(item.x, item.y - 12, `+${item.amount} flechas`, "#ffe89e", 14);
@@ -1601,9 +1837,167 @@
       }
     }
 
+    // =========================================================================
+    // IA DEL ACOMPAÑANTE DE LA COMPAÑÍA DEL ANILLO (LEGOLAS, GIMLI, BOROMIR, GANDALF)
+    // =========================================================================
+    function updateCompanion(dt) {
+      if (!companion) return;
+      const room = getCurrentRoom();
+
+      if (companion.attackCooldown > 0) companion.attackCooldown = Math.max(0, companion.attackCooldown - dt);
+      if (companion.swingTimer > 0) companion.swingTimer = Math.max(0, companion.swingTimer - dt);
+
+      // Gandalf cura periódicamente a Aragorn con luz blanca
+      if (companion.id === "gandalf") {
+        companion.healTimer -= dt;
+        if (companion.healTimer <= 0) {
+          companion.healTimer = 8.0;
+          if (aragorn.hp < aragorn.maxHp) {
+            aragorn.hp = Math.min(aragorn.maxHp, aragorn.hp + 10);
+            spawnParticles(aragorn.x, aragorn.y - 14, 12, ["#ffffff", "#bfe6ff", "#ffe89e"], 40, 120, 2, 3.5, 0.35);
+            addFloatingText(aragorn.x, aragorn.y - 44, "+10 Luz de Gandalf", "#d8f0ff", 13);
+          }
+        }
+      }
+
+      let nearestOrc = null;
+      let nearestDist = Infinity;
+      for (const orc of room.orcs) {
+        const d = Math.hypot(orc.x - companion.x, orc.y - companion.y);
+        if (d < nearestDist) {
+          nearestDist = d;
+          nearestOrc = orc;
+        }
+      }
+
+      const isRanged = companion.id === "legolas" || companion.id === "gandalf";
+      let targetX = aragorn.x - aragorn.facing * 52;
+      let targetY = aragorn.y + 18;
+      let speed = 235;
+
+      if (nearestOrc) {
+        companion.facing = nearestOrc.x >= companion.x ? 1 : -1;
+
+        if (isRanged) {
+          const distToAragorn = Math.hypot(aragorn.x - companion.x, aragorn.y - companion.y);
+          if (distToAragorn > 110) {
+            targetX = aragorn.x - aragorn.facing * 56;
+            targetY = aragorn.y + 20;
+          } else if (nearestDist < 150) {
+            targetX = companion.x - (nearestOrc.x - companion.x);
+            targetY = companion.y - (nearestOrc.y - companion.y);
+          } else {
+            targetX = companion.x;
+            targetY = companion.y;
+          }
+
+          if (companion.attackCooldown <= 0 && nearestDist < 560) {
+            const angle = Math.atan2(nearestOrc.y - companion.y, nearestOrc.x - companion.x);
+            if (companion.id === "legolas") {
+              companion.attackCooldown = 0.65;
+              allyProjectiles.push({
+                x: companion.x + Math.cos(angle) * 16,
+                y: companion.y - 12 + Math.sin(angle) * 16,
+                vx: Math.cos(angle) * 760,
+                vy: Math.sin(angle) * 760,
+                damage: 22 + (aragorn.level - 1) * 3,
+                style: "elf"
+              });
+            } else {
+              companion.attackCooldown = 1.05;
+              allyProjectiles.push({
+                x: companion.x + Math.cos(angle) * 18,
+                y: companion.y - 14 + Math.sin(angle) * 18,
+                vx: Math.cos(angle) * 560,
+                vy: Math.sin(angle) * 560,
+                damage: 34 + (aragorn.level - 1) * 4,
+                style: "gandalf"
+              });
+            }
+          }
+        } else {
+          speed = companion.id === "gimli" ? 255 : 240;
+          targetX = nearestOrc.x;
+          targetY = nearestOrc.y;
+
+          if (nearestDist <= 56 && companion.attackCooldown <= 0) {
+            companion.swingTimer = 0.2;
+            companion.attackCooldown = companion.id === "gimli" ? 0.72 : 0.62;
+            const dx = nearestOrc.x - companion.x;
+            const dy = nearestOrc.y - companion.y;
+            const d = Math.hypot(dx, dy) || 1;
+            const dmg = (companion.id === "gimli" ? 32 : 24) + (aragorn.level - 1) * 4;
+            const kb = companion.id === "gimli" ? 340 : 250;
+            const idx = room.orcs.indexOf(nearestOrc);
+            const defeated = damageOrc(nearestOrc, dmg, dx / d, dy / d, kb, nearestOrc.x, nearestOrc.y - 12, "sword", false);
+            if (defeated && idx >= 0) room.orcs.splice(idx, 1);
+          }
+        }
+      } else {
+        companion.facing = aragorn.facing;
+      }
+
+      const mdx = targetX - companion.x;
+      const mdy = targetY - companion.y;
+      const mdist = Math.hypot(mdx, mdy);
+
+      if (mdist > 14) {
+        companion.vx = (mdx / mdist) * speed;
+        companion.vy = (mdy / mdist) * speed;
+        companion.x += companion.vx * dt;
+        companion.y += companion.vy * dt;
+        companion.walkCycle += dt * 11;
+      } else {
+        companion.vx = 0;
+        companion.vy = 0;
+      }
+
+      const minX = CONFIG.wallThickness + companion.radius;
+      const maxX = CONFIG.width - CONFIG.wallThickness - companion.radius;
+      const minY = CONFIG.wallThickness + companion.radius;
+      const maxY = CONFIG.height - CONFIG.wallThickness - companion.radius;
+      companion.x = Math.max(minX, Math.min(maxX, companion.x));
+      companion.y = Math.max(minY, Math.min(maxY, companion.y));
+      resolveObstacles(companion, room);
+    }
+
+    function updateAllyProjectiles(dt) {
+      const room = getCurrentRoom();
+      for (let i = allyProjectiles.length - 1; i >= 0; i--) {
+        const p = allyProjectiles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+
+        let hit = false;
+        for (let j = room.orcs.length - 1; j >= 0; j--) {
+          const orc = room.orcs[j];
+          if (Math.hypot(p.x - orc.x, p.y - (orc.y - 10)) < orc.radius + 11) {
+            const len = Math.hypot(p.vx, p.vy) || 1;
+            const bonusDmg = (p.style === "gandalf" && orc.isBoss) ? Math.round(p.damage * 1.25) : p.damage;
+            const defeated = damageOrc(orc, bonusDmg, p.vx / len, p.vy / len, 170, p.x, p.y, "arrow", p.style === "gandalf");
+            if (defeated) room.orcs.splice(j, 1);
+            allyProjectiles.splice(i, 1);
+            hit = true;
+            break;
+          }
+        }
+        if (hit) continue;
+
+        if (
+          p.x < CONFIG.wallThickness ||
+          p.x > CONFIG.width - CONFIG.wallThickness ||
+          p.y < CONFIG.wallThickness ||
+          p.y > CONFIG.height - CONFIG.wallThickness
+        ) {
+          allyProjectiles.splice(i, 1);
+        }
+      }
+    }
+
     function updateEffects(dt) {
       if (roomTransitionAlpha > 0) roomTransitionAlpha = Math.max(0, roomTransitionAlpha - dt * 2.6);
       if (bannerTimer > 0) bannerTimer = Math.max(0, bannerTimer - dt);
+      if (shopMessageTimer > 0) shopMessageTimer = Math.max(0, shopMessageTimer - dt);
       if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 26);
 
       for (let i = particles.length - 1; i >= 0; i--) {
@@ -1652,7 +2046,9 @@
       if (gameState !== "playing") return;
 
       updateAragorn(dt);
+      updateCompanion(dt);
       updateArrows(dt);
+      updateAllyProjectiles(dt);
       updateOrcs(dt);
       updatePickups(dt);
     }
@@ -2676,7 +3072,23 @@
         const bob = Math.sin(item.bobTime) * 3;
         const y = item.y + bob;
 
-        if (item.type === "arrows") {
+        if (item.type === "coin") {
+          ctx.fillStyle = "rgba(255, 215, 0, 0.28)";
+          ctx.beginPath();
+          ctx.arc(item.x, y, 14, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = "#f5b700";
+          ctx.beginPath();
+          ctx.arc(item.x, y, 7.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "#fff3b0";
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+
+          ctx.fillStyle = "#fff8cc";
+          ctx.fillRect(item.x - 1.5, y - 3.5, 3, 7);
+        } else if (item.type === "arrows") {
           ctx.fillStyle = "rgba(255, 215, 90, 0.25)";
           ctx.beginPath();
           ctx.arc(item.x, y, 16, 0, Math.PI * 2);
@@ -2787,6 +3199,203 @@
         }
         ctx.restore();
       }
+
+      // Proyectiles de acompañantes (flechas élficas de Legolas y rayos de luz de Gandalf)
+      for (const ap of allyProjectiles) {
+        const angle = Math.atan2(ap.vy, ap.vx);
+        ctx.save();
+        ctx.translate(ap.x, ap.y);
+        ctx.rotate(angle);
+        if (ap.style === "gandalf") {
+          ctx.shadowColor = "#bfe6ff";
+          ctx.shadowBlur = 12;
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 11, 5, 0, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.shadowColor = "#63e6be";
+          ctx.shadowBlur = 7;
+          ctx.strokeStyle = "#b8ffea";
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(-14, 0);
+          ctx.lineTo(8, 0);
+          ctx.stroke();
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath();
+          ctx.moveTo(12, 0);
+          ctx.lineTo(6, -3);
+          ctx.lineTo(6, 3);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+
+    function drawCompanion() {
+      if (!companion) return;
+      const isMoving = Math.hypot(companion.vx, companion.vy) > 8;
+      const stride = isMoving ? Math.sin(companion.walkCycle) * 6.5 : 0;
+      const bob = isMoving ? Math.abs(Math.cos(companion.walkCycle)) * 2 : 0;
+      const isDwarf = companion.id === "gimli";
+
+      ctx.save();
+      ctx.translate(companion.x, companion.y + 4);
+
+      ctx.fillStyle = "rgba(0, 0, 0, 0.32)";
+      ctx.beginPath();
+      ctx.ellipse(0, 2, 14, 5.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.scale(companion.facing, isDwarf ? 0.84 : 1.0);
+
+      ctx.strokeStyle = "#2b2a29";
+      ctx.lineWidth = 5;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(-2.5, -18 + bob);
+      ctx.lineTo(-3.5 - stride * 0.7, -6);
+      ctx.moveTo(2.5, -18 + bob);
+      ctx.lineTo(3.5 + stride * 0.7, -6);
+      ctx.stroke();
+
+      if (companion.id === "legolas") {
+        ctx.fillStyle = "#1d4a35";
+        ctx.beginPath();
+        ctx.moveTo(-5, -42 + bob);
+        ctx.lineTo(-15, -10);
+        ctx.lineTo(2, -12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#2d5c46";
+        ctx.fillRect(-7, -41 + bob, 14, 22);
+        ctx.fillStyle = "#f2d680";
+        ctx.beginPath();
+        ctx.moveTo(-8, -54 + bob);
+        ctx.lineTo(-10, -37 + bob);
+        ctx.lineTo(2, -40 + bob);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#f0c8a8";
+        ctx.beginPath();
+        ctx.arc(1, -50 + bob, 6.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#f5dc8e";
+        ctx.beginPath();
+        ctx.arc(0, -52 + bob, 6.5, Math.PI, Math.PI * 2.05);
+        ctx.fill();
+        ctx.strokeStyle = "#e0c270";
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.arc(10, -34 + bob, 13, -Math.PI * 0.45, Math.PI * 0.45);
+        ctx.stroke();
+      } else if (companion.id === "gimli") {
+        ctx.fillStyle = "#6e2c24";
+        ctx.fillRect(-10, -40 + bob, 20, 23);
+        ctx.strokeStyle = "#d9a441";
+        ctx.lineWidth = 1.4;
+        ctx.strokeRect(-10, -40 + bob, 20, 23);
+        ctx.fillStyle = "#e0b394";
+        ctx.beginPath();
+        ctx.arc(1, -48 + bob, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#b84b20";
+        ctx.beginPath();
+        ctx.moveTo(-6, -47 + bob);
+        ctx.lineTo(8, -47 + bob);
+        ctx.lineTo(5, -31 + bob);
+        ctx.lineTo(-3, -31 + bob);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#5a636e";
+        ctx.beginPath();
+        ctx.arc(1, -50 + bob, 7.6, Math.PI, Math.PI * 2.05);
+        ctx.fill();
+        ctx.fillStyle = "#e2b857";
+        ctx.fillRect(-6, -51 + bob, 14, 2.5);
+        ctx.save();
+        ctx.translate(9, -32 + bob);
+        ctx.rotate(companion.swingTimer > 0 ? 1.1 : -0.4);
+        ctx.fillStyle = "#4d331f";
+        ctx.fillRect(-2, -16, 3.5, 28);
+        ctx.fillStyle = "#cfd9e4";
+        ctx.fillRect(-8, -15, 16, 9);
+        ctx.restore();
+      } else if (companion.id === "gandalf") {
+        ctx.fillStyle = "#5c6670";
+        ctx.beginPath();
+        ctx.moveTo(-10, -8);
+        ctx.lineTo(-7, -42 + bob);
+        ctx.lineTo(7, -42 + bob);
+        ctx.lineTo(10, -8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#e6c3a8";
+        ctx.beginPath();
+        ctx.arc(1, -49 + bob, 6.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#eef4fa";
+        ctx.beginPath();
+        ctx.moveTo(-3, -47 + bob);
+        ctx.lineTo(7, -47 + bob);
+        ctx.lineTo(3, -32 + bob);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#454e57";
+        ctx.fillRect(-10, -54 + bob, 22, 3);
+        ctx.beginPath();
+        ctx.moveTo(-7, -54 + bob);
+        ctx.lineTo(-2, -72 + bob);
+        ctx.lineTo(7, -54 + bob);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = "#6e4e32";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(11, -6);
+        ctx.lineTo(13, -52 + bob);
+        ctx.stroke();
+        ctx.fillStyle = "#ffffff";
+        ctx.shadowColor = "#9ed8ff";
+        ctx.shadowBlur = 10;
+        ctx.beginPath();
+        ctx.arc(13, -54 + bob, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+      } else {
+        ctx.fillStyle = "#222933";
+        ctx.fillRect(-8, -42 + bob, 16, 23);
+        ctx.fillStyle = "#d9ad8b";
+        ctx.beginPath();
+        ctx.arc(1, -50 + bob, 6.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#4a3222";
+        ctx.beginPath();
+        ctx.arc(0, -52 + bob, 6.8, Math.PI, Math.PI * 2.05);
+        ctx.fill();
+        ctx.fillStyle = "#364559";
+        ctx.beginPath();
+        ctx.arc(-5, -30 + bob, 8.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#d8e3f0";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.save();
+        ctx.translate(9, -32 + bob);
+        ctx.rotate(companion.swingTimer > 0 ? 1.15 : -0.3);
+        ctx.fillStyle = "#e6eff8";
+        ctx.fillRect(0, -2, 22, 3.5);
+        ctx.restore();
+      }
+
+      ctx.restore();
+
+      ctx.font = "600 11px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#cfe3f7";
+      ctx.fillText(companion.name, companion.x, companion.y + 18);
     }
 
     function drawWeatherAndEffects() {
@@ -2848,140 +3457,13 @@
       }
     }
 
-    function drawDynamicMap(isExpanded) {
-      const level = getCurrentLevel();
-      const mapW = isExpanded ? 540 : 210;
-      const mapH = isExpanded ? 360 : 126;
-      const mapX = isExpanded ? (CONFIG.width - mapW) / 2 : CONFIG.width - mapW - 14;
-      const mapY = isExpanded ? (CONFIG.height - mapH) / 2 : 14;
-      const cellW = isExpanded ? 52 : 22;
-      const cellH = isExpanded ? 36 : 15;
-      const gap = isExpanded ? 14 : 5;
-
-      ctx.save();
-      ctx.fillStyle = isExpanded ? "rgba(6, 11, 19, 0.92)" : "rgba(8, 14, 24, 0.84)";
-      ctx.fillRect(mapX, mapY, mapW, mapH);
-      ctx.strokeStyle = "rgba(226, 207, 162, 0.55)";
-      ctx.lineWidth = isExpanded ? 2 : 1.5;
-      ctx.strokeRect(mapX, mapY, mapW, mapH);
-
-      ctx.font = isExpanded ? "700 16px 'Segoe UI', sans-serif" : "600 11.5px 'Segoe UI', sans-serif";
-      ctx.fillStyle = "#e2cfa2";
-      ctx.textAlign = "center";
-      ctx.fillText(
-        `Nivel ${level.id}: ${level.name}${isExpanded ? "  (Pulsa M para cerrar)" : ""}`,
-        mapX + mapW / 2,
-        mapY + (isExpanded ? 28 : 16)
-      );
-
-      const cur = getCurrentRoom();
-      const centerX = mapX + mapW / 2;
-      const centerY = mapY + (isExpanded ? mapH / 2 + 8 : 74);
-
-      // Primero dibujamos los pasillos de conexión entre salas descubiertas
-      ctx.strokeStyle = "rgba(226, 207, 162, 0.4)";
-      ctx.lineWidth = isExpanded ? 3 : 1.5;
-      for (const key in dungeon) {
-        const r = dungeon[key];
-        if (!r.visited) continue;
-        const cx1 = centerX + (r.gx - cur.gx) * (cellW + gap);
-        const cy1 = centerY + (r.gy - cur.gy) * (cellH + gap);
-
-        if (r.doors.E) {
-          const cx2 = cx1 + (cellW + gap);
-          if (cx1 > mapX + 12 && cx2 < mapX + mapW - 12 && cy1 > mapY + 24 && cy1 < mapY + mapH - 12) {
-            ctx.beginPath();
-            ctx.moveTo(cx1, cy1);
-            ctx.lineTo(cx2, cy1);
-            ctx.stroke();
-          }
-        }
-        if (r.doors.S) {
-          const cy2 = cy1 + (cellH + gap);
-          if (cx1 > mapX + 12 && cx1 < mapX + mapW - 12 && cy1 > mapY + 24 && cy2 < mapY + mapH - 12) {
-            ctx.beginPath();
-            ctx.moveTo(cx1, cy1);
-            ctx.lineTo(cx1, cy2);
-            ctx.stroke();
-          }
-        }
-      }
-
-      // Luego dibujamos las salas
-      for (const key in dungeon) {
-        const r = dungeon[key];
-        const isAdjacentToVisited =
-          dungeon[`${r.gx + 1},${r.gy}`]?.visited ||
-          dungeon[`${r.gx - 1},${r.gy}`]?.visited ||
-          dungeon[`${r.gx},${r.gy + 1}`]?.visited ||
-          dungeon[`${r.gx},${r.gy - 1}`]?.visited;
-
-        if (!r.visited && !isAdjacentToVisited) continue;
-
-        const rx = centerX + (r.gx - cur.gx) * (cellW + gap) - cellW / 2;
-        const ry = centerY + (r.gy - cur.gy) * (cellH + gap) - cellH / 2;
-        if (rx < mapX + 6 || rx + cellW > mapX + mapW - 6 || ry < mapY + 24 || ry + cellH > mapY + mapH - (isExpanded ? 32 : 6)) {
-          continue;
-        }
-
-        if (r.key === currentRoomKey) {
-          ctx.fillStyle = "#e2cfa2";
-        } else if (r.visited) {
-          ctx.fillStyle = r.cleared ? "#335469" : "#783838";
-        } else {
-          ctx.fillStyle = "rgba(120, 140, 165, 0.35)";
-        }
-
-        ctx.fillRect(rx, ry, cellW, cellH);
-
-        // Parpadeo sutil en tu sala actual
-        if (r.key === currentRoomKey) {
-          ctx.strokeStyle = `rgba(255, 255, 255, ${(0.5 + 0.5 * Math.sin(worldTime * 6)).toFixed(2)})`;
-          ctx.lineWidth = 2;
-          ctx.strokeRect(rx, ry, cellW, cellH);
-        }
-
-        // Marcadores especiales por tipo de sala
-        const mx = rx + cellW / 2;
-        const my = ry + cellH / 2;
-        if (r.type === "boss") {
-          ctx.fillStyle = "#ff4747";
-          ctx.beginPath();
-          ctx.arc(mx, my, isExpanded ? 6 : 3.4, 0, Math.PI * 2);
-          ctx.fill();
-        } else if (r.type === "horse" && !aragorn.hasHorse) {
-          ctx.fillStyle = "#ffd95a";
-          ctx.beginPath();
-          ctx.arc(mx, my, isExpanded ? 6 : 3.4, 0, Math.PI * 2);
-          ctx.fill();
-        } else if (r.type === "shrine" && !r.shrineUsed) {
-          ctx.fillStyle = "#51cf66";
-          ctx.beginPath();
-          ctx.arc(mx, my, isExpanded ? 5.5 : 3.2, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-
-      if (isExpanded) {
-        ctx.font = "500 12px 'Segoe UI', sans-serif";
-        ctx.fillStyle = "#b5c4d6";
-        ctx.fillText(
-          "Amarillo: Caballo Brego   ·   Verde: Santuario Curativo   ·   Rojo: Jefe del Nivel",
-          mapX + mapW / 2,
-          mapY + mapH - 12
-        );
-      }
-
-      ctx.restore();
-    }
-
     function drawHUD() {
       const boxX = 14;
       const boxY = 14;
-      const boxW = 248;
-      const boxH = 122;
+      const boxW = 264;
+      const boxH = companion ? 166 : 144;
 
-      ctx.fillStyle = "rgba(8, 14, 24, 0.84)";
+      ctx.fillStyle = "rgba(8, 14, 24, 0.85)";
       ctx.fillRect(boxX, boxY, boxW, boxH);
       ctx.strokeStyle = "rgba(226, 207, 162, 0.45)";
       ctx.lineWidth = 1.5;
@@ -3017,17 +3499,43 @@
       ctx.fillText(String(aragorn.arrows), barX + 62, boxY + 78);
 
       ctx.fillStyle = "#93a4b8";
+      ctx.fillText("Monedas:", barX + 115, boxY + 78);
+      ctx.fillStyle = "#ffd700";
+      ctx.fillText(String(aragorn.coins), barX + 184, boxY + 78);
+
+      ctx.fillStyle = "#93a4b8";
       ctx.fillText("Brego:", barX, boxY + 100);
       if (!aragorn.hasHorse) {
-        ctx.fillStyle = "#ffd95a";
-        ctx.fillText("Sala dorada en mapa", barX + 50, boxY + 100);
+        ctx.fillStyle = "#9fb3c8";
+        ctx.fillText("Explora las salas", barX + 50, boxY + 100);
       } else {
         ctx.fillStyle = aragorn.mounted ? "#ffd966" : "#a8dadc";
         ctx.fillText(aragorn.mounted ? "Montado [E]" : "A pie [E]", barX + 50, boxY + 100);
       }
 
-      drawDynamicMap(false);
-      if (showBigMap) drawDynamicMap(true);
+      if (companion) {
+        ctx.fillStyle = "#93a4b8";
+        ctx.fillText("Aliado:", barX, boxY + 122);
+        ctx.fillStyle = "#8ce99a";
+        ctx.fillText(`${companion.name} (${companion.levelsRemaining} nv.)`, barX + 52, boxY + 122);
+      }
+
+      // Indicador discreto del nivel actual arriba a la derecha (SIN minimapa)
+      const lvl = getCurrentLevel();
+      const badgeW = 285;
+      const badgeH = 34;
+      const badgeX = CONFIG.width - badgeW - 14;
+      const badgeY = 14;
+      ctx.fillStyle = "rgba(8, 14, 24, 0.82)";
+      ctx.fillRect(badgeX, badgeY, badgeW, badgeH);
+      ctx.strokeStyle = "rgba(226, 207, 162, 0.4)";
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(badgeX, badgeY, badgeW, badgeH);
+      ctx.font = "600 12.5px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#e2cfa2";
+      ctx.fillText(`Nivel ${lvl.id} · ${lvl.name}`, badgeX + badgeW / 2, badgeY + 21);
+      ctx.textAlign = "left";
 
       // Barra de vida cinematográfica de Jefe (Nazgûl, Los Nueve o El Rey Brujo)
       const room = getCurrentRoom();
@@ -3083,8 +3591,129 @@
       }
     }
 
+    function drawShop() {
+      if (gameState !== "shop") return;
+
+      const nextLvl = LEVELS[currentLevelIndex];
+      const { compCards, supplyCards } = getShopCardRects();
+
+      ctx.save();
+      ctx.fillStyle = "rgba(6, 10, 17, 0.92)";
+      ctx.fillRect(0, 0, CONFIG.width, CONFIG.height);
+
+      ctx.textAlign = "center";
+      ctx.font = "700 34px 'Segoe UI', sans-serif";
+      ctx.fillStyle = "#e2cfa2";
+      ctx.fillText("Campamento de la Compañía del Anillo", CONFIG.width / 2, 68);
+
+      ctx.font = "600 16px 'Segoe UI', sans-serif";
+      ctx.fillStyle = "#ffd700";
+      ctx.fillText(
+        `Tus monedas de oro: ${aragorn.coins}   ·   Vida: ${aragorn.hp}/${aragorn.maxHp}   ·   Flechas: ${aragorn.arrows}`,
+        CONFIG.width / 2,
+        104
+      );
+
+      ctx.font = "500 14px 'Segoe UI', sans-serif";
+      ctx.fillStyle = "#b8c7d9";
+      ctx.fillText(
+        "Haz clic para contratar a un héroe que luche a tu lado durante los 2 siguientes niveles:",
+        CONFIG.width / 2,
+        142
+      );
+
+      // Tarjetas de los 4 héroes de la Compañía
+      for (const c of compCards) {
+        const isOwned = companion && companion.id === c.item.id;
+        const canAfford = aragorn.coins >= c.item.cost;
+        const isHover = mouse.x >= c.x && mouse.x <= c.x + c.w && mouse.y >= c.y && mouse.y <= c.y + c.h;
+
+        ctx.fillStyle = isOwned ? "rgba(29, 77, 46, 0.85)" : (isHover ? "rgba(28, 42, 60, 0.95)" : "rgba(15, 23, 35, 0.92)");
+        ctx.fillRect(c.x, c.y, c.w, c.h);
+
+        ctx.strokeStyle = isOwned ? "#63e6be" : (isHover ? "#ffe066" : c.item.accent);
+        ctx.lineWidth = isHover || isOwned ? 2.5 : 1.5;
+        ctx.strokeRect(c.x, c.y, c.w, c.h);
+
+        // Emblema circular del héroe
+        ctx.fillStyle = c.item.accent;
+        ctx.beginPath();
+        ctx.arc(c.x + c.w / 2, c.y + 38, 18, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.font = "700 18px 'Segoe UI', sans-serif";
+        ctx.fillStyle = "#0b111a";
+        ctx.fillText(c.item.name[0], c.x + c.w / 2, c.y + 44);
+
+        ctx.font = "700 18px 'Segoe UI', sans-serif";
+        ctx.fillStyle = "#f4f8ff";
+        ctx.fillText(c.item.name, c.x + c.w / 2, c.y + 82);
+
+        ctx.font = "500 12px 'Segoe UI', sans-serif";
+        ctx.fillStyle = c.item.accent;
+        ctx.fillText(c.item.title, c.x + c.w / 2, c.y + 102);
+
+        ctx.font = "500 11.5px 'Segoe UI', sans-serif";
+        ctx.fillStyle = "#c8d5e3";
+        ctx.fillText(c.item.desc, c.x + c.w / 2, c.y + 130);
+
+        ctx.font = "700 15px 'Segoe UI', sans-serif";
+        ctx.fillStyle = isOwned ? "#8ce99a" : (canAfford ? "#ffd700" : "#e06c75");
+        ctx.fillText(isOwned ? "CONTRATADO (2 niveles)" : `${c.item.cost} monedas`, c.x + c.w / 2, c.y + 164);
+      }
+
+      // Tarjetas de suministros
+      for (const s of supplyCards) {
+        const canAfford = aragorn.coins >= s.item.cost;
+        const isHover = mouse.x >= s.x && mouse.x <= s.x + s.w && mouse.y >= s.y && mouse.y <= s.y + s.h;
+
+        ctx.fillStyle = isHover ? "rgba(28, 42, 60, 0.95)" : "rgba(15, 23, 35, 0.92)";
+        ctx.fillRect(s.x, s.y, s.w, s.h);
+        ctx.strokeStyle = isHover ? "#ffe066" : "rgba(226, 207, 162, 0.45)";
+        ctx.lineWidth = isHover ? 2 : 1.4;
+        ctx.strokeRect(s.x, s.y, s.w, s.h);
+
+        ctx.font = "600 15px 'Segoe UI', sans-serif";
+        ctx.fillStyle = "#f0f5fa";
+        ctx.fillText(s.item.name, s.x + s.w / 2, s.y + 27);
+
+        ctx.font = "700 14px 'Segoe UI', sans-serif";
+        ctx.fillStyle = canAfford ? "#ffd700" : "#e06c75";
+        ctx.fillText(`${s.item.cost} monedas`, s.x + s.w / 2, s.y + 49);
+      }
+
+      // Mensaje de estado de compra
+      if (shopMessageTimer > 0 && shopMessage) {
+        ctx.font = "600 15px 'Segoe UI', sans-serif";
+        ctx.fillStyle = "#ffe89e";
+        ctx.fillText(shopMessage, CONFIG.width / 2, 535);
+      }
+
+      // Botón Continuar al siguiente nivel
+      const btnHover =
+        mouse.x >= shopContinueButton.x &&
+        mouse.x <= shopContinueButton.x + shopContinueButton.width &&
+        mouse.y >= shopContinueButton.y &&
+        mouse.y <= shopContinueButton.y + shopContinueButton.height;
+
+      ctx.fillStyle = btnHover ? "#276b41" : "#1b4d2e";
+      ctx.fillRect(shopContinueButton.x, shopContinueButton.y, shopContinueButton.width, shopContinueButton.height);
+      ctx.strokeStyle = "#e2cfa2";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(shopContinueButton.x, shopContinueButton.y, shopContinueButton.width, shopContinueButton.height);
+
+      ctx.font = "700 16px 'Segoe UI', sans-serif";
+      ctx.fillStyle = "#ffffff";
+      ctx.fillText(
+        `Continuar al Nivel ${nextLvl.id} → (Enter)`,
+        CONFIG.width / 2,
+        shopContinueButton.y + 30
+      );
+
+      ctx.restore();
+    }
+
     function drawEndScreen() {
-      if (gameState === "playing") return;
+      if (gameState !== "gameover" && gameState !== "victory") return;
       const isWin = gameState === "victory";
       ctx.save();
       ctx.fillStyle = "rgba(6, 9, 15, 0.84)";
@@ -3134,6 +3763,9 @@
       }
 
       const entities = [{ kind: "aragorn", y: aragorn.y }];
+      if (companion) {
+        entities.push({ kind: "companion", y: companion.y });
+      }
       for (const orc of room.orcs) {
         entities.push({ kind: "orc", y: orc.y, ref: orc });
       }
@@ -3141,6 +3773,7 @@
 
       for (const e of entities) {
         if (e.kind === "aragorn") drawAragorn();
+        else if (e.kind === "companion") drawCompanion();
         else drawOrc(e.ref);
       }
 
@@ -3154,6 +3787,7 @@
       }
 
       drawHUD();
+      drawShop();
       drawEndScreen();
     }
 
