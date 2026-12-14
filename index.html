@@ -12,20 +12,31 @@
     }
 
     body {
-      background-color: #070b12;
+      background-color: #06090f;
       color: #d8e1eb;
       font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
-      min-height: 100vh;
+      height: 100vh;
+      width: 100vw;
+      overflow: hidden;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 12px;
+      gap: 6px;
+      padding: 6px 10px;
       user-select: none;
     }
 
+    .topbar {
+      display: flex;
+      align-items: baseline;
+      justify-content: center;
+      gap: 18px;
+      flex-wrap: wrap;
+    }
+
     h1 {
-      font-size: 1.55rem;
+      font-size: 1.25rem;
       letter-spacing: 0.14em;
       text-transform: uppercase;
       color: #e2cfa2;
@@ -33,24 +44,23 @@
     }
 
     #gameCanvas {
-      width: min(96vw, 1120px);
+      width: min(98vw, calc((100vh - 76px) * 16 / 9));
       height: auto;
-      aspect-ratio: 1120 / 650;
+      aspect-ratio: 16 / 9;
       border: 2px solid #2b3a4a;
       border-radius: 6px;
-      box-shadow: 0 12px 38px rgba(0, 0, 0, 0.8);
+      box-shadow: 0 10px 35px rgba(0, 0, 0, 0.85);
       display: block;
       background-color: #0c131d;
       cursor: crosshair;
     }
 
     .controls {
-      font-size: 0.88rem;
+      font-size: 0.82rem;
       color: #93a4b8;
       letter-spacing: 0.02em;
       text-align: center;
-      max-width: 1120px;
-      line-height: 1.5;
+      line-height: 1.35;
     }
 
     .controls span {
@@ -60,26 +70,28 @@
   </style>
 </head>
 <body>
-  <h1>El Rey de Gondor</h1>
-  <canvas id="gameCanvas" width="1120" height="650"></canvas>
+  <div class="topbar">
+    <h1>El Rey de Gondor</h1>
+  </div>
+  <canvas id="gameCanvas" width="1280" height="720"></canvas>
   <p class="controls">
-    <span>W A S D</span> Moverse en todas direcciones &nbsp;·&nbsp;
+    <span>W A S D</span> Moverse &nbsp;·&nbsp;
     <span>Ratón</span> Apuntar &nbsp;·&nbsp;
-    <span>Clic Izq.</span> Espada / Cargar Arco &nbsp;·&nbsp;
+    <span>Clic Izq.</span> Espada / Arco &nbsp;·&nbsp;
     <span>Clic Der.</span> Bloquear &nbsp;·&nbsp;
     <span>Q</span> Arma &nbsp;·&nbsp;
     <span>Espacio</span> Esquivar / Galope &nbsp;·&nbsp;
-    <span>E</span> Montar a Brego
+    <span>E</span> Caballo Brego &nbsp;·&nbsp;
+    <span>M</span> Mapa grande
   </p>
 
   <script>
     // =========================================================================
-    // 1. CONFIGURACIÓN GENERAL Y DEFINICIÓN DE LOS 4 NIVELES
+    // 1. CONFIGURACIÓN GENERAL Y NIVELES DE LA TIERRA MEDIA
     // =========================================================================
     const canvas = document.getElementById("gameCanvas");
     const ctx = canvas.getContext("2d");
 
-    // Compatibilidad segura para roundRect en cualquier navegador
     if (!ctx.roundRect) {
       ctx.roundRect = function (x, y, w, h) {
         this.rect(x, y, w, h);
@@ -87,126 +99,130 @@
     }
 
     const CONFIG = {
-      width: canvas.width,         // 1120 px
-      height: canvas.height,       // 650 px
-      wallThickness: 50,           // Grosor de los muros de cada sala
-      doorSize: 104,               // Ancho/alto de las puertas entre salas
+      width: canvas.width,         // 1280 px (HD)
+      height: canvas.height,       // 720 px (HD)
+      wallThickness: 54,
+      doorSize: 120,
 
-      // Movimiento de Aragorn (a pie y a caballo)
-      walkSpeed: 240,
-      horseSpeed: 360,
+      // Movimiento de Aragorn
+      walkSpeed: 265,
+      horseSpeed: 395,
       blockSpeedMultiplier: 0.45,
-      dashSpeed: 560,
+      dashSpeed: 620,
       dashDuration: 0.16,
-      dashCooldown: 0.85,
-      horseChargeSpeed: 640,
-      horseChargeDuration: 0.24,
-      horseChargeDamage: 24,
+      dashCooldown: 0.8,
+      horseChargeSpeed: 720,
+      horseChargeDuration: 0.25,
+      horseChargeDamage: 28,
 
-      // Vida, nivel y combate
+      // Salud y combate
       baseMaxHp: 100,
       invulnDuration: 0.55,
       swordDuration: 0.16,
-      swordCooldown: 0.30,
-      swordReach: 64,
-      baseSwordDamage: 25,
-      swordKnockback: 290,
+      swordCooldown: 0.28,
+      swordReach: 72,
+      baseSwordDamage: 26,
+      swordKnockback: 310,
 
       // Arco y flechas
       startingArrows: 15,
-      bowMaxCharge: 0.9,
-      arrowMinSpeed: 390,
-      arrowMaxSpeed: 880,
+      bowMaxCharge: 0.85,
+      arrowMinSpeed: 440,
+      arrowMaxSpeed: 960,
 
       // Enemigos
-      orcWindupTime: 0.48,
+      orcWindupTime: 0.46,
       orcAttackDuration: 0.18,
       orcAttackCooldown: 0.72,
-      arrowDropChance: 0.72,
+      arrowDropChance: 0.75,
       arrowPickupAmount: 4
     };
 
-    // Cuatro niveles temáticos de la Tierra Media con dificultad y estética propias
     const LEVELS = [
       {
         id: 1,
         name: "Bosque de los Montaraces",
-        roomCount: 7,
-        floorColor: "#1a2820",
+        roomCount: 8,
+        weather: "fireflies",
+        floorColor: "#19281f",
         floorAccent: "#22362a",
-        wallColor: "#0e1914",
-        wallTop: "#1c3326",
-        rockColor: "#323c36",
-        ambientColor: "rgba(180, 235, 190, 0.45)",
+        wallColor: "#0d1813",
+        wallTop: "#203b2c",
+        rockColor: "#333f38",
+        ambientColor: "rgba(185, 240, 195, 0.5)",
         orcHp: 55,
         orcDamage: 12,
-        orcSpeed: 96,
+        orcSpeed: 108,
         bossName: "Explorador Jefe Orco",
-        bossHp: 175
+        bossHp: 190
       },
       {
         id: 2,
         name: "Ruinas de Osgiliath",
-        roomCount: 8,
-        floorColor: "#242a33",
-        floorAccent: "#2d3540",
-        wallColor: "#141921",
-        wallTop: "#394657",
-        rockColor: "#46515e",
-        ambientColor: "rgba(180, 210, 245, 0.35)",
+        roomCount: 9,
+        weather: "mist",
+        floorColor: "#232a34",
+        floorAccent: "#2d3642",
+        wallColor: "#141922",
+        wallTop: "#3c4b5e",
+        rockColor: "#485463",
+        ambientColor: "rgba(185, 215, 248, 0.4)",
         orcHp: 72,
         orcDamage: 15,
-        orcSpeed: 108,
+        orcSpeed: 120,
         bossName: "Capitán de Osgiliath",
-        bossHp: 240
+        bossHp: 260
       },
       {
         id: 3,
         name: "Abismo de Helm",
-        roomCount: 9,
-        floorColor: "#1e222b",
-        floorAccent: "#272d38",
-        wallColor: "#11151c",
-        wallTop: "#3b4352",
-        rockColor: "#3a404a",
-        ambientColor: "rgba(170, 200, 255, 0.45)",
-        orcHp: 90,
+        roomCount: 10,
+        weather: "rain",
+        floorColor: "#1d222c",
+        floorAccent: "#272e3a",
+        wallColor: "#10141c",
+        wallTop: "#3f4959",
+        rockColor: "#3b424d",
+        ambientColor: "rgba(170, 205, 255, 0.55)",
+        orcHp: 92,
         orcDamage: 18,
-        orcSpeed: 118,
+        orcSpeed: 130,
         bossName: "Berserker Uruk-hai",
-        bossHp: 310
+        bossHp: 330
       },
       {
         id: 4,
         name: "Puerta Negra de Mordor",
-        roomCount: 9,
-        floorColor: "#241918",
-        floorAccent: "#301e1c",
-        wallColor: "#140d0c",
-        wallTop: "#4a241d",
-        rockColor: "#382826",
-        ambientColor: "rgba(255, 130, 70, 0.55)",
-        orcHp: 110,
+        roomCount: 10,
+        weather: "embers",
+        floorColor: "#241817",
+        floorAccent: "#331f1d",
+        wallColor: "#140c0b",
+        wallTop: "#572820",
+        rockColor: "#3d2a28",
+        ambientColor: "rgba(255, 130, 65, 0.65)",
+        orcHp: 112,
         orcDamage: 21,
-        orcSpeed: 126,
+        orcSpeed: 138,
         bossName: "Señor de los Orcos",
-        bossHp: 420
+        bossHp: 450
       }
     ];
 
     // =========================================================================
-    // 2. ESTADO GLOBAL DEL JUEGO, MAPA Y PERSONAJE
+    // 2. ESTADO GLOBAL, MAPA DINÁMICO Y PERSONAJE
     // =========================================================================
     let gameState = "playing";     // "playing", "gameover", "victory"
     let currentLevelIndex = 0;
     let worldTime = 0;
     let roomTransitionAlpha = 0;
+    let showBigMap = false;
+    let screenShake = 0;
     let bannerTimer = 0;
     let bannerTitle = "";
     let bannerSubtitle = "";
     let orcsDefeated = 0;
 
-    // Mapa actual estilo The Binding of Isaac: diccionario "gx,gy" -> sala
     let dungeon = {};
     let currentRoomKey = "0,0";
 
@@ -216,24 +232,23 @@
     };
 
     const restartButton = {
-      x: CONFIG.width / 2 - 105,
-      y: CONFIG.height / 2 + 54,
-      width: 210,
-      height: 44
+      x: CONFIG.width / 2 - 115,
+      y: CONFIG.height / 2 + 60,
+      width: 230,
+      height: 48
     };
 
     const aragorn = {
-      x: CONFIG.width / 2,
-      y: CONFIG.height / 2,
-      radius: 17,                  // Radio de colisión en el suelo (vista cenital 2.5D)
+      x: CONFIG.width * 0.24,
+      y: CONFIG.height * 0.5,
+      radius: 18,
       vx: 0,
       vy: 0,
-      aimAngle: 0,                 // Ángulo hacia el ratón (360°)
-      facing: 1,                   // 1 = mirando a derecha, -1 = mirando a izquierda
+      aimAngle: 0,
+      facing: 1,
       walkCycle: 0,
       cloakSway: 0,
 
-      // Salud, nivel y experiencia
       hp: CONFIG.baseMaxHp,
       maxHp: CONFIG.baseMaxHp,
       invulnTimer: 0,
@@ -241,8 +256,7 @@
       xpToNext: 100,
       level: 1,
 
-      // Combate
-      weapon: "sword",             // "sword" o "bow"
+      weapon: "sword",
       isBlocking: false,
       swordTimer: 0,
       swordCooldownTimer: 0,
@@ -252,29 +266,28 @@
       isChargingBow: false,
       bowCharge: 0,
 
-      // Esquivar / Galope con Brego
       dashTimer: 0,
       dashCooldownTimer: 0,
       dashDirX: 1,
       dashDirY: 0,
 
-      // Caballo (Brego)
       hasHorse: false,
       mounted: false
     };
 
-    const arrows = [];
+    const arrows = [];             // Flechas de Aragorn
+    const enemyArrows = [];        // Flechas de orcos arqueros
     const particles = [];
     const effects = [];
-    const ambientMotes = [];
+    const weatherMotes = [];
 
-    for (let i = 0; i < 28; i++) {
-      ambientMotes.push({
+    for (let i = 0; i < 42; i++) {
+      weatherMotes.push({
         x: Math.random() * CONFIG.width,
         y: Math.random() * CONFIG.height,
-        r: 1.1 + (i % 3) * 0.6,
-        speedX: (Math.random() - 0.5) * 14,
-        speedY: (Math.random() - 0.5) * 12,
+        r: 1.2 + (i % 3) * 0.65,
+        speedX: (Math.random() - 0.5) * 18,
+        speedY: (Math.random() - 0.5) * 16,
         phase: Math.random() * Math.PI * 2
       });
     }
@@ -291,6 +304,10 @@
       return CONFIG.baseSwordDamage + (aragorn.level - 1) * 7;
     }
 
+    function triggerShake(amount) {
+      screenShake = Math.max(screenShake, amount);
+    }
+
     function showBanner(title, subtitle, duration = 2.6) {
       bannerTitle = title;
       bannerSubtitle = subtitle;
@@ -298,93 +315,106 @@
     }
 
     // =========================================================================
-    // 3. GENERADOR DE MAPA DE SALAS (ESTILO THE BINDING OF ISAAC)
+    // 3. GENERADOR DE MAPA DINÁMICO (SALAS, CAJAS ROMPIBLES, ANTORCHAS, ENEMIGOS)
     // =========================================================================
     function createRoomDecorations(seed) {
       const patches = [];
-      let s = seed * 9301 + 49297;
+      let s = Math.abs(seed) * 9301 + 49297;
       const rand = () => {
         s = (s * 9301 + 49297) % 233280;
         return s / 233280;
       };
 
-      for (let i = 0; i < 18; i++) {
+      for (let i = 0; i < 24; i++) {
         patches.push({
-          x: CONFIG.wallThickness + 20 + rand() * (CONFIG.width - CONFIG.wallThickness * 2 - 40),
-          y: CONFIG.wallThickness + 20 + rand() * (CONFIG.height - CONFIG.wallThickness * 2 - 40),
-          w: 14 + rand() * 34,
-          h: 8 + rand() * 20
+          x: CONFIG.wallThickness + 24 + rand() * (CONFIG.width - CONFIG.wallThickness * 2 - 60),
+          y: CONFIG.wallThickness + 24 + rand() * (CONFIG.height - CONFIG.wallThickness * 2 - 50),
+          w: 18 + rand() * 44,
+          h: 10 + rand() * 26
         });
       }
       return patches;
     }
 
     function createRoomObstacles(type, seed) {
-      if (type === "start" || type === "horse") return [];
+      if (type === "start" || type === "horse" || type === "shrine") return [];
 
       const W = CONFIG.width;
       const H = CONFIG.height;
-      const obstacles = [];
       const presets = [
-        // 4 pilares simétricos
         [
-          { x: Math.round(W * 0.25), y: Math.round(H * 0.28), w: 58, h: 52 },
-          { x: Math.round(W * 0.70), y: Math.round(H * 0.28), w: 58, h: 52 },
-          { x: Math.round(W * 0.25), y: Math.round(H * 0.64), w: 58, h: 52 },
-          { x: Math.round(W * 0.70), y: Math.round(H * 0.64), w: 58, h: 52 }
+          { x: Math.round(W * 0.24), y: Math.round(H * 0.27), w: 66, h: 58 },
+          { x: Math.round(W * 0.71), y: Math.round(H * 0.27), w: 66, h: 58 },
+          { x: Math.round(W * 0.24), y: Math.round(H * 0.65), w: 66, h: 58 },
+          { x: Math.round(W * 0.71), y: Math.round(H * 0.65), w: 66, h: 58 }
         ],
-        // Rocas en diagonal
         [
-          { x: Math.round(W * 0.28), y: Math.round(H * 0.27), w: 72, h: 56 },
-          { x: Math.round(W * 0.65), y: Math.round(H * 0.63), w: 72, h: 56 }
+          { x: Math.round(W * 0.28), y: Math.round(H * 0.26), w: 84, h: 62 },
+          { x: Math.round(W * 0.65), y: Math.round(H * 0.64), w: 84, h: 62 }
         ],
-        // Dos muros de ruina laterales
         [
-          { x: Math.round(W * 0.26), y: Math.round(H * 0.43), w: 62, h: 84 },
-          { x: Math.round(W * 0.68), y: Math.round(H * 0.43), w: 62, h: 84 }
+          { x: Math.round(W * 0.27), y: Math.round(H * 0.42), w: 70, h: 96 },
+          { x: Math.round(W * 0.68), y: Math.round(H * 0.42), w: 70, h: 96 }
         ],
-        // Roca central en claro abierto
         [
-          { x: Math.round(W * 0.46), y: Math.round(H * 0.44), w: 78, h: 72 }
+          { x: Math.round(W * 0.46), y: Math.round(H * 0.44), w: 86, h: 78 }
         ]
       ];
 
       if (type === "boss") {
         return [
-          { x: Math.round(W * 0.20), y: Math.round(H * 0.26), w: 54, h: 52 },
-          { x: Math.round(W * 0.75), y: Math.round(H * 0.26), w: 54, h: 52 },
-          { x: Math.round(W * 0.20), y: Math.round(H * 0.65), w: 54, h: 52 },
-          { x: Math.round(W * 0.75), y: Math.round(H * 0.65), w: 54, h: 52 }
+          { x: Math.round(W * 0.20), y: Math.round(H * 0.24), w: 60, h: 56 },
+          { x: Math.round(W * 0.75), y: Math.round(H * 0.24), w: 60, h: 56 },
+          { x: Math.round(W * 0.20), y: Math.round(H * 0.66), w: 60, h: 56 },
+          { x: Math.round(W * 0.75), y: Math.round(H * 0.66), w: 60, h: 56 }
         ];
       }
 
       const chosen = presets[Math.abs(seed) % presets.length];
-      for (const obs of chosen) {
-        obstacles.push({ ...obs });
-      }
-      return obstacles;
+      return chosen.map((obs) => ({ ...obs }));
     }
 
-    function createOrcEntity(x, y, levelData, isBoss = false) {
+    function createRoomCrates(type) {
+      if (type === "boss") return [];
+      const crates = [];
+      const spots = [
+        { x: 120, y: 120 }, { x: CONFIG.width - 154, y: 120 },
+        { x: 120, y: CONFIG.height - 154 }, { x: CONFIG.width - 154, y: CONFIG.height - 154 }
+      ];
+      for (const sp of spots) {
+        if (Math.random() < 0.6) {
+          crates.push({ x: sp.x, y: sp.y, w: 34, h: 34, hp: 1 });
+        }
+      }
+      return crates;
+    }
+
+    function createOrcEntity(x, y, levelData, role = "warrior") {
+      const isBoss = role === "boss";
+      const isArcher = role === "archer";
       return {
         x,
         y,
-        radius: isBoss ? 24 : 16,
+        radius: isBoss ? 26 : 17,
         vx: 0,
         vy: 0,
         knockbackVx: 0,
         knockbackVy: 0,
-        speed: isBoss ? levelData.orcSpeed * 0.92 : levelData.orcSpeed * (0.9 + Math.random() * 0.22),
+        speed: isBoss
+          ? levelData.orcSpeed * 0.92
+          : (isArcher ? levelData.orcSpeed * 0.85 : levelData.orcSpeed * (0.9 + Math.random() * 0.22)),
         facing: -1,
         walkCycle: Math.random() * Math.PI * 2,
+        role,                      // "warrior", "archer", "boss"
         weaponType: isBoss ? "axe" : (Math.random() < 0.55 ? "scimitar" : "axe"),
         isBoss,
-        name: isBoss ? levelData.bossName : "Orco",
-        hp: isBoss ? levelData.bossHp : levelData.orcHp,
-        maxHp: isBoss ? levelData.bossHp : levelData.orcHp,
+        name: isBoss ? levelData.bossName : (isArcher ? "Orco Arquero" : "Orco Guerrero"),
+        hp: isBoss ? levelData.bossHp : (isArcher ? Math.round(levelData.orcHp * 0.78) : levelData.orcHp),
+        maxHp: isBoss ? levelData.bossHp : (isArcher ? Math.round(levelData.orcHp * 0.78) : levelData.orcHp),
         damage: isBoss ? Math.round(levelData.orcDamage * 1.45) : levelData.orcDamage,
-        state: "walk",             // "walk", "windup", "attack", "cooldown"
+        state: "walk",
         stateTimer: 0,
+        shootCooldown: 1.0 + Math.random() * 1.2,
         attackAngle: 0,
         hasDealtDamage: false,
         hitFlashTimer: 0,
@@ -394,23 +424,27 @@
     }
 
     function populateRoomEnemies(room, levelData) {
+      const W = CONFIG.width;
+      const H = CONFIG.height;
+
+      // ¡También ponemos 2 orcos exploradores en la sala inicial para que haya acción inmediata!
       if (room.type === "start") {
+        room.orcs.push(createOrcEntity(W * 0.74, H * 0.32, levelData, "warrior"));
+        room.orcs.push(createOrcEntity(W * 0.78, H * 0.68, levelData, "warrior"));
+        room.cleared = false;
+        return;
+      }
+
+      if (room.type === "shrine") {
+        // Santuario tranquilo con fuente de Athelas (curación completa + flechas)
+        room.shrineUsed = false;
         room.cleared = true;
         return;
       }
 
-      const W = CONFIG.width;
-      const H = CONFIG.height;
-      const spawnPoints = [
-        { x: W * 0.22, y: H * 0.24 }, { x: W * 0.78, y: H * 0.24 },
-        { x: W * 0.22, y: H * 0.76 }, { x: W * 0.78, y: H * 0.76 },
-        { x: W * 0.50, y: H * 0.22 }, { x: W * 0.50, y: H * 0.78 }
-      ];
-
       if (room.type === "horse") {
-        // Dos orcos custodiando el claro donde espera Brego
-        room.orcs.push(createOrcEntity(W * 0.26, H * 0.30, levelData, false));
-        room.orcs.push(createOrcEntity(W * 0.74, H * 0.70, levelData, false));
+        room.orcs.push(createOrcEntity(W * 0.28, H * 0.30, levelData, "warrior"));
+        room.orcs.push(createOrcEntity(W * 0.72, H * 0.70, levelData, "archer"));
         room.horsePickup = {
           x: W / 2,
           y: H / 2,
@@ -421,24 +455,31 @@
       }
 
       if (room.type === "boss") {
-        room.orcs.push(createOrcEntity(W / 2, H * 0.45, levelData, true));
-        room.orcs.push(createOrcEntity(W * 0.28, H * 0.32, levelData, false));
-        room.orcs.push(createOrcEntity(W * 0.72, H * 0.68, levelData, false));
+        room.orcs.push(createOrcEntity(W * 0.62, H * 0.50, levelData, "boss"));
+        room.orcs.push(createOrcEntity(W * 0.32, H * 0.28, levelData, "warrior"));
+        room.orcs.push(createOrcEntity(W * 0.74, H * 0.74, levelData, "archer"));
         room.cleared = false;
         return;
       }
 
-      // Sala normal de combate: entre 2 y 4 orcos (índice siempre positivo)
-      const count = 2 + Math.min(2, Math.floor(levelData.id + Math.random() * 2));
+      // Sala de combate normal: entre 3 y 5 orcos (guerreros y arqueros)
+      const spawnPoints = [
+        { x: W * 0.22, y: H * 0.24 }, { x: W * 0.78, y: H * 0.24 },
+        { x: W * 0.22, y: H * 0.76 }, { x: W * 0.78, y: H * 0.76 },
+        { x: W * 0.50, y: H * 0.22 }, { x: W * 0.50, y: H * 0.78 }
+      ];
+
+      const count = 3 + Math.min(2, Math.floor(levelData.id * 0.7 + Math.random() * 1.5));
       for (let i = 0; i < count; i++) {
         const rawIndex = i + room.gx * 2 + room.gy;
         const safeIndex = ((rawIndex % spawnPoints.length) + spawnPoints.length) % spawnPoints.length;
         const pt = spawnPoints[safeIndex];
+        const role = (i === count - 1 && Math.random() < 0.65) ? "archer" : "warrior";
         const orc = createOrcEntity(
-          pt.x + (Math.random() - 0.5) * 45,
-          pt.y + (Math.random() - 0.5) * 40,
+          pt.x + (Math.random() - 0.5) * 50,
+          pt.y + (Math.random() - 0.5) * 45,
           levelData,
-          false
+          role
         );
         resolveObstacles(orc, room);
         room.orcs.push(orc);
@@ -451,7 +492,6 @@
       const targetRooms = levelData.roomCount;
       const rooms = {};
 
-      // Empezamos siempre en (0, 0)
       const coords = [{ gx: 0, gy: 0 }];
       rooms["0,0"] = { gx: 0, gy: 0 };
 
@@ -463,7 +503,7 @@
       ];
 
       let attempts = 0;
-      while (coords.length < targetRooms && attempts < 200) {
+      while (coords.length < targetRooms && attempts < 260) {
         attempts++;
         const base = coords[Math.floor(Math.random() * coords.length)];
         const d = dirs[Math.floor(Math.random() * dirs.length)];
@@ -477,7 +517,7 @@
         }
       }
 
-      // Elegimos la sala más lejana al inicio para que sea la sala del Jefe
+      // Sala más lejana = Sala del Jefe
       let bossKey = "0,0";
       let maxDist = -1;
       for (const c of coords) {
@@ -488,7 +528,7 @@
         }
       }
 
-      // Si Aragorn todavía no tiene a Brego, creamos una Sala del Caballo en una sala distinta al inicio y al jefe
+      // Sala del Caballo (Brego) si aún no lo tienes
       let horseKey = null;
       if (!aragorn.hasHorse) {
         for (const c of coords) {
@@ -500,9 +540,18 @@
         }
       }
 
-      // Construimos los objetos completos de cada sala con sus puertas conectadas
+      // Sala Santuario curativo (una por nivel)
+      let shrineKey = null;
+      for (const c of coords) {
+        const key = `${c.gx},${c.gy}`;
+        if (key !== "0,0" && key !== bossKey && key !== horseKey) {
+          shrineKey = key;
+          break;
+        }
+      }
+
       dungeon = {};
-      let seedCounter = (levelIndex + 1) * 17;
+      let seedCounter = (levelIndex + 1) * 19 + Math.floor(Math.random() * 50);
 
       for (const c of coords) {
         const key = `${c.gx},${c.gy}`;
@@ -510,6 +559,7 @@
         if (key === "0,0") type = "start";
         else if (key === bossKey) type = "boss";
         else if (key === horseKey) type = "horse";
+        else if (key === shrineKey) type = "shrine";
 
         const room = {
           key,
@@ -517,7 +567,7 @@
           gy: c.gy,
           type,
           visited: key === "0,0",
-          cleared: type === "start",
+          cleared: false,
           doors: {
             N: Boolean(rooms[`${c.gx},${c.gy - 1}`]),
             S: Boolean(rooms[`${c.gx},${c.gy + 1}`]),
@@ -525,10 +575,12 @@
             W: Boolean(rooms[`${c.gx - 1},${c.gy}`])
           },
           obstacles: createRoomObstacles(type, seedCounter++),
+          crates: createRoomCrates(type),
           decorations: createRoomDecorations(seedCounter++),
           orcs: [],
           pickups: [],
           horsePickup: null,
+          shrineUsed: false,
           portalActive: false,
           portalDelay: 0
         };
@@ -538,16 +590,17 @@
       }
 
       currentRoomKey = "0,0";
-      aragorn.x = CONFIG.width / 2;
-      aragorn.y = CONFIG.height / 2;
+      aragorn.x = CONFIG.width * 0.24;
+      aragorn.y = CONFIG.height * 0.5;
       arrows.length = 0;
+      enemyArrows.length = 0;
       particles.length = 0;
       effects.length = 0;
 
       const subtitle = !aragorn.hasHorse
-        ? "Explora las salas, rescata a tu caballo Brego y vence al Jefe"
-        : "Explora el mapa y derrota al Jefe para seguir avanzando";
-      showBanner(`Nivel ${levelData.id}: ${levelData.name}`, subtitle, 3.2);
+        ? "Derrota a los orcos, rescata a Brego (sala dorada) y vence al Jefe (sala roja)"
+        : "Explora el mapa dinámico (M) y derrota al Jefe para avanzar";
+      showBanner(`Nivel ${levelData.id}: ${levelData.name}`, subtitle, 3.3);
     }
 
     function advanceToNextLevel() {
@@ -555,10 +608,8 @@
         gameState = "victory";
         return;
       }
-
       currentLevelIndex += 1;
-      // Al avanzar de nivel recuperas parte de la vida y algo de munición
-      aragorn.hp = Math.min(aragorn.maxHp, aragorn.hp + 35);
+      aragorn.hp = Math.min(aragorn.maxHp, aragorn.hp + 40);
       aragorn.arrows += 6;
       roomTransitionAlpha = 0.85;
       generateDungeon(currentLevelIndex);
@@ -568,6 +619,7 @@
       gameState = "playing";
       currentLevelIndex = 0;
       orcsDefeated = 0;
+      showBigMap = false;
 
       aragorn.hp = CONFIG.baseMaxHp;
       aragorn.maxHp = CONFIG.baseMaxHp;
@@ -592,14 +644,9 @@
     }
 
     // =========================================================================
-    // 4. CONTROLES (TECLADO 4 DIRECCIONES + RATÓN 360°)
+    // 4. CONTROLES (TECLADO 4 DIRECCIONES + RATÓN 360° + MAPA [M])
     // =========================================================================
-    const keys = {
-      up: false,
-      down: false,
-      left: false,
-      right: false
-    };
+    const keys = { up: false, down: false, left: false, right: false };
 
     function toggleWeapon() {
       if (gameState !== "playing") return;
@@ -613,24 +660,8 @@
       if (gameState !== "playing" || !aragorn.hasHorse) return;
       aragorn.mounted = !aragorn.mounted;
       aragorn.isBlocking = false;
-      spawnParticles(
-        aragorn.x,
-        aragorn.y + 8,
-        12,
-        ["#d9a441", "#fff2c2", "#7a5838"],
-        50,
-        150,
-        2,
-        4,
-        0.35
-      );
-      addFloatingText(
-        aragorn.x,
-        aragorn.y - 45,
-        aragorn.mounted ? "¡A lomos de Brego!" : "Desmontado",
-        "#ffe89e",
-        14
-      );
+      spawnParticles(aragorn.x, aragorn.y + 8, 12, ["#d9a441", "#fff2c2", "#7a5838"], 50, 150, 2, 4, 0.35);
+      addFloatingText(aragorn.x, aragorn.y - 48, aragorn.mounted ? "¡A lomos de Brego!" : "Desmontado", "#ffe89e", 14);
     }
 
     function tryDashOrCharge() {
@@ -652,6 +683,8 @@
       aragorn.dashTimer = aragorn.mounted ? CONFIG.horseChargeDuration : CONFIG.dashDuration;
       aragorn.dashCooldownTimer = CONFIG.dashCooldown;
 
+      if (aragorn.mounted) triggerShake(5);
+
       spawnParticles(
         aragorn.x,
         aragorn.y + 10,
@@ -667,7 +700,6 @@
 
     function trySwordAttack() {
       if (gameState !== "playing" || aragorn.isBlocking || aragorn.swordCooldownTimer > 0) return;
-
       aragorn.swordTimer = CONFIG.swordDuration;
       aragorn.swordCooldownTimer = CONFIG.swordCooldown;
       aragorn.swordSwingId += 1;
@@ -678,10 +710,7 @@
       if (gameState !== "playing" || aragorn.arrows <= 0) return;
 
       const chargeRatio = Math.min(aragorn.bowCharge / CONFIG.bowMaxCharge, 1);
-      const speed =
-        CONFIG.arrowMinSpeed +
-        (CONFIG.arrowMaxSpeed - CONFIG.arrowMinSpeed) * chargeRatio;
-
+      const speed = CONFIG.arrowMinSpeed + (CONFIG.arrowMaxSpeed - CONFIG.arrowMinSpeed) * chargeRatio;
       const angle = aragorn.aimAngle;
       const spawnDist = aragorn.mounted ? 24 : 18;
 
@@ -690,8 +719,8 @@
         y: aragorn.y - (aragorn.mounted ? 14 : 6) + Math.sin(angle) * spawnDist,
         vx: Math.cos(angle) * speed,
         vy: Math.sin(angle) * speed,
-        damage: Math.round((16 + 32 * chargeRatio) + (aragorn.level - 1) * 4),
-        isCrit: chargeRatio >= 0.9,
+        damage: Math.round(18 + 34 * chargeRatio + (aragorn.level - 1) * 4),
+        isCrit: chargeRatio >= 0.88,
         active: true,
         stuckTimer: 0
       });
@@ -711,11 +740,9 @@
 
       if (event.code === "KeyQ" && !event.repeat) toggleWeapon();
       if (event.code === "KeyE" && !event.repeat) toggleMountHorse();
+      if (event.code === "KeyM" && !event.repeat && gameState === "playing") showBigMap = !showBigMap;
       if (event.code === "Space" && !event.repeat) tryDashOrCharge();
-
-      if (event.code === "KeyR" && !event.repeat && gameState !== "playing") {
-        resetGame();
-      }
+      if (event.code === "KeyR" && !event.repeat && gameState !== "playing") resetGame();
     });
 
     window.addEventListener("keyup", (event) => {
@@ -731,9 +758,7 @@
       mouse.y = (event.clientY - rect.top) * (CONFIG.height / rect.height);
     });
 
-    canvas.addEventListener("contextmenu", (event) => {
-      event.preventDefault();
-    });
+    canvas.addEventListener("contextmenu", (event) => event.preventDefault());
 
     canvas.addEventListener("mousedown", (event) => {
       if (gameState !== "playing") {
@@ -754,16 +779,13 @@
       }
 
       if (event.button === 0) {
-        if (aragorn.weapon === "sword") {
-          trySwordAttack();
-        } else if (aragorn.weapon === "bow" && aragorn.arrows > 0) {
+        if (aragorn.weapon === "sword") trySwordAttack();
+        else if (aragorn.weapon === "bow" && aragorn.arrows > 0) {
           aragorn.isChargingBow = true;
           aragorn.bowCharge = 0;
         }
-      } else if (event.button === 2) {
-        if (aragorn.weapon === "sword") {
-          aragorn.isBlocking = true;
-        }
+      } else if (event.button === 2 && aragorn.weapon === "sword") {
+        aragorn.isBlocking = true;
       }
     });
 
@@ -778,17 +800,14 @@
     });
 
     window.addEventListener("blur", () => {
-      keys.up = false;
-      keys.down = false;
-      keys.left = false;
-      keys.right = false;
+      keys.up = keys.down = keys.left = keys.right = false;
       aragorn.isBlocking = false;
       aragorn.isChargingBow = false;
       aragorn.bowCharge = 0;
     });
 
     // =========================================================================
-    // 5. UTILIDADES DE COLISIÓN, PARTÍCULAS Y COMBATE
+    // 5. UTILIDADES DE COLISIÓN, CAJAS ROMPIBLES, PARTÍCULAS Y COMBATE
     // =========================================================================
     function circleRectCollision(cx, cy, r, rect) {
       const closestX = Math.max(rect.x, Math.min(cx, rect.x + rect.w));
@@ -799,7 +818,8 @@
     }
 
     function resolveObstacles(entity, room) {
-      for (const obs of room.obstacles) {
+      const solids = room.obstacles.concat(room.crates);
+      for (const obs of solids) {
         const closestX = Math.max(obs.x, Math.min(entity.x, obs.x + obs.w));
         const closestY = Math.max(obs.y, Math.min(entity.y, obs.y + obs.h));
         const dx = entity.x - closestX;
@@ -812,6 +832,22 @@
           entity.x += (dx / dist) * overlap;
           entity.y += (dy / dist) * overlap;
         }
+      }
+    }
+
+    function breakCrate(room, crateIndex) {
+      const crate = room.crates[crateIndex];
+      const cx = crate.x + crate.w / 2;
+      const cy = crate.y + crate.h / 2;
+      spawnParticles(cx, cy, 12, ["#9c6b30", "#6e471e", "#d4a96a"], 50, 170, 2, 4.2, 0.38);
+      room.crates.splice(crateIndex, 1);
+
+      // Posibilidad de botín dentro de la caja
+      const roll = Math.random();
+      if (roll < 0.45) {
+        room.pickups.push({ type: "arrows", x: cx, y: cy, amount: 3, bobTime: 0 });
+      } else if (roll < 0.72) {
+        room.pickups.push({ type: "heal", x: cx, y: cy, amount: 20, bobTime: 0 });
       }
     }
 
@@ -848,13 +884,7 @@
     }
 
     function addBlockWave(x, y) {
-      effects.push({
-        type: "block",
-        x,
-        y,
-        timer: 0.24,
-        maxTimer: 0.24
-      });
+      effects.push({ type: "block", x, y, timer: 0.24, maxTimer: 0.24 });
     }
 
     function grantXp(amount) {
@@ -864,56 +894,40 @@
         aragorn.level += 1;
         aragorn.xpToNext = Math.round(aragorn.xpToNext * 1.35);
         aragorn.maxHp += 15;
-        aragorn.hp = Math.min(aragorn.maxHp, aragorn.hp + 25);
+        aragorn.hp = Math.min(aragorn.maxHp, aragorn.hp + 30);
 
-        spawnParticles(
-          aragorn.x,
-          aragorn.y - 16,
-          18,
-          ["#ffe066", "#ffffff", "#80e5ff"],
-          60,
-          190,
-          2,
-          4.5,
-          0.5
-        );
-        addFloatingText(aragorn.x, aragorn.y - 52, `¡SUBES A NIVEL ${aragorn.level}!`, "#ffd166", 16);
+        spawnParticles(aragorn.x, aragorn.y - 16, 20, ["#ffe066", "#ffffff", "#80e5ff"], 60, 190, 2, 4.5, 0.5);
+        addFloatingText(aragorn.x, aragorn.y - 54, `¡SUBES A NIVEL ${aragorn.level}!`, "#ffd166", 17);
       }
     }
 
     function damageOrc(orc, amount, knockDirX, knockDirY, knockForce, hitX, hitY, source = "sword", isCrit = false) {
       orc.hp -= amount;
       orc.hitFlashTimer = 0.14;
-      const kbFactor = orc.isBoss ? 0.45 : 1.0;
+      const kbFactor = orc.isBoss ? 0.42 : 1.0;
       orc.knockbackVx = knockDirX * knockForce * kbFactor;
       orc.knockbackVy = knockDirY * knockForce * kbFactor;
+      triggerShake(source === "horse" ? 6 : 3.5);
 
       if (source === "sword") {
-        spawnParticles(hitX, hitY, 12, ["#ffffff", "#d8ecff", "#ffe28a", "#9ec5e8"], 70, 210, 2, 4, 0.32);
+        spawnParticles(hitX, hitY, 12, ["#ffffff", "#d8ecff", "#ffe28a", "#9ec5e8"], 70, 220, 2, 4, 0.32);
       } else if (source === "horse") {
-        spawnParticles(hitX, hitY, 14, ["#ffe066", "#d9a441", "#ffffff"], 80, 230, 2.2, 4.2, 0.35);
+        spawnParticles(hitX, hitY, 16, ["#ffe066", "#d9a441", "#ffffff"], 80, 240, 2.2, 4.2, 0.36);
       } else {
-        spawnParticles(hitX, hitY, 10, ["#fff0b8", "#d9a441", "#e6eef8", "#8fa876"], 60, 185, 1.8, 3.6, 0.3);
+        spawnParticles(hitX, hitY, 10, ["#fff0b8", "#d9a441", "#e6eef8", "#8fa876"], 60, 190, 1.8, 3.6, 0.3);
       }
 
-      addFloatingText(
-        orc.x,
-        orc.y - 28,
-        `-${amount}`,
-        isCrit ? "#ffd166" : "#ff857a",
-        isCrit ? 16 : 14
-      );
+      addFloatingText(orc.x, orc.y - 28, `-${amount}`, isCrit ? "#ffd166" : "#ff857a", isCrit ? 16 : 14);
 
       if (orc.hp <= 0) {
         const room = getCurrentRoom();
-        const xpGain = orc.isBoss ? 75 : 25;
+        const xpGain = orc.isBoss ? 80 : 25;
         orcsDefeated += 1;
         grantXp(xpGain);
 
-        spawnParticles(orc.x, orc.y, 16, ["#6e7f59", "#3d423a", "#a34839"], 50, 180, 2.5, 4.5, 0.42);
+        spawnParticles(orc.x, orc.y, 18, ["#6e7f59", "#3d423a", "#a34839"], 50, 185, 2.5, 4.5, 0.42);
         addFloatingText(orc.x, orc.y - 44, `+${xpGain} XP`, "#ffe89e", 13);
 
-        // Soltar carcaj de flechas o hierba curativa Athelas
         if (orc.isBoss || aragorn.arrows <= 4 || Math.random() < CONFIG.arrowDropChance) {
           room.pickups.push({
             type: "arrows",
@@ -922,7 +936,7 @@
             amount: orc.isBoss ? 8 : CONFIG.arrowPickupAmount,
             bobTime: Math.random() * Math.PI * 2
           });
-        } else if (aragorn.hp < aragorn.maxHp * 0.75 && Math.random() < 0.45) {
+        } else if (aragorn.hp < aragorn.maxHp * 0.78 && Math.random() < 0.48) {
           room.pickups.push({
             type: "heal",
             x: orc.x,
@@ -936,28 +950,31 @@
       return false;
     }
 
-    function damageAragorn(amount, attackerOrc) {
+    function damageAragorn(amount, attackerOrc = null) {
       if (gameState !== "playing" || aragorn.invulnTimer > 0) return;
 
-      // Bloqueo con espada (clic derecho)
       if (aragorn.isBlocking && aragorn.weapon === "sword") {
         const sparkX = aragorn.x + Math.cos(aragorn.aimAngle) * 20;
         const sparkY = aragorn.y - 12 + Math.sin(aragorn.aimAngle) * 20;
         addBlockWave(sparkX, sparkY);
-        spawnParticles(sparkX, sparkY, 15, ["#70cbff", "#ffe066", "#ffffff", "#4da6ff"], 90, 240, 2, 4.2, 0.36);
+        spawnParticles(sparkX, sparkY, 16, ["#70cbff", "#ffe066", "#ffffff", "#4da6ff"], 90, 240, 2, 4.2, 0.36);
+        triggerShake(4.5);
 
-        const dx = attackerOrc.x - aragorn.x;
-        const dy = attackerOrc.y - aragorn.y;
-        const dist = Math.hypot(dx, dy) || 1;
-        attackerOrc.knockbackVx = (dx / dist) * 220;
-        attackerOrc.knockbackVy = (dy / dist) * 220;
+        if (attackerOrc) {
+          const dx = attackerOrc.x - aragorn.x;
+          const dy = attackerOrc.y - aragorn.y;
+          const dist = Math.hypot(dx, dy) || 1;
+          attackerOrc.knockbackVx = (dx / dist) * 230;
+          attackerOrc.knockbackVy = (dy / dist) * 230;
+        }
         return;
       }
 
       aragorn.hp = Math.max(0, aragorn.hp - amount);
       aragorn.invulnTimer = CONFIG.invulnDuration;
+      triggerShake(6);
 
-      spawnParticles(aragorn.x, aragorn.y - 12, 10, ["#ff6b6b", "#ffd166", "#ffffff"], 60, 170, 2, 3.5, 0.3);
+      spawnParticles(aragorn.x, aragorn.y - 12, 12, ["#ff6b6b", "#ffd166", "#ffffff"], 60, 175, 2, 3.5, 0.3);
 
       if (aragorn.hp <= 0) {
         gameState = "gameover";
@@ -968,7 +985,7 @@
     }
 
     // =========================================================================
-    // 6. CAMBIO DE SALAS (PUERTAS N / S / E / O)
+    // 6. CAMBIO DE SALAS
     // =========================================================================
     function enterRoom(dir) {
       const room = getCurrentRoom();
@@ -986,8 +1003,7 @@
       const nextRoom = getCurrentRoom();
       nextRoom.visited = true;
 
-      // Colocamos a Aragorn entrando por la puerta opuesta con margen seguro
-      const margin = CONFIG.wallThickness + 28;
+      const margin = CONFIG.wallThickness + 36;
       if (dir === "N") {
         aragorn.x = CONFIG.width / 2;
         aragorn.y = CONFIG.height - margin;
@@ -1003,13 +1019,16 @@
       }
 
       arrows.length = 0;
+      enemyArrows.length = 0;
       particles.length = 0;
       roomTransitionAlpha = 0.5;
 
       if (nextRoom.type === "horse" && !aragorn.hasHorse) {
-        showBanner("Claro de Brego", "Derrota a los orcos y acércate a tu caballo", 2.4);
+        showBanner("Claro de Brego", "Derrota a los orcos y acércate a tu caballo", 2.5);
+      } else if (nextRoom.type === "shrine" && !nextRoom.shrineUsed) {
+        showBanner("Santuario de Athelas", "Acércate a la fuente central para curarte", 2.3);
       } else if (nextRoom.type === "boss" && !nextRoom.cleared) {
-        showBanner(getCurrentLevel().bossName, "¡Derrota al Jefe para avanzar de nivel!", 2.5);
+        showBanner(getCurrentLevel().bossName, "¡Derrota al Jefe para abrir el portal al siguiente nivel!", 2.6);
       }
     }
 
@@ -1019,7 +1038,6 @@
     function updateAragorn(dt) {
       const room = getCurrentRoom();
 
-      // Apuntado 360° hacia el cursor del ratón
       aragorn.aimAngle = Math.atan2(mouse.y - (aragorn.y - 12), mouse.x - aragorn.x);
       aragorn.facing = Math.cos(aragorn.aimAngle) >= 0 ? 1 : -1;
 
@@ -1032,15 +1050,26 @@
         aragorn.bowCharge = Math.min(CONFIG.bowMaxCharge, aragorn.bowCharge + dt);
       }
 
-      // Movimiento libre en cualquier dirección (W/A/S/D)
+      // Romper cajas cercanas con el espadazo
+      if (aragorn.swordTimer > 0) {
+        for (let i = room.crates.length - 1; i >= 0; i--) {
+          const c = room.crates[i];
+          const cx = c.x + c.w / 2;
+          const cy = c.y + c.h / 2;
+          if (Math.hypot(cx - aragorn.x, cy - aragorn.y) < CONFIG.swordReach + 18) {
+            breakCrate(room, i);
+          }
+        }
+      }
+
       if (aragorn.dashTimer > 0) {
         aragorn.dashTimer = Math.max(0, aragorn.dashTimer - dt);
         const speed = aragorn.mounted ? CONFIG.horseChargeSpeed : CONFIG.dashSpeed;
         aragorn.vx = aragorn.dashDirX * speed;
         aragorn.vy = aragorn.dashDirY * speed;
 
-        if (aragorn.mounted && Math.random() < 0.65) {
-          spawnParticles(aragorn.x, aragorn.y + 12, 1, ["#cbb084", "#877255"], 20, 60, 2, 3.5, 0.25);
+        if (aragorn.mounted && Math.random() < 0.7) {
+          spawnParticles(aragorn.x, aragorn.y + 12, 1, ["#cbb084", "#877255"], 20, 65, 2, 3.8, 0.25);
         }
       } else {
         let moveX = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
@@ -1054,7 +1083,6 @@
 
         const baseSpeed = aragorn.mounted ? CONFIG.horseSpeed : CONFIG.walkSpeed;
         const speed = aragorn.isBlocking ? baseSpeed * CONFIG.blockSpeedMultiplier : baseSpeed;
-
         aragorn.vx = moveX * speed;
         aragorn.vy = moveY * speed;
       }
@@ -1063,84 +1091,62 @@
       aragorn.y += aragorn.vy * dt;
 
       const movingSpeed = Math.hypot(aragorn.vx, aragorn.vy);
-      if (movingSpeed > 10) {
-        aragorn.walkCycle += dt * (aragorn.mounted ? 14 : 11);
-      } else {
-        aragorn.walkCycle += dt * 1.8;
-      }
+      aragorn.walkCycle += dt * (movingSpeed > 10 ? (aragorn.mounted ? 14 : 11) : 1.8);
       const targetSway = movingSpeed > 10 ? (aragorn.mounted ? 1.35 : 1.0) : 0.25;
       aragorn.cloakSway += (targetSway - aragorn.cloakSway) * Math.min(1, 10 * dt);
 
-      // Comprobar paso por puertas abiertas si la sala está despejada
+      // Puertas abiertas: transición fluida al acercarte al hueco
       const halfDoor = CONFIG.doorSize / 2;
-      const inVertDoor = Math.abs(aragorn.x - CONFIG.width / 2) < halfDoor - 8;
-      const inHorizDoor = Math.abs(aragorn.y - CONFIG.height / 2) < halfDoor - 8;
+      const inVertDoor = Math.abs(aragorn.x - CONFIG.width / 2) < halfDoor - 10;
+      const inHorizDoor = Math.abs(aragorn.y - CONFIG.height / 2) < halfDoor - 10;
 
       if (room.cleared) {
-        if (room.doors.N && inVertDoor && aragorn.y < CONFIG.wallThickness - 4) {
-          enterRoom("N");
-          return;
-        }
-        if (room.doors.S && inVertDoor && aragorn.y > CONFIG.height - CONFIG.wallThickness + 4) {
-          enterRoom("S");
-          return;
-        }
-        if (room.doors.W && inHorizDoor && aragorn.x < CONFIG.wallThickness - 4) {
-          enterRoom("W");
-          return;
-        }
-        if (room.doors.E && inHorizDoor && aragorn.x > CONFIG.width - CONFIG.wallThickness + 4) {
-          enterRoom("E");
-          return;
-        }
+        if (room.doors.N && inVertDoor && aragorn.y < CONFIG.wallThickness + 10) { enterRoom("N"); return; }
+        if (room.doors.S && inVertDoor && aragorn.y > CONFIG.height - CONFIG.wallThickness - 10) { enterRoom("S"); return; }
+        if (room.doors.W && inHorizDoor && aragorn.x < CONFIG.wallThickness + 10) { enterRoom("W"); return; }
+        if (room.doors.E && inHorizDoor && aragorn.x > CONFIG.width - CONFIG.wallThickness - 10) { enterRoom("E"); return; }
       }
 
-      // Colisión con los 4 muros de la sala
       const minX = CONFIG.wallThickness + aragorn.radius;
       const maxX = CONFIG.width - CONFIG.wallThickness - aragorn.radius;
       const minY = CONFIG.wallThickness + aragorn.radius;
       const maxY = CONFIG.height - CONFIG.wallThickness - aragorn.radius;
 
-      // Permitimos adentrarse ligeramente en el hueco de la puerta si está abierta
       if (!(room.cleared && room.doors.W && inHorizDoor) && aragorn.x < minX) aragorn.x = minX;
       if (!(room.cleared && room.doors.E && inHorizDoor) && aragorn.x > maxX) aragorn.x = maxX;
       if (!(room.cleared && room.doors.N && inVertDoor) && aragorn.y < minY) aragorn.y = minY;
       if (!(room.cleared && room.doors.S && inVertDoor) && aragorn.y > maxY) aragorn.y = maxY;
 
-      // Colisión con rocas y pilares interiores
       resolveObstacles(aragorn, room);
 
-      // Comprobar si consigue el caballo (Brego) en su sala especial
+      // Conseguir a Brego
       if (room.horsePickup && !room.horsePickup.collected) {
-        const distHorse = Math.hypot(aragorn.x - room.horsePickup.x, aragorn.y - room.horsePickup.y);
-        if (distHorse < 46) {
+        if (Math.hypot(aragorn.x - room.horsePickup.x, aragorn.y - room.horsePickup.y) < 52) {
           room.horsePickup.collected = true;
           aragorn.hasHorse = true;
           aragorn.mounted = true;
-          spawnParticles(
-            room.horsePickup.x,
-            room.horsePickup.y,
-            22,
-            ["#ffe066", "#ffffff", "#d9a441"],
-            60,
-            210,
-            2,
-            4.5,
-            0.5
-          );
+          spawnParticles(room.horsePickup.x, room.horsePickup.y, 24, ["#ffe066", "#ffffff", "#d9a441"], 60, 220, 2, 4.5, 0.5);
           showBanner("¡Has conseguido a Brego!", "Pulsa E para montar/desmontar · Espacio para embestir al galope", 3.4);
         }
       }
 
-      // Comprobar si pisa el portal de salida en la sala del Jefe para pasar al siguiente nivel
+      // Santuario de Athelas
+      if (room.type === "shrine" && !room.shrineUsed) {
+        if (Math.hypot(aragorn.x - CONFIG.width / 2, aragorn.y - CONFIG.height / 2) < 42) {
+          room.shrineUsed = true;
+          aragorn.hp = aragorn.maxHp;
+          aragorn.arrows += 8;
+          spawnParticles(CONFIG.width / 2, CONFIG.height / 2, 22, ["#63e6be", "#ffffff", "#ffe066"], 50, 190, 2, 4, 0.5);
+          addFloatingText(aragorn.x, aragorn.y - 45, "¡Vida al máximo y +8 flechas!", "#8ce99a", 16);
+        }
+      }
+
+      // Portal al siguiente nivel
       if (room.portalActive) {
         if (room.portalDelay > 0) {
           room.portalDelay = Math.max(0, room.portalDelay - dt);
-        } else {
-          const distPortal = Math.hypot(aragorn.x - CONFIG.width / 2, aragorn.y - CONFIG.height / 2);
-          if (distPortal < 32) {
-            advanceToNextLevel();
-          }
+        } else if (Math.hypot(aragorn.x - CONFIG.width / 2, aragorn.y - CONFIG.height / 2) < 36) {
+          advanceToNextLevel();
         }
       }
     }
@@ -1148,9 +1154,9 @@
     function updateArrows(dt) {
       const room = getCurrentRoom();
 
+      // Flechas de Aragorn
       for (let i = arrows.length - 1; i >= 0; i--) {
         const arrow = arrows[i];
-
         if (arrow.active) {
           arrow.x += arrow.vx * dt;
           arrow.y += arrow.vy * dt;
@@ -1159,20 +1165,9 @@
           let hit = false;
           for (let j = room.orcs.length - 1; j >= 0; j--) {
             const orc = room.orcs[j];
-            const dist = Math.hypot(arrow.x - orc.x, arrow.y - (orc.y - 10));
-            if (dist < orc.radius + 9) {
+            if (Math.hypot(arrow.x - orc.x, arrow.y - (orc.y - 10)) < orc.radius + 10) {
               const len = Math.hypot(arrow.vx, arrow.vy) || 1;
-              const defeated = damageOrc(
-                orc,
-                arrow.damage,
-                arrow.vx / len,
-                arrow.vy / len,
-                165,
-                arrow.x,
-                arrow.y,
-                "arrow",
-                arrow.isCrit
-              );
+              const defeated = damageOrc(orc, arrow.damage, arrow.vx / len, arrow.vy / len, 175, arrow.x, arrow.y, "arrow", arrow.isCrit);
               if (defeated) room.orcs.splice(j, 1);
               arrows.splice(i, 1);
               hit = true;
@@ -1181,7 +1176,18 @@
           }
           if (hit) continue;
 
-          // Impacto con obstáculos o muros
+          // Impacto con cajas rompibles
+          for (let c = room.crates.length - 1; c >= 0; c--) {
+            if (circleRectCollision(arrow.x, arrow.y, 4, room.crates[c])) {
+              breakCrate(room, c);
+              arrows.splice(i, 1);
+              hit = true;
+              break;
+            }
+          }
+          if (hit) continue;
+
+          // Impacto con muros o rocas
           let hitWall =
             arrow.x < CONFIG.wallThickness ||
             arrow.x > CONFIG.width - CONFIG.wallThickness ||
@@ -1190,10 +1196,7 @@
 
           if (!hitWall) {
             for (const obs of room.obstacles) {
-              if (circleRectCollision(arrow.x, arrow.y, 3, obs)) {
-                hitWall = true;
-                break;
-              }
+              if (circleRectCollision(arrow.x, arrow.y, 3, obs)) { hitWall = true; break; }
             }
           }
 
@@ -1207,6 +1210,36 @@
           if (arrow.stuckTimer <= 0) arrows.splice(i, 1);
         }
       }
+
+      // Flechas enemigas (Orcos Arqueros)
+      for (let i = enemyArrows.length - 1; i >= 0; i--) {
+        const ea = enemyArrows[i];
+        ea.x += ea.vx * dt;
+        ea.y += ea.vy * dt;
+
+        if (Math.hypot(ea.x - aragorn.x, ea.y - (aragorn.y - 10)) < aragorn.radius + 8) {
+          damageAragorn(ea.damage, null);
+          enemyArrows.splice(i, 1);
+          continue;
+        }
+
+        let hitWall =
+          ea.x < CONFIG.wallThickness ||
+          ea.x > CONFIG.width - CONFIG.wallThickness ||
+          ea.y < CONFIG.wallThickness ||
+          ea.y > CONFIG.height - CONFIG.wallThickness;
+
+        if (!hitWall) {
+          for (const obs of room.obstacles) {
+            if (circleRectCollision(ea.x, ea.y, 3, obs)) { hitWall = true; break; }
+          }
+        }
+
+        if (hitWall) {
+          spawnParticles(ea.x, ea.y, 4, ["#ff857a", "#b8c4d1"], 30, 80, 1.5, 2.5, 0.2);
+          enemyArrows.splice(i, 1);
+        }
+      }
     }
 
     function updateOrcs(dt) {
@@ -1218,30 +1251,26 @@
         if (orc.hitFlashTimer > 0) orc.hitFlashTimer = Math.max(0, orc.hitFlashTimer - dt);
         if (orc.chargeHitCooldown > 0) orc.chargeHitCooldown = Math.max(0, orc.chargeHitCooldown - dt);
 
-        // 1. Impacto por embestida a galope con Brego (Espacio montado)
+        // Embestida a caballo con Brego
         if (aragorn.mounted && aragorn.dashTimer > 0 && orc.chargeHitCooldown <= 0) {
-          const distCharge = Math.hypot(orc.x - aragorn.x, orc.y - aragorn.y);
-          if (distCharge < orc.radius + aragorn.radius + 12) {
+          if (Math.hypot(orc.x - aragorn.x, orc.y - aragorn.y) < orc.radius + aragorn.radius + 14) {
             orc.chargeHitCooldown = 0.35;
             const defeated = damageOrc(
               orc,
               CONFIG.horseChargeDamage + (aragorn.level - 1) * 5,
               aragorn.dashDirX,
               aragorn.dashDirY,
-              360,
+              380,
               orc.x,
               orc.y - 10,
               "horse",
               true
             );
-            if (defeated) {
-              room.orcs.splice(i, 1);
-              continue;
-            }
+            if (defeated) { room.orcs.splice(i, 1); continue; }
           }
         }
 
-        // 2. Impacto del espadazo de Aragorn (arco en 360° hacia el ratón)
+        // Espadazo de Aragorn
         if (aragorn.swordTimer > 0 && orc.lastHitSwingId !== aragorn.swordSwingId) {
           const dx = orc.x - aragorn.x;
           const dy = orc.y - aragorn.y;
@@ -1254,87 +1283,104 @@
             while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
             while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
 
-            if (Math.abs(angleDiff) <= 1.05 || dist < orc.radius + 18) {
+            if (Math.abs(angleDiff) <= 1.08 || dist < orc.radius + 20) {
               orc.lastHitSwingId = aragorn.swordSwingId;
               const nx = dist > 0 ? dx / dist : Math.cos(aragorn.swordAngle);
               const ny = dist > 0 ? dy / dist : Math.sin(aragorn.swordAngle);
-              const defeated = damageOrc(
-                orc,
-                getSwordDamage(),
-                nx,
-                ny,
-                CONFIG.swordKnockback,
-                orc.x - nx * 8,
-                orc.y - 12,
-                "sword",
-                false
-              );
-              if (defeated) {
-                room.orcs.splice(i, 1);
-                continue;
-              }
+              const defeated = damageOrc(orc, getSwordDamage(), nx, ny, CONFIG.swordKnockback, orc.x - nx * 8, orc.y - 12, "sword", false);
+              if (defeated) { room.orcs.splice(i, 1); continue; }
             }
           }
         }
 
-        // 3. IA del orco en 2D top-down (persigue a Aragorn en cualquier dirección)
+        // IA del orco
         const dx = aragorn.x - orc.x;
         const dy = aragorn.y - orc.y;
         const dist = Math.hypot(dx, dy) || 1;
-        const attackRange = orc.isBoss ? 56 : 44;
+        orc.facing = dx >= 0 ? 1 : -1;
 
-        if (orc.state === "walk") {
-          orc.facing = dx >= 0 ? 1 : -1;
-
-          if (dist <= attackRange) {
-            orc.state = "windup";
-            orc.stateTimer = orc.isBoss ? CONFIG.orcWindupTime * 0.9 : CONFIG.orcWindupTime;
-            orc.attackAngle = Math.atan2(dy, dx);
-            orc.vx = 0;
-            orc.vy = 0;
-          } else {
+        if (orc.role === "archer") {
+          // Orco Arquero mantiene distancia media y dispara flechas oscuras
+          orc.shootCooldown -= dt;
+          if (dist > 340) {
             orc.vx = (dx / dist) * orc.speed;
             orc.vy = (dy / dist) * orc.speed;
-            orc.walkCycle += dt * 9.5;
-          }
-        } else if (orc.state === "windup") {
-          orc.vx = 0;
-          orc.vy = 0;
-          orc.stateTimer -= dt;
-          if (orc.stateTimer <= 0) {
-            orc.state = "attack";
-            orc.stateTimer = CONFIG.orcAttackDuration;
-            orc.hasDealtDamage = false;
-          }
-        } else if (orc.state === "attack") {
-          orc.vx = 0;
-          orc.vy = 0;
-          orc.stateTimer -= dt;
-
-          if (!orc.hasDealtDamage && dist <= attackRange + 16) {
-            orc.hasDealtDamage = true;
-            damageAragorn(orc.damage, orc);
+            orc.walkCycle += dt * 9;
+          } else if (dist < 175) {
+            orc.vx = -(dx / dist) * orc.speed * 0.8;
+            orc.vy = -(dy / dist) * orc.speed * 0.8;
+            orc.walkCycle += dt * 8;
+          } else {
+            orc.vx = 0;
+            orc.vy = 0;
           }
 
-          if (orc.stateTimer <= 0) {
-            orc.state = "cooldown";
-            orc.stateTimer = CONFIG.orcAttackCooldown;
+          if (orc.shootCooldown <= 0.45 && orc.shootCooldown > 0) {
+            orc.state = "windup";
+          } else if (orc.shootCooldown <= 0) {
+            orc.state = "walk";
+            orc.shootCooldown = 2.0 + Math.random() * 0.8;
+            const angle = Math.atan2(dy, dx);
+            enemyArrows.push({
+              x: orc.x + Math.cos(angle) * 16,
+              y: orc.y - 12 + Math.sin(angle) * 16,
+              vx: Math.cos(angle) * 390,
+              vy: Math.sin(angle) * 390,
+              damage: Math.max(8, Math.round(orc.damage * 0.85))
+            });
+          } else {
+            orc.state = "walk";
           }
-        } else if (orc.state === "cooldown") {
-          orc.vx = 0;
-          orc.vy = 0;
-          orc.stateTimer -= dt;
-          if (orc.stateTimer <= 0) orc.state = "walk";
+        } else {
+          // Orco Guerrero o Jefe: cuerpo a cuerpo
+          const attackRange = orc.isBoss ? 62 : 48;
+
+          if (orc.state === "walk") {
+            if (dist <= attackRange) {
+              orc.state = "windup";
+              orc.stateTimer = orc.isBoss ? CONFIG.orcWindupTime * 0.88 : CONFIG.orcWindupTime;
+              orc.vx = 0;
+              orc.vy = 0;
+            } else {
+              orc.vx = (dx / dist) * orc.speed;
+              orc.vy = (dy / dist) * orc.speed;
+              orc.walkCycle += dt * 9.5;
+            }
+          } else if (orc.state === "windup") {
+            orc.vx = 0;
+            orc.vy = 0;
+            orc.stateTimer -= dt;
+            if (orc.stateTimer <= 0) {
+              orc.state = "attack";
+              orc.stateTimer = CONFIG.orcAttackDuration;
+              orc.hasDealtDamage = false;
+            }
+          } else if (orc.state === "attack") {
+            orc.vx = 0;
+            orc.vy = 0;
+            orc.stateTimer -= dt;
+            if (!orc.hasDealtDamage && dist <= attackRange + 18) {
+              orc.hasDealtDamage = true;
+              damageAragorn(orc.damage, orc);
+            }
+            if (orc.stateTimer <= 0) {
+              orc.state = "cooldown";
+              orc.stateTimer = CONFIG.orcAttackCooldown;
+            }
+          } else if (orc.state === "cooldown") {
+            orc.vx = 0;
+            orc.vy = 0;
+            orc.stateTimer -= dt;
+            if (orc.stateTimer <= 0) orc.state = "walk";
+          }
         }
 
-        // Aplicar velocidad + retroceso (knockback)
         orc.x += (orc.vx + orc.knockbackVx) * dt;
         orc.y += (orc.vy + orc.knockbackVy) * dt;
         const damping = Math.max(0, 1 - 9.5 * dt);
         orc.knockbackVx *= damping;
         orc.knockbackVy *= damping;
 
-        // Mantener al orco dentro de los muros y fuera de obstáculos
         const minX = CONFIG.wallThickness + orc.radius;
         const maxX = CONFIG.width - CONFIG.wallThickness - orc.radius;
         const minY = CONFIG.wallThickness + orc.radius;
@@ -1344,7 +1390,7 @@
         resolveObstacles(orc, room);
       }
 
-      // Separación suave entre orcos para que no se apilen uno encima de otro
+      // Separación entre orcos
       for (let i = 0; i < room.orcs.length; i++) {
         for (let j = i + 1; j < room.orcs.length; j++) {
           const a = room.orcs[i];
@@ -1363,10 +1409,10 @@
         }
       }
 
-      // Si se derrotaron todos los orcos de la sala, abrir puertas (y portal si es sala de Jefe)
+      // Sala despejada
       if (!room.cleared && room.orcs.length === 0) {
         room.cleared = true;
-        addFloatingText(CONFIG.width / 2, 84, "¡Sala despejada! Puertas abiertas", "#b8f2c9", 15);
+        addFloatingText(CONFIG.width / 2, 92, "¡Sala despejada! Puertas abiertas", "#b8f2c9", 16);
 
         if (room.type === "boss") {
           room.portalActive = true;
@@ -1385,15 +1431,15 @@
         const item = room.pickups[i];
         item.bobTime += dt * 4.5;
 
-        if (Math.hypot(aragorn.x - item.x, aragorn.y - item.y) < aragorn.radius + 18) {
+        if (Math.hypot(aragorn.x - item.x, aragorn.y - item.y) < aragorn.radius + 20) {
           if (item.type === "arrows") {
             aragorn.arrows += item.amount;
             spawnParticles(item.x, item.y, 8, ["#ffe066", "#fff4c2", "#d9a441"], 40, 120, 1.8, 3.2, 0.3);
-            addFloatingText(item.x, item.y - 12, `+${item.amount} flechas`, "#ffe89e", 13);
+            addFloatingText(item.x, item.y - 12, `+${item.amount} flechas`, "#ffe89e", 14);
           } else {
             aragorn.hp = Math.min(aragorn.maxHp, aragorn.hp + item.amount);
             spawnParticles(item.x, item.y, 10, ["#63e6be", "#ffffff", "#3ba55d"], 40, 120, 1.8, 3.2, 0.32);
-            addFloatingText(item.x, item.y - 12, `+${item.amount} Vida (Athelas)`, "#8ce99a", 13);
+            addFloatingText(item.x, item.y - 12, `+${item.amount} Vida (Athelas)`, "#8ce99a", 14);
           }
           room.pickups.splice(i, 1);
         }
@@ -1403,6 +1449,7 @@
     function updateEffects(dt) {
       if (roomTransitionAlpha > 0) roomTransitionAlpha = Math.max(0, roomTransitionAlpha - dt * 2.6);
       if (bannerTimer > 0) bannerTimer = Math.max(0, bannerTimer - dt);
+      if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 26);
 
       for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
@@ -1425,9 +1472,18 @@
         if (fx.timer <= 0) effects.splice(i, 1);
       }
 
-      for (const m of ambientMotes) {
-        m.x += (m.speedX + Math.sin(worldTime + m.phase) * 6) * dt;
-        m.y += (m.speedY + Math.cos(worldTime + m.phase) * 5) * dt;
+      const weather = getCurrentLevel().weather;
+      for (const m of weatherMotes) {
+        if (weather === "rain") {
+          m.x -= 130 * dt;
+          m.y += 420 * dt;
+        } else if (weather === "embers") {
+          m.x += Math.sin(worldTime * 2 + m.phase) * 28 * dt;
+          m.y -= (40 + m.r * 18) * dt;
+        } else {
+          m.x += (m.speedX + Math.sin(worldTime + m.phase) * 8) * dt;
+          m.y += (m.speedY + Math.cos(worldTime + m.phase) * 7) * dt;
+        }
         if (m.x < 0) m.x += CONFIG.width;
         if (m.x > CONFIG.width) m.x -= CONFIG.width;
         if (m.y < 0) m.y += CONFIG.height;
@@ -1447,65 +1503,98 @@
     }
 
     // =========================================================================
-    // 8. DIBUJADO DE SALA, PUERTAS, BREGO, ARAGORN DETALLADO, ORCOS Y MINIMAPA
+    // 8. DIBUJADO DE SALA DINÁMICA, ANTORCHAS, PERSONAJES, ENEMIGOS Y MAPA
     // =========================================================================
+    function drawTorch(x, y) {
+      const flicker = 0.85 + Math.sin(worldTime * 12 + x) * 0.15;
+      const grad = ctx.createRadialGradient(x, y, 4, x, y, 76 * flicker);
+      grad.addColorStop(0, "rgba(255, 195, 95, 0.34)");
+      grad.addColorStop(0.5, "rgba(255, 130, 50, 0.12)");
+      grad.addColorStop(1, "rgba(255, 110, 40, 0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(x, y, 76 * flicker, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#5c3b20";
+      ctx.fillRect(x - 3, y - 2, 6, 10);
+      ctx.fillStyle = "#ffae42";
+      ctx.beginPath();
+      ctx.arc(x, y - 4, 5 * flicker, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#fff3b0";
+      ctx.beginPath();
+      ctx.arc(x, y - 5, 2.5 * flicker, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     function drawRoom() {
       const level = getCurrentLevel();
       const room = getCurrentRoom();
       const w = CONFIG.wallThickness;
 
-      // Suelo interior
       ctx.fillStyle = level.floorColor;
       ctx.fillRect(0, 0, CONFIG.width, CONFIG.height);
 
-      // Parches de relieve / losas en el suelo
       ctx.fillStyle = level.floorAccent;
       for (const p of room.decorations) {
         ctx.beginPath();
-        ctx.roundRect(p.x, p.y, p.w, p.h, 5);
+        ctx.roundRect(p.x, p.y, p.w, p.h, 6);
         ctx.fill();
       }
 
-      // Muros perimetrales (estilo sala de mazmorra / claro de bosque)
+      // Muros perimetrales
       ctx.fillStyle = level.wallColor;
       ctx.fillRect(0, 0, CONFIG.width, w);
       ctx.fillRect(0, CONFIG.height - w, CONFIG.width, w);
       ctx.fillRect(0, 0, w, CONFIG.height);
       ctx.fillRect(CONFIG.width - w, 0, w, CONFIG.height);
 
-      // Borde superior iluminado de los muros
       ctx.strokeStyle = level.wallTop;
       ctx.lineWidth = 4;
       ctx.strokeRect(w - 2, w - 2, CONFIG.width - (w - 2) * 2, CONFIG.height - (w - 2) * 2);
 
-      // Puertas (Norte, Sur, Este, Oeste)
+      // Antorchas parpadeantes en las 4 esquinas interiores
+      drawTorch(w + 18, w + 18);
+      drawTorch(CONFIG.width - w - 18, w + 18);
+      drawTorch(w + 18, CONFIG.height - w - 18);
+      drawTorch(CONFIG.width - w - 18, CONFIG.height - w - 18);
+
+      // Puertas (Norte, Sur, Este, Oeste) con flecha luminosa cuando están abiertas
       const doorHalf = CONFIG.doorSize / 2;
-      const drawDoor = (x, y, dw, dh, isVertical) => {
+      const pulse = 0.55 + 0.45 * Math.sin(worldTime * 4.5);
+      const drawDoor = (x, y, dw, dh, isVertical, arrowChar, ax, ay) => {
         if (room.cleared) {
-          // Puerta abierta con luz invitando a pasar
-          ctx.fillStyle = "#0b1118";
+          ctx.fillStyle = "#080d14";
           ctx.fillRect(x, y, dw, dh);
           ctx.strokeStyle = "#e2cfa2";
-          ctx.lineWidth = 2;
+          ctx.lineWidth = 2.2;
           ctx.strokeRect(x + 1, y + 1, dw - 2, dh - 2);
+
+          ctx.save();
+          ctx.globalAlpha = pulse;
+          ctx.font = "700 18px 'Segoe UI', sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillStyle = "#ffe89e";
+          ctx.fillText(arrowChar, ax, ay);
+          ctx.restore();
         } else {
-          // Puerta sellada con rejas hasta derrotar a los orcos
           ctx.fillStyle = "#1a1414";
           ctx.fillRect(x, y, dw, dh);
           ctx.strokeStyle = "#8a3a32";
           ctx.lineWidth = 2.5;
           ctx.strokeRect(x + 1, y + 1, dw - 2, dh - 2);
 
-          ctx.strokeStyle = "#5c6470";
+          ctx.strokeStyle = "#626b78";
           ctx.lineWidth = 3;
           ctx.beginPath();
           if (isVertical) {
-            for (let bx = x + 14; bx < x + dw - 8; bx += 16) {
+            for (let bx = x + 16; bx < x + dw - 8; bx += 18) {
               ctx.moveTo(bx, y);
               ctx.lineTo(bx, y + dh);
             }
           } else {
-            for (let by = y + 14; by < y + dh - 8; by += 16) {
+            for (let by = y + 16; by < y + dh - 8; by += 18) {
               ctx.moveTo(x, by);
               ctx.lineTo(x + dw, by);
             }
@@ -1514,63 +1603,97 @@
         }
       };
 
-      if (room.doors.N) drawDoor(CONFIG.width / 2 - doorHalf, 4, CONFIG.doorSize, w - 2, true);
-      if (room.doors.S) drawDoor(CONFIG.width / 2 - doorHalf, CONFIG.height - w - 2, CONFIG.doorSize, w - 2, true);
-      if (room.doors.W) drawDoor(4, CONFIG.height / 2 - doorHalf, w - 2, CONFIG.doorSize, false);
-      if (room.doors.E) drawDoor(CONFIG.width - w - 2, CONFIG.height / 2 - doorHalf, w - 2, CONFIG.doorSize, false);
+      if (room.doors.N) drawDoor(CONFIG.width / 2 - doorHalf, 4, CONFIG.doorSize, w - 2, true, "▲", CONFIG.width / 2, w - 16);
+      if (room.doors.S) drawDoor(CONFIG.width / 2 - doorHalf, CONFIG.height - w - 2, CONFIG.doorSize, w - 2, true, "▼", CONFIG.width / 2, CONFIG.height - w + 32);
+      if (room.doors.W) drawDoor(4, CONFIG.height / 2 - doorHalf, w - 2, CONFIG.doorSize, false, "◀", w - 24, CONFIG.height / 2 + 6);
+      if (room.doors.E) drawDoor(CONFIG.width - w - 2, CONFIG.height / 2 - doorHalf, w - 2, CONFIG.doorSize, false, "▶", CONFIG.width - w + 24, CONFIG.height / 2 + 6);
 
-      // Obstáculos interiores (rocas / pilares de piedra)
+      // Obstáculos de piedra
       for (const obs of room.obstacles) {
-        // Sombra
-        ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+        ctx.fillStyle = "rgba(0, 0, 0, 0.36)";
         ctx.beginPath();
-        ctx.roundRect(obs.x + 4, obs.y + 8, obs.w, obs.h, 8);
+        ctx.roundRect(obs.x + 5, obs.y + 9, obs.w, obs.h, 8);
         ctx.fill();
 
-        // Bloque de piedra
         ctx.fillStyle = level.rockColor;
         ctx.beginPath();
         ctx.roundRect(obs.x, obs.y, obs.w, obs.h, 7);
         ctx.fill();
-
-        ctx.strokeStyle = "rgba(220, 232, 245, 0.2)";
+        ctx.strokeStyle = "rgba(220, 232, 245, 0.22)";
         ctx.lineWidth = 1.5;
         ctx.stroke();
 
-        // Cara superior iluminada
         ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
-        ctx.fillRect(obs.x + 4, obs.y + 3, obs.w - 8, 8);
+        ctx.fillRect(obs.x + 5, obs.y + 4, obs.w - 10, 9);
       }
 
-      // Portal al siguiente nivel (cuando se derrota al Jefe)
+      // Cajas rompibles de madera
+      for (const c of room.crates) {
+        ctx.fillStyle = "rgba(0, 0, 0, 0.32)";
+        ctx.fillRect(c.x + 3, c.y + 6, c.w, c.h);
+
+        ctx.fillStyle = "#6e4927";
+        ctx.fillRect(c.x, c.y, c.w, c.h);
+        ctx.strokeStyle = "#3d2612";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(c.x, c.y, c.w, c.h);
+
+        ctx.strokeStyle = "#8f6237";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(c.x + 4, c.y + 4);
+        ctx.lineTo(c.x + c.w - 4, c.y + c.h - 4);
+        ctx.moveTo(c.x + c.w - 4, c.y + 4);
+        ctx.lineTo(c.x + 4, c.y + c.h - 4);
+        ctx.stroke();
+      }
+
+      // Santuario de Athelas
+      if (room.type === "shrine") {
+        const sx = CONFIG.width / 2;
+        const sy = CONFIG.height / 2;
+        ctx.fillStyle = "#354454";
+        ctx.beginPath();
+        ctx.arc(sx, sy, 34, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = room.shrineUsed ? "#1e2a36" : "#40c097";
+        ctx.beginPath();
+        ctx.arc(sx, sy, 23, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (!room.shrineUsed) {
+          ctx.font = "700 13px 'Segoe UI', sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillStyle = "#a6f7dc";
+          ctx.fillText("FUENTE DE ATHELAS (Curación)", sx, sy - 44);
+        }
+      }
+
+      // Portal al siguiente nivel
       if (room.portalActive) {
         const px = CONFIG.width / 2;
         const py = CONFIG.height / 2;
-        const pulse = 1 + Math.sin(worldTime * 4.5) * 0.08;
+        const pScale = 1 + Math.sin(worldTime * 4.5) * 0.08;
 
-        const grad = ctx.createRadialGradient(px, py, 6, px, py, 36 * pulse);
+        const grad = ctx.createRadialGradient(px, py, 6, px, py, 42 * pScale);
         grad.addColorStop(0, "rgba(255, 246, 200, 0.95)");
         grad.addColorStop(0.55, "rgba(110, 195, 255, 0.55)");
         grad.addColorStop(1, "rgba(110, 195, 255, 0)");
         ctx.fillStyle = grad;
         ctx.beginPath();
-        ctx.arc(px, py, 36 * pulse, 0, Math.PI * 2);
+        ctx.arc(px, py, 42 * pScale, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.strokeStyle = "#ffe89e";
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.arc(px, py, 22 * pulse, 0, Math.PI * 2);
+        ctx.arc(px, py, 26 * pScale, 0, Math.PI * 2);
         ctx.stroke();
 
-        ctx.font = "700 12px 'Segoe UI', sans-serif";
+        ctx.font = "700 13px 'Segoe UI', sans-serif";
         ctx.textAlign = "center";
         ctx.fillStyle = "#fff4cc";
-        ctx.fillText(
-          currentLevelIndex + 1 < LEVELS.length ? "SIGUIENTE NIVEL" : "VICTORIA",
-          px,
-          py - 34
-        );
+        ctx.fillText(currentLevelIndex + 1 < LEVELS.length ? "SIGUIENTE NIVEL" : "VICTORIA", px, py - 42);
       }
     }
 
@@ -1582,31 +1705,27 @@
       ctx.translate(x, y);
       ctx.scale(facing, 1);
 
-      // Sombra bajo el caballo
       ctx.fillStyle = "rgba(0, 0, 0, 0.36)";
       ctx.beginPath();
-      ctx.ellipse(0, 6, 26, 9, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 6, 28, 10, 0, 0, Math.PI * 2);
       ctx.fill();
 
       if (isIdlePickup) {
-        // Aura dorada para indicar claramente que puedes conseguir a Brego
-        ctx.strokeStyle = "rgba(255, 224, 102, 0.55)";
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = "rgba(255, 224, 102, 0.65)";
+        ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.ellipse(0, 4, 34 + Math.sin(worldTime * 4) * 3, 14, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, 4, 38 + Math.sin(worldTime * 4) * 3, 15, 0, 0, Math.PI * 2);
         ctx.stroke();
       }
 
-      // Cola oscura ondeando
       ctx.strokeStyle = "#17110d";
       ctx.lineWidth = 4.5;
       ctx.lineCap = "round";
       ctx.beginPath();
-      ctx.moveTo(-20, -17 - bounce);
-      ctx.quadraticCurveTo(-30, -14 - bounce, -33 - (isMoving ? 4 : 0), -5 + Math.sin(walkCycle) * 3);
+      ctx.moveTo(-21, -17 - bounce);
+      ctx.quadraticCurveTo(-31, -14 - bounce, -34 - (isMoving ? 4 : 0), -5 + Math.sin(walkCycle) * 3);
       ctx.stroke();
 
-      // Patas traseras
       ctx.strokeStyle = "#332016";
       ctx.lineWidth = 4.5;
       ctx.beginPath();
@@ -1616,19 +1735,16 @@
       ctx.lineTo(14 + stride * 0.7, 4);
       ctx.stroke();
 
-      // Cuerpo castaño oscuro de Brego
       ctx.fillStyle = "#4d3121";
       ctx.beginPath();
-      ctx.ellipse(0, -16 - bounce, 22, 11.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, -16 - bounce, 23, 12, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Brillo del pelaje
       ctx.fillStyle = "#66432e";
       ctx.beginPath();
       ctx.ellipse(-2, -20 - bounce, 16, 5, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Patas delanteras más claras con cascos oscuros
       ctx.strokeStyle = "#4a2f20";
       ctx.lineWidth = 4.8;
       ctx.beginPath();
@@ -1638,53 +1754,47 @@
       ctx.lineTo(18 - stride * 0.85, 5);
       ctx.stroke();
 
-      // Cuello musculoso y cabeza del caballo
       ctx.fillStyle = "#4d3121";
       ctx.beginPath();
       ctx.moveTo(12, -22 - bounce);
-      ctx.lineTo(22, -37 - bounce);
-      ctx.lineTo(29, -35 - bounce);
+      ctx.lineTo(22, -38 - bounce);
+      ctx.lineTo(30, -35 - bounce);
       ctx.lineTo(22, -15 - bounce);
       ctx.closePath();
       ctx.fill();
 
-      // Cabeza y hocico
       ctx.beginPath();
-      ctx.moveTo(21, -38 - bounce);
-      ctx.lineTo(35, -31 - bounce);
-      ctx.lineTo(32, -26 - bounce);
+      ctx.moveTo(21, -39 - bounce);
+      ctx.lineTo(36, -31 - bounce);
+      ctx.lineTo(33, -26 - bounce);
       ctx.lineTo(20, -29 - bounce);
       ctx.closePath();
       ctx.fill();
 
-      // Orejas
       ctx.fillStyle = "#3b2418";
       ctx.beginPath();
-      ctx.moveTo(21, -38 - bounce);
-      ctx.lineTo(23, -44 - bounce);
-      ctx.lineTo(26, -37 - bounce);
+      ctx.moveTo(21, -39 - bounce);
+      ctx.lineTo(23, -45 - bounce);
+      ctx.lineTo(26, -38 - bounce);
       ctx.closePath();
       ctx.fill();
 
-      // Crin negra
       ctx.strokeStyle = "#17110d";
       ctx.lineWidth = 3.2;
       ctx.beginPath();
-      ctx.moveTo(21, -37 - bounce);
+      ctx.moveTo(21, -38 - bounce);
       ctx.lineTo(13, -24 - bounce);
       ctx.stroke();
 
-      // Ojo y riendas de cuero
       ctx.fillStyle = "#14100d";
-      ctx.fillRect(26, -34 - bounce, 2.2, 2.2);
+      ctx.fillRect(27, -34 - bounce, 2.2, 2.2);
       ctx.strokeStyle = "#a88754";
       ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.moveTo(31, -29 - bounce);
+      ctx.moveTo(32, -29 - bounce);
       ctx.lineTo(6, -24 - bounce);
       ctx.stroke();
 
-      // Silla de montar de montaraz con detalles dorados (como en la foto)
       ctx.fillStyle = "#2b1d15";
       ctx.fillRect(-10, -27 - bounce, 18, 9);
       ctx.strokeStyle = "#c9a659";
@@ -1694,17 +1804,16 @@
       ctx.restore();
 
       if (isIdlePickup) {
-        ctx.font = "700 13px 'Segoe UI', sans-serif";
+        ctx.font = "700 14px 'Segoe UI', sans-serif";
         ctx.textAlign = "center";
         ctx.fillStyle = "#ffe89e";
-        ctx.fillText("BREGO (Acércate para montar)", x, y - 50);
+        ctx.fillText("BREGO (Acércate para montar)", x, y - 54);
       }
     }
 
     function drawChainmailPattern(x, y, w, h) {
       ctx.fillStyle = "#2b3138";
       ctx.fillRect(x, y, w, h);
-
       ctx.fillStyle = "#7a8491";
       for (let row = 1; row < h - 1; row += 2.6) {
         const offset = Math.floor(row) % 2 === 0 ? 0 : 1.4;
@@ -1715,25 +1824,19 @@
     }
 
     function drawAragornLongsword(isGuarding) {
-      // Pomo metálico en forma de lágrima
       ctx.fillStyle = "#b8c6d4";
       ctx.beginPath();
       ctx.ellipse(-9, 0, 3.2, 2.2, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = "#edf5ff";
-      ctx.fillRect(-10, -1, 2, 1);
 
-      // Empuñadura de cuero oscuro
       ctx.fillStyle = "#241b16";
       ctx.fillRect(-6, -1.8, 7, 3.6);
 
-      // Guarda cruzada ancha de acero plateado
       ctx.fillStyle = "#cfd9e4";
       ctx.fillRect(0.5, -8.5, 2.8, 17);
       ctx.fillStyle = "#ffffff";
       ctx.fillRect(1.2, -7.5, 1, 15);
 
-      // Hoja larga plateada con canal central
       if (isGuarding) {
         ctx.shadowColor = "#7ec8ff";
         ctx.shadowBlur = 9;
@@ -1742,9 +1845,9 @@
       ctx.fillStyle = "#dce7f2";
       ctx.beginPath();
       ctx.moveTo(3, -2.5);
-      ctx.lineTo(35, -1.1);
-      ctx.lineTo(40, 0);
-      ctx.lineTo(35, 1.1);
+      ctx.lineTo(36, -1.1);
+      ctx.lineTo(42, 0);
+      ctx.lineTo(36, 1.1);
       ctx.lineTo(3, 2.5);
       ctx.closePath();
       ctx.fill();
@@ -1752,8 +1855,8 @@
       ctx.fillStyle = "#ffffff";
       ctx.beginPath();
       ctx.moveTo(3, -2.5);
-      ctx.lineTo(35, -1.1);
-      ctx.lineTo(40, 0);
+      ctx.lineTo(36, -1.1);
+      ctx.lineTo(42, 0);
       ctx.lineTo(3, 0);
       ctx.closePath();
       ctx.fill();
@@ -1762,7 +1865,7 @@
       ctx.lineWidth = 0.9;
       ctx.beginPath();
       ctx.moveTo(4, 0);
-      ctx.lineTo(28, 0);
+      ctx.lineTo(29, 0);
       ctx.stroke();
 
       ctx.shadowBlur = 0;
@@ -1775,16 +1878,14 @@
       ctx.save();
       if (isBlinking) ctx.globalAlpha = 0.42;
 
-      // Si está montado, dibujamos primero a Brego debajo
       let riderLiftY = 0;
       if (aragorn.mounted) {
         drawBregoHorse(aragorn.x, aragorn.y + 4, aragorn.facing, aragorn.walkCycle, isMoving, false);
         riderLiftY = -17 - (isMoving ? Math.abs(Math.cos(aragorn.walkCycle)) * 3 : 0);
       } else {
-        // Sombra a pie
         ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
         ctx.beginPath();
-        ctx.ellipse(aragorn.x, aragorn.y + 5, 15, 6, 0, 0, Math.PI * 2);
+        ctx.ellipse(aragorn.x, aragorn.y + 5, 16, 6.5, 0, 0, Math.PI * 2);
         ctx.fill();
       }
 
@@ -1795,7 +1896,7 @@
       ctx.translate(aragorn.x, aragorn.y + 4 + riderLiftY);
       ctx.scale(aragorn.facing, 1);
 
-      // 1. Capa verde oscura de montaraz ondeando
+      // Capa verde oscura
       const wave = Math.sin(aragorn.walkCycle * 1.1) * 4.5 * aragorn.cloakSway;
       const cloakBack = 14 + aragorn.cloakSway * 12;
 
@@ -1815,7 +1916,7 @@
       ctx.quadraticCurveTo(-cloakBack * 0.5, -26 + bodyBob, -cloakBack * 0.85 - wave, -9);
       ctx.stroke();
 
-      // 2. Piernas y botas (a pie animadas, o en los estribos si va montado)
+      // Piernas y botas
       if (!aragorn.mounted) {
         ctx.strokeStyle = "#1b2026";
         ctx.lineWidth = 5.5;
@@ -1835,14 +1936,13 @@
         ctx.fillStyle = "#36271f";
         ctx.fillRect(-1 + stride * 0.8, -11, 9, 11);
       } else {
-        // Pierna montada en el estribo de Brego
         ctx.fillStyle = "#2b1e16";
         ctx.fillRect(-4, -16, 8, 13);
         ctx.fillStyle = "#4d382c";
         ctx.fillRect(-4.5, -17, 9, 3);
       }
 
-      // 3. Torso: cota de malla + chaleco negro desgastado + Evenstar + broche élfico
+      // Torso: cota de malla + chaleco negro + Evenstar + broche élfico
       drawChainmailPattern(-9, -46 + bodyBob, 18, 9);
 
       ctx.fillStyle = "#1c1d1f";
@@ -1853,7 +1953,6 @@
       ctx.lineWidth = 1;
       ctx.strokeRect(-8, -44.5 + bodyBob, 16, 22);
 
-      // Escote en V + colgante Evenstar plateado
       ctx.fillStyle = "#2b201b";
       ctx.beginPath();
       ctx.moveTo(-2, -45 + bodyBob);
@@ -1864,26 +1963,23 @@
       ctx.fillStyle = "#e8f4ff";
       ctx.fillRect(1.2, -43 + bodyBob, 1.8, 2.8);
 
-      // Broche élfico de hoja
       ctx.fillStyle = "#4f8a64";
       ctx.beginPath();
       ctx.ellipse(-4.5, -43.5 + bodyBob, 2.4, 1.5, -0.3, 0, Math.PI * 2);
       ctx.fill();
 
-      // Cinturón con hebilla
       ctx.fillStyle = "#2b2018";
       ctx.fillRect(-9, -25 + bodyBob, 18, 4.2);
       ctx.fillStyle = "#c8b282";
       ctx.fillRect(2, -24.8 + bodyBob, 4, 3.8);
 
-      // 4. Cabeza, rostro, barba, bigote y melena oscura ondulada (fiel a la foto)
+      // Cabeza, rostro, barba, bigote y melena oscura ondulada
       const headY = -54 + bodyBob;
       const hairSway = aragorn.cloakSway * 2.2;
 
       ctx.fillStyle = "#bf8e6e";
       ctx.fillRect(-2.5, -48 + bodyBob, 5.5, 4.5);
 
-      // Pelo trasero cayendo a los hombros
       ctx.fillStyle = "#181311";
       ctx.beginPath();
       ctx.moveTo(-7, headY - 4);
@@ -1893,13 +1989,11 @@
       ctx.closePath();
       ctx.fill();
 
-      // Rostro
       ctx.fillStyle = "#d9aa89";
       ctx.beginPath();
       ctx.ellipse(1, headY, 6.5, 7.3, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Barba corta y bigote
       ctx.fillStyle = "#2d221c";
       ctx.beginPath();
       ctx.arc(1.5, headY + 1.3, 6, 0.12, Math.PI * 0.92);
@@ -1907,7 +2001,6 @@
       ctx.fillStyle = "#241b16";
       ctx.fillRect(2.4, headY + 2, 4.4, 1.4);
 
-      // Ceja y ojo gris-azulado
       ctx.fillStyle = "#1e1612";
       ctx.fillRect(2.5, headY - 3.2, 4, 1.2);
       ctx.fillStyle = "#dce8f2";
@@ -1915,7 +2008,6 @@
       ctx.fillStyle = "#2c4257";
       ctx.fillRect(4.6, headY - 1.7, 1.3, 1.6);
 
-      // Melena oscura superior ondulada
       ctx.fillStyle = "#1f1815";
       ctx.beginPath();
       ctx.moveTo(-7.2, headY - 2);
@@ -1927,11 +2019,9 @@
       ctx.closePath();
       ctx.fill();
 
-      // 5. Brazo con cota de malla + brazalete + Espada / Arco apuntando al ratón
+      // Brazo y arma apuntando hacia el ratón
       let localAim = aragorn.aimAngle;
-      if (aragorn.facing === -1) {
-        localAim = Math.PI - aragorn.aimAngle;
-      }
+      if (aragorn.facing === -1) localAim = Math.PI - aragorn.aimAngle;
 
       if (aragorn.weapon === "sword") {
         ctx.save();
@@ -1963,9 +2053,7 @@
         }
         ctx.restore();
       } else {
-        const chargeRatio = aragorn.isChargingBow
-          ? Math.min(aragorn.bowCharge / CONFIG.bowMaxCharge, 1)
-          : 0;
+        const chargeRatio = aragorn.isChargingBow ? Math.min(aragorn.bowCharge / CONFIG.bowMaxCharge, 1) : 0;
         const pullBack = chargeRatio * 9.5;
 
         ctx.save();
@@ -2015,7 +2103,6 @@
       ctx.restore();
       ctx.restore();
 
-      // Destello del espadazo en 360°
       if (aragorn.swordTimer > 0) {
         const progress = aragorn.swordTimer / CONFIG.swordDuration;
         ctx.save();
@@ -2024,24 +2111,17 @@
         ctx.lineWidth = 8 * progress + 2;
         ctx.lineCap = "round";
         ctx.beginPath();
-        ctx.arc(
-          aragorn.x,
-          aragorn.y - 12,
-          CONFIG.swordReach - 8,
-          aragorn.swordAngle - 0.95,
-          aragorn.swordAngle + 0.95
-        );
+        ctx.arc(aragorn.x, aragorn.y - 12, CONFIG.swordReach - 8, aragorn.swordAngle - 0.95, aragorn.swordAngle + 0.95);
         ctx.stroke();
         ctx.restore();
       }
 
-      // Barra de carga del arco sobre Aragorn
       if (aragorn.isChargingBow) {
         const ratio = Math.min(aragorn.bowCharge / CONFIG.bowMaxCharge, 1);
-        const bw = 44;
+        const bw = 46;
         const bh = 6;
         const bx = aragorn.x - bw / 2;
-        const by = aragorn.y - (aragorn.mounted ? 90 : 72);
+        const by = aragorn.y - (aragorn.mounted ? 92 : 74);
 
         ctx.fillStyle = "rgba(10, 16, 26, 0.85)";
         ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
@@ -2051,26 +2131,24 @@
     }
 
     function drawOrc(orc) {
-      const scale = orc.isBoss ? 1.32 : 1.0;
+      const scale = orc.isBoss ? 1.38 : 1.05;
       const isMoving = Math.hypot(orc.vx, orc.vy) > 5;
       const stride = isMoving ? Math.sin(orc.walkCycle) * 7 : 0;
       const bob = isMoving ? Math.abs(Math.cos(orc.walkCycle)) * 2 : 0;
 
-      const skinColor = orc.hitFlashTimer > 0 ? "#f28b82" : (orc.isBoss ? "#47593a" : "#556947");
-      const armorColor = orc.hitFlashTimer > 0 ? "#b84a45" : (orc.isBoss ? "#1b1d21" : "#282b2e");
+      const skinColor = orc.hitFlashTimer > 0 ? "#f28b82" : (orc.role === "archer" ? "#45573c" : "#556947");
+      const armorColor = orc.hitFlashTimer > 0 ? "#b84a45" : (orc.isBoss ? "#1b1d21" : (orc.role === "archer" ? "#2e2420" : "#282b2e"));
 
       ctx.save();
       ctx.translate(orc.x, orc.y + 4);
 
-      // Sombra en el suelo
-      ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+      ctx.fillStyle = "rgba(0, 0, 0, 0.36)";
       ctx.beginPath();
       ctx.ellipse(0, 2, 16 * scale, 6.5 * scale, 0, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.scale(orc.facing * scale, scale);
 
-      // Piernas
       ctx.strokeStyle = skinColor;
       ctx.lineWidth = 5.5;
       ctx.lineCap = "round";
@@ -2085,7 +2163,6 @@
       ctx.fillRect(-8 - stride * 0.7, -6, 8, 6);
       ctx.fillRect(0 + stride * 0.7, -6, 9, 6);
 
-      // Torso encorvado con armadura
       ctx.fillStyle = armorColor;
       ctx.beginPath();
       ctx.moveTo(-11, -16 + bob);
@@ -2098,7 +2175,6 @@
       ctx.lineWidth = 1.4;
       ctx.stroke();
 
-      // Cabeza orca + ojos rojos brillantes
       const headX = 6;
       const headY = -41 + bob;
       ctx.fillStyle = skinColor;
@@ -2106,17 +2182,16 @@
       ctx.arc(headX, headY, 8, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = "#1c1f24";
+      ctx.fillStyle = orc.role === "archer" ? "#241914" : "#1c1f24";
       ctx.beginPath();
-      ctx.arc(headX - 1, headY - 2, 8.4, Math.PI, Math.PI * 2.05);
+      ctx.arc(headX - 1, headY - 2, 8.5, Math.PI, Math.PI * 2.05);
       ctx.fill();
 
-      // Cuernos si es el Jefe del nivel
       if (orc.isBoss) {
         ctx.fillStyle = "#d8d0b8";
         ctx.beginPath();
         ctx.moveTo(headX - 5, headY - 8);
-        ctx.lineTo(headX - 10, headY - 16);
+        ctx.lineTo(headX - 10, headY - 17);
         ctx.lineTo(headX - 1, headY - 9);
         ctx.fill();
       }
@@ -2127,57 +2202,73 @@
       ctx.fillRect(headX + 2, headY - 2, 4.2, 2.6);
       ctx.shadowBlur = 0;
 
-      // Brazo y cimitarra / hacha
-      let weaponAngle = 0.25 + Math.sin(orc.walkCycle) * 0.12;
-      if (orc.state === "windup") weaponAngle = -1.95 + Math.sin(worldTime * 35) * 0.07;
-      else if (orc.state === "attack") weaponAngle = 1.05;
-
-      ctx.save();
-      ctx.translate(3, -32 + bob);
-      ctx.rotate(weaponAngle);
-      ctx.fillStyle = skinColor;
-      ctx.fillRect(-3, -2.5, 13, 5);
-      ctx.translate(11, 0);
-
-      if (orc.weaponType === "scimitar") {
-        ctx.fillStyle = orc.state === "windup" ? "#ffd0b0" : "#9aa5b1";
+      if (orc.role === "archer") {
+        // Arco orco oscuro
+        ctx.strokeStyle = "#7a4a2b";
+        ctx.lineWidth = 2.6;
         ctx.beginPath();
-        ctx.moveTo(0, -2);
-        ctx.lineTo(21, -5.5);
-        ctx.lineTo(25, 2);
-        ctx.lineTo(5, 3);
-        ctx.closePath();
-        ctx.fill();
-      } else {
-        ctx.fillStyle = "#4d331f";
-        ctx.fillRect(-1, -1.8, 22, 3.4);
-        ctx.fillStyle = orc.state === "windup" ? "#ffd0b0" : "#8f9aa6";
-        ctx.beginPath();
-        ctx.moveTo(12, -2);
-        ctx.lineTo(22, -10);
-        ctx.lineTo(24, 0);
-        ctx.lineTo(20, 10);
-        ctx.lineTo(11, 3);
-        ctx.closePath();
-        ctx.fill();
-      }
-      ctx.restore();
-
-      if (orc.state === "attack") {
-        ctx.strokeStyle = "rgba(255, 95, 65, 0.75)";
-        ctx.lineWidth = 4.5;
-        ctx.beginPath();
-        ctx.arc(8, -24, 28, -0.9, 0.85);
+        ctx.arc(11, -31 + bob, 12, -Math.PI * 0.45, Math.PI * 0.45);
         ctx.stroke();
+        if (orc.state === "windup") {
+          ctx.strokeStyle = "#ff6b6b";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(6, -31 + bob);
+          ctx.lineTo(24, -31 + bob);
+          ctx.stroke();
+        }
+      } else {
+        let weaponAngle = 0.25 + Math.sin(orc.walkCycle) * 0.12;
+        if (orc.state === "windup") weaponAngle = -1.95 + Math.sin(worldTime * 35) * 0.07;
+        else if (orc.state === "attack") weaponAngle = 1.05;
+
+        ctx.save();
+        ctx.translate(3, -32 + bob);
+        ctx.rotate(weaponAngle);
+        ctx.fillStyle = skinColor;
+        ctx.fillRect(-3, -2.5, 13, 5);
+        ctx.translate(11, 0);
+
+        if (orc.weaponType === "scimitar") {
+          ctx.fillStyle = orc.state === "windup" ? "#ffd0b0" : "#9aa5b1";
+          ctx.beginPath();
+          ctx.moveTo(0, -2);
+          ctx.lineTo(21, -5.5);
+          ctx.lineTo(25, 2);
+          ctx.lineTo(5, 3);
+          ctx.closePath();
+          ctx.fill();
+        } else {
+          ctx.fillStyle = "#4d331f";
+          ctx.fillRect(-1, -1.8, 22, 3.4);
+          ctx.fillStyle = orc.state === "windup" ? "#ffd0b0" : "#8f9aa6";
+          ctx.beginPath();
+          ctx.moveTo(12, -2);
+          ctx.lineTo(22, -10);
+          ctx.lineTo(24, 0);
+          ctx.lineTo(20, 10);
+          ctx.lineTo(11, 3);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+
+        if (orc.state === "attack") {
+          ctx.strokeStyle = "rgba(255, 95, 65, 0.75)";
+          ctx.lineWidth = 4.5;
+          ctx.beginPath();
+          ctx.arc(8, -24, 28, -0.9, 0.85);
+          ctx.stroke();
+        }
       }
 
       ctx.restore();
 
       // Barra de vida sobre cada orco
-      const barW = orc.isBoss ? 54 : 34;
-      const barH = orc.isBoss ? 6 : 4.5;
+      const barW = orc.isBoss ? 64 : 38;
+      const barH = orc.isBoss ? 6.5 : 5;
       const barX = orc.x - barW / 2;
-      const barY = orc.y - (orc.isBoss ? 78 : 58);
+      const barY = orc.y - (orc.isBoss ? 84 : 62);
       const hpRatio = Math.max(0, orc.hp / orc.maxHp);
 
       ctx.fillStyle = "rgba(10, 14, 20, 0.85)";
@@ -2195,7 +2286,7 @@
         if (item.type === "arrows") {
           ctx.fillStyle = "rgba(255, 215, 90, 0.25)";
           ctx.beginPath();
-          ctx.arc(item.x, y, 15, 0, Math.PI * 2);
+          ctx.arc(item.x, y, 16, 0, Math.PI * 2);
           ctx.fill();
 
           ctx.fillStyle = "#9c6b30";
@@ -2208,15 +2299,14 @@
           ctx.fillRect(item.x - 4, y - 10, 2.5, 5);
           ctx.fillRect(item.x + 1, y - 11, 2.5, 6);
         } else {
-          // Hierba curativa Athelas
           ctx.fillStyle = "rgba(99, 230, 190, 0.28)";
           ctx.beginPath();
-          ctx.arc(item.x, y, 15, 0, Math.PI * 2);
+          ctx.arc(item.x, y, 16, 0, Math.PI * 2);
           ctx.fill();
 
           ctx.fillStyle = "#51cf66";
           ctx.beginPath();
-          ctx.arc(item.x, y, 7, 0, Math.PI * 2);
+          ctx.arc(item.x, y, 7.5, 0, Math.PI * 2);
           ctx.fill();
           ctx.fillStyle = "#e6fcf5";
           ctx.fillRect(item.x - 1.5, y - 4, 3, 8);
@@ -2229,19 +2319,16 @@
       for (const arrow of arrows) {
         const angle = Math.atan2(arrow.vy, arrow.vx);
         const alpha = arrow.active ? 1 : Math.max(0, arrow.stuckTimer);
-
         ctx.save();
         ctx.globalAlpha = alpha;
         ctx.translate(arrow.x, arrow.y);
         ctx.rotate(angle);
-
         ctx.strokeStyle = "#c89b63";
-        ctx.lineWidth = 2.2;
+        ctx.lineWidth = 2.4;
         ctx.beginPath();
         ctx.moveTo(-14, 0);
         ctx.lineTo(6, 0);
         ctx.stroke();
-
         ctx.fillStyle = "#e6eef8";
         ctx.beginPath();
         ctx.moveTo(11, 0);
@@ -2249,20 +2336,51 @@
         ctx.lineTo(4, 3);
         ctx.closePath();
         ctx.fill();
+        ctx.restore();
+      }
 
+      // Flechas oscuras de los orcos arqueros
+      for (const ea of enemyArrows) {
+        const angle = Math.atan2(ea.vy, ea.vx);
+        ctx.save();
+        ctx.translate(ea.x, ea.y);
+        ctx.rotate(angle);
+        ctx.strokeStyle = "#ff5c4d";
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(-13, 0);
+        ctx.lineTo(7, 0);
+        ctx.stroke();
+        ctx.fillStyle = "#ffd0c7";
+        ctx.beginPath();
+        ctx.moveTo(11, 0);
+        ctx.lineTo(5, -3);
+        ctx.lineTo(5, 3);
+        ctx.closePath();
+        ctx.fill();
         ctx.restore();
       }
     }
 
-    function drawParticlesAndEffects() {
+    function drawWeatherAndEffects() {
       const level = getCurrentLevel();
 
-      // Motas ambientales del nivel
-      ctx.fillStyle = level.ambientColor;
-      for (const m of ambientMotes) {
+      if (level.weather === "rain") {
+        ctx.strokeStyle = "rgba(170, 205, 255, 0.32)";
+        ctx.lineWidth = 1.2;
         ctx.beginPath();
-        ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
-        ctx.fill();
+        for (const m of weatherMotes) {
+          ctx.moveTo(m.x, m.y);
+          ctx.lineTo(m.x - 6, m.y + 16);
+        }
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = level.ambientColor;
+        for (const m of weatherMotes) {
+          ctx.beginPath();
+          ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
 
       for (const p of particles) {
@@ -2280,200 +2398,248 @@
         const alpha = Math.max(0, fx.timer / fx.maxTimer);
         ctx.save();
         ctx.globalAlpha = alpha;
-
         if (fx.type === "block") {
-          const radius = 12 + (1 - alpha) * 20;
+          const radius = 14 + (1 - alpha) * 22;
           ctx.strokeStyle = "#ffe066";
           ctx.lineWidth = 3;
           ctx.beginPath();
           ctx.arc(fx.x, fx.y, radius, 0, Math.PI * 2);
           ctx.stroke();
-
           ctx.fillStyle = "rgba(115, 205, 255, 0.65)";
           ctx.beginPath();
           ctx.arc(fx.x, fx.y, radius * 0.52, 0, Math.PI * 2);
           ctx.fill();
         } else if (fx.type === "text") {
-          ctx.font = `700 ${fx.size || 13}px 'Segoe UI', sans-serif`;
+          ctx.font = `700 ${fx.size || 14}px 'Segoe UI', sans-serif`;
           ctx.textAlign = "center";
           ctx.fillStyle = "rgba(0, 0, 0, 0.65)";
           ctx.fillText(fx.text, fx.x + 1, fx.y + 1);
           ctx.fillStyle = fx.color || "#ffe89e";
           ctx.fillText(fx.text, fx.x, fx.y);
         }
-
         ctx.restore();
       }
     }
 
-    function drawMinimap() {
+    function drawDynamicMap(isExpanded) {
       const level = getCurrentLevel();
-      const mapW = 186;
-      const mapH = 114;
-      const mapX = CONFIG.width - mapW - 14;
-      const mapY = 14;
+      const mapW = isExpanded ? 540 : 210;
+      const mapH = isExpanded ? 360 : 126;
+      const mapX = isExpanded ? (CONFIG.width - mapW) / 2 : CONFIG.width - mapW - 14;
+      const mapY = isExpanded ? (CONFIG.height - mapH) / 2 : 14;
+      const cellW = isExpanded ? 52 : 22;
+      const cellH = isExpanded ? 36 : 15;
+      const gap = isExpanded ? 14 : 5;
 
-      ctx.fillStyle = "rgba(8, 14, 24, 0.82)";
+      ctx.save();
+      ctx.fillStyle = isExpanded ? "rgba(6, 11, 19, 0.92)" : "rgba(8, 14, 24, 0.84)";
       ctx.fillRect(mapX, mapY, mapW, mapH);
-      ctx.strokeStyle = "rgba(226, 207, 162, 0.45)";
-      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = "rgba(226, 207, 162, 0.55)";
+      ctx.lineWidth = isExpanded ? 2 : 1.5;
       ctx.strokeRect(mapX, mapY, mapW, mapH);
 
-      // Nombre del nivel en la parte superior del minimapa
-      ctx.font = "600 11px 'Segoe UI', sans-serif";
+      ctx.font = isExpanded ? "700 16px 'Segoe UI', sans-serif" : "600 11.5px 'Segoe UI', sans-serif";
       ctx.fillStyle = "#e2cfa2";
       ctx.textAlign = "center";
-      ctx.fillText(`Nv.${level.id} · ${level.name}`, mapX + mapW / 2, mapY + 15);
+      ctx.fillText(
+        `Nivel ${level.id}: ${level.name}${isExpanded ? "  (Pulsa M para cerrar)" : ""}`,
+        mapX + mapW / 2,
+        mapY + (isExpanded ? 28 : 16)
+      );
 
       const cur = getCurrentRoom();
       const centerX = mapX + mapW / 2;
-      const centerY = mapY + 66;
-      const cellW = 20;
-      const cellH = 14;
+      const centerY = mapY + (isExpanded ? mapH / 2 + 8 : 74);
 
+      // Primero dibujamos los pasillos de conexión entre salas descubiertas
+      ctx.strokeStyle = "rgba(226, 207, 162, 0.4)";
+      ctx.lineWidth = isExpanded ? 3 : 1.5;
       for (const key in dungeon) {
         const r = dungeon[key];
+        if (!r.visited) continue;
+        const cx1 = centerX + (r.gx - cur.gx) * (cellW + gap);
+        const cy1 = centerY + (r.gy - cur.gy) * (cellH + gap);
 
-        // Mostrar si fue visitada o es adyacente a una sala ya visitada
+        if (r.doors.E) {
+          const cx2 = cx1 + (cellW + gap);
+          if (cx1 > mapX + 12 && cx2 < mapX + mapW - 12 && cy1 > mapY + 24 && cy1 < mapY + mapH - 12) {
+            ctx.beginPath();
+            ctx.moveTo(cx1, cy1);
+            ctx.lineTo(cx2, cy1);
+            ctx.stroke();
+          }
+        }
+        if (r.doors.S) {
+          const cy2 = cy1 + (cellH + gap);
+          if (cx1 > mapX + 12 && cx1 < mapX + mapW - 12 && cy1 > mapY + 24 && cy2 < mapY + mapH - 12) {
+            ctx.beginPath();
+            ctx.moveTo(cx1, cy1);
+            ctx.lineTo(cx1, cy2);
+            ctx.stroke();
+          }
+        }
+      }
+
+      // Luego dibujamos las salas
+      for (const key in dungeon) {
+        const r = dungeon[key];
         const isAdjacentToVisited =
-          (dungeon[`${r.gx + 1},${r.gy}`]?.visited) ||
-          (dungeon[`${r.gx - 1},${r.gy}`]?.visited) ||
-          (dungeon[`${r.gx},${r.gy + 1}`]?.visited) ||
-          (dungeon[`${r.gx},${r.gy - 1}`]?.visited);
+          dungeon[`${r.gx + 1},${r.gy}`]?.visited ||
+          dungeon[`${r.gx - 1},${r.gy}`]?.visited ||
+          dungeon[`${r.gx},${r.gy + 1}`]?.visited ||
+          dungeon[`${r.gx},${r.gy - 1}`]?.visited;
 
         if (!r.visited && !isAdjacentToVisited) continue;
 
-        const rx = centerX + (r.gx - cur.gx) * (cellW + 3) - cellW / 2;
-        const ry = centerY + (r.gy - cur.gy) * (cellH + 3) - cellH / 2;
-
-        if (rx < mapX + 4 || rx + cellW > mapX + mapW - 4 || ry < mapY + 18 || ry + cellH > mapY + mapH - 4) {
+        const rx = centerX + (r.gx - cur.gx) * (cellW + gap) - cellW / 2;
+        const ry = centerY + (r.gy - cur.gy) * (cellH + gap) - cellH / 2;
+        if (rx < mapX + 6 || rx + cellW > mapX + mapW - 6 || ry < mapY + 24 || ry + cellH > mapY + mapH - (isExpanded ? 32 : 6)) {
           continue;
         }
 
         if (r.key === currentRoomKey) {
           ctx.fillStyle = "#e2cfa2";
         } else if (r.visited) {
-          ctx.fillStyle = r.cleared ? "#3b5769" : "#6e3b3b";
+          ctx.fillStyle = r.cleared ? "#335469" : "#783838";
         } else {
           ctx.fillStyle = "rgba(120, 140, 165, 0.35)";
         }
 
         ctx.fillRect(rx, ry, cellW, cellH);
 
-        // Marcadores especiales: Sala del Jefe (rojo) y Sala de Brego (dorado)
+        // Parpadeo sutil en tu sala actual
+        if (r.key === currentRoomKey) {
+          ctx.strokeStyle = `rgba(255, 255, 255, ${(0.5 + 0.5 * Math.sin(worldTime * 6)).toFixed(2)})`;
+          ctx.lineWidth = 2;
+          ctx.strokeRect(rx, ry, cellW, cellH);
+        }
+
+        // Marcadores especiales por tipo de sala
+        const mx = rx + cellW / 2;
+        const my = ry + cellH / 2;
         if (r.type === "boss") {
-          ctx.fillStyle = "#ff4d4d";
+          ctx.fillStyle = "#ff4747";
           ctx.beginPath();
-          ctx.arc(rx + cellW / 2, ry + cellH / 2, 3, 0, Math.PI * 2);
+          ctx.arc(mx, my, isExpanded ? 6 : 3.4, 0, Math.PI * 2);
           ctx.fill();
         } else if (r.type === "horse" && !aragorn.hasHorse) {
           ctx.fillStyle = "#ffd95a";
           ctx.beginPath();
-          ctx.arc(rx + cellW / 2, ry + cellH / 2, 3, 0, Math.PI * 2);
+          ctx.arc(mx, my, isExpanded ? 6 : 3.4, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (r.type === "shrine" && !r.shrineUsed) {
+          ctx.fillStyle = "#51cf66";
+          ctx.beginPath();
+          ctx.arc(mx, my, isExpanded ? 5.5 : 3.2, 0, Math.PI * 2);
           ctx.fill();
         }
       }
 
-      ctx.textAlign = "left";
+      if (isExpanded) {
+        ctx.font = "500 12px 'Segoe UI', sans-serif";
+        ctx.fillStyle = "#b5c4d6";
+        ctx.fillText(
+          "Amarillo: Caballo Brego   ·   Verde: Santuario Curativo   ·   Rojo: Jefe del Nivel",
+          mapX + mapW / 2,
+          mapY + mapH - 12
+        );
+      }
+
+      ctx.restore();
     }
 
     function drawHUD() {
-      const boxX = 12;
-      const boxY = 12;
-      const boxW = 228;
-      const boxH = 114;
+      const boxX = 14;
+      const boxY = 14;
+      const boxW = 248;
+      const boxH = 122;
 
-      ctx.fillStyle = "rgba(8, 14, 24, 0.82)";
+      ctx.fillStyle = "rgba(8, 14, 24, 0.84)";
       ctx.fillRect(boxX, boxY, boxW, boxH);
       ctx.strokeStyle = "rgba(226, 207, 162, 0.45)";
-      ctx.lineWidth = 1.4;
+      ctx.lineWidth = 1.5;
       ctx.strokeRect(boxX, boxY, boxW, boxH);
 
-      // Barra de vida
-      const barX = boxX + 10;
-      const barW = boxW - 20;
+      const barX = boxX + 12;
+      const barW = boxW - 24;
       const hpRatio = Math.max(0, aragorn.hp / aragorn.maxHp);
       ctx.fillStyle = "#1d2733";
-      ctx.fillRect(barX, boxY + 10, barW, 14);
+      ctx.fillRect(barX, boxY + 12, barW, 15);
       ctx.fillStyle = hpRatio > 0.35 ? "#3ba55d" : "#d94e4e";
-      ctx.fillRect(barX, boxY + 10, barW * hpRatio, 14);
+      ctx.fillRect(barX, boxY + 12, barW * hpRatio, 15);
 
-      ctx.font = "600 11px 'Segoe UI', sans-serif";
+      ctx.font = "600 11.5px 'Segoe UI', sans-serif";
       ctx.fillStyle = "#f4f8ff";
-      ctx.fillText(`Vida: ${aragorn.hp}/${aragorn.maxHp}   (Nv.${aragorn.level})`, barX + 5, boxY + 21);
+      ctx.fillText(`Vida: ${aragorn.hp}/${aragorn.maxHp}   (Nv.${aragorn.level})`, barX + 6, boxY + 23);
 
-      // Barra pequeña de XP
       const xpRatio = Math.min(1, aragorn.xp / aragorn.xpToNext);
       ctx.fillStyle = "#1a222d";
-      ctx.fillRect(barX, boxY + 28, barW, 6);
+      ctx.fillRect(barX, boxY + 31, barW, 6);
       ctx.fillStyle = "#ffd166";
-      ctx.fillRect(barX, boxY + 28, barW * xpRatio, 6);
+      ctx.fillRect(barX, boxY + 31, barW * xpRatio, 6);
 
-      // Arma y Flechas
-      ctx.font = "600 12.5px 'Segoe UI', sans-serif";
+      ctx.font = "600 13px 'Segoe UI', sans-serif";
       ctx.fillStyle = "#93a4b8";
-      ctx.fillText("Arma:", barX, boxY + 52);
+      ctx.fillText("Arma:", barX, boxY + 56);
       ctx.fillStyle = "#e2cfa2";
-      ctx.fillText(aragorn.weapon === "sword" ? "Espada (Andúril)" : "Arco", barX + 44, boxY + 52);
+      ctx.fillText(aragorn.weapon === "sword" ? "Espada (Andúril)" : "Arco", barX + 46, boxY + 56);
 
       ctx.fillStyle = "#93a4b8";
-      ctx.fillText("Flechas:", barX, boxY + 72);
+      ctx.fillText("Flechas:", barX, boxY + 78);
       ctx.fillStyle = aragorn.arrows > 0 ? "#e6eef8" : "#e06c75";
-      ctx.fillText(String(aragorn.arrows), barX + 58, boxY + 72);
+      ctx.fillText(String(aragorn.arrows), barX + 62, boxY + 78);
 
-      // Estado del caballo Brego
       ctx.fillStyle = "#93a4b8";
-      ctx.fillText("Brego:", barX, boxY + 92);
+      ctx.fillText("Brego:", barX, boxY + 100);
       if (!aragorn.hasHorse) {
-        ctx.fillStyle = "#7a8c9e";
-        ctx.fillText("Busca la sala dorada", barX + 48, boxY + 92);
+        ctx.fillStyle = "#ffd95a";
+        ctx.fillText("Sala dorada en mapa", barX + 50, boxY + 100);
       } else {
         ctx.fillStyle = aragorn.mounted ? "#ffd966" : "#a8dadc";
-        ctx.fillText(aragorn.mounted ? "Montado [E]" : "A pie [E]", barX + 48, boxY + 92);
+        ctx.fillText(aragorn.mounted ? "Montado [E]" : "A pie [E]", barX + 50, boxY + 100);
       }
 
-      drawMinimap();
+      drawDynamicMap(false);
+      if (showBigMap) drawDynamicMap(true);
 
-      // Banner temporal al entrar a un nivel o conseguir a Brego
       if (bannerTimer > 0) {
         const alpha = Math.min(1, bannerTimer);
         ctx.save();
         ctx.globalAlpha = alpha;
-        ctx.fillStyle = "rgba(8, 12, 20, 0.78)";
-        ctx.fillRect(CONFIG.width / 2 - 220, CONFIG.height - 74, 440, 52);
-        ctx.strokeStyle = "rgba(226, 207, 162, 0.5)";
-        ctx.strokeRect(CONFIG.width / 2 - 220, CONFIG.height - 74, 440, 52);
+        ctx.fillStyle = "rgba(8, 12, 20, 0.82)";
+        ctx.fillRect(CONFIG.width / 2 - 270, CONFIG.height - 82, 540, 56);
+        ctx.strokeStyle = "rgba(226, 207, 162, 0.55)";
+        ctx.strokeRect(CONFIG.width / 2 - 270, CONFIG.height - 82, 540, 56);
 
         ctx.textAlign = "center";
-        ctx.font = "700 16px 'Segoe UI', sans-serif";
+        ctx.font = "700 17px 'Segoe UI', sans-serif";
         ctx.fillStyle = "#e2cfa2";
-        ctx.fillText(bannerTitle, CONFIG.width / 2, CONFIG.height - 51);
-        ctx.font = "500 12px 'Segoe UI', sans-serif";
+        ctx.fillText(bannerTitle, CONFIG.width / 2, CONFIG.height - 57);
+        ctx.font = "500 12.5px 'Segoe UI', sans-serif";
         ctx.fillStyle = "#d0dbe8";
-        ctx.fillText(bannerSubtitle, CONFIG.width / 2, CONFIG.height - 32);
+        ctx.fillText(bannerSubtitle, CONFIG.width / 2, CONFIG.height - 36);
         ctx.restore();
       }
     }
 
     function drawEndScreen() {
       if (gameState === "playing") return;
-
       const isWin = gameState === "victory";
       ctx.save();
-      ctx.fillStyle = "rgba(6, 9, 15, 0.82)";
+      ctx.fillStyle = "rgba(6, 9, 15, 0.84)";
       ctx.fillRect(0, 0, CONFIG.width, CONFIG.height);
 
       ctx.textAlign = "center";
-      ctx.font = "700 40px 'Segoe UI', sans-serif";
+      ctx.font = "700 46px 'Segoe UI', sans-serif";
       ctx.fillStyle = isWin ? "#ffd966" : "#e05a5a";
-      ctx.fillText(isWin ? "¡Victoria para Gondor!" : "Has caído", CONFIG.width / 2, CONFIG.height / 2 - 30);
+      ctx.fillText(isWin ? "¡Victoria para Gondor!" : "Has caído", CONFIG.width / 2, CONFIG.height / 2 - 32);
 
-      ctx.font = "500 16px 'Segoe UI', sans-serif";
+      ctx.font = "500 18px 'Segoe UI', sans-serif";
       ctx.fillStyle = "#d8e1eb";
       ctx.fillText(
         `Nivel alcanzado: ${currentLevelIndex + 1}/${LEVELS.length}   ·   Orcos derrotados: ${orcsDefeated}`,
         CONFIG.width / 2,
-        CONFIG.height / 2 + 12
+        CONFIG.height / 2 + 16
       );
 
       ctx.fillStyle = "#1b4d2e";
@@ -2482,26 +2648,30 @@
       ctx.lineWidth = 2;
       ctx.strokeRect(restartButton.x, restartButton.y, restartButton.width, restartButton.height);
 
-      ctx.font = "600 16px 'Segoe UI', sans-serif";
+      ctx.font = "600 17px 'Segoe UI', sans-serif";
       ctx.fillStyle = "#f4f8ff";
-      ctx.fillText("Jugar de nuevo (R)", CONFIG.width / 2, restartButton.y + 28);
+      ctx.fillText("Jugar de nuevo (R)", CONFIG.width / 2, restartButton.y + 30);
       ctx.restore();
     }
 
     function draw() {
       ctx.clearRect(0, 0, CONFIG.width, CONFIG.height);
 
+      ctx.save();
+      if (screenShake > 0.2) {
+        const sx = (Math.random() - 0.5) * screenShake;
+        const sy = (Math.random() - 0.5) * screenShake;
+        ctx.translate(sx, sy);
+      }
+
       drawRoom();
       drawPickups();
 
       const room = getCurrentRoom();
-
-      // Si Brego está esperando en esta sala sin recoger, lo dibujamos en el claro
       if (room.horsePickup && !room.horsePickup.collected) {
         drawBregoHorse(room.horsePickup.x, room.horsePickup.y, 1, worldTime * 2, false, true);
       }
 
-      // Ordenamos a Aragorn y los orcos por profundidad Y para sensación 2.5D real
       const entities = [{ kind: "aragorn", y: aragorn.y }];
       for (const orc of room.orcs) {
         entities.push({ kind: "orc", y: orc.y, ref: orc });
@@ -2514,9 +2684,9 @@
       }
 
       drawArrows();
-      drawParticlesAndEffects();
+      drawWeatherAndEffects();
+      ctx.restore();
 
-      // Suave parpadeo oscuro al cambiar de sala
       if (roomTransitionAlpha > 0) {
         ctx.fillStyle = `rgba(6, 9, 15, ${roomTransitionAlpha.toFixed(2)})`;
         ctx.fillRect(0, 0, CONFIG.width, CONFIG.height);
@@ -2527,7 +2697,7 @@
     }
 
     // =========================================================================
-    // 9. BUCLE PRINCIPAL DEL JUEGO (GAME LOOP)
+    // 9. BUCLE PRINCIPAL DEL JUEGO
     // =========================================================================
     let lastTime = 0;
 
@@ -2541,7 +2711,6 @@
       requestAnimationFrame(gameLoop);
     }
 
-    // Iniciamos el Nivel 1
     generateDungeon(0);
     requestAnimationFrame((timestamp) => {
       lastTime = timestamp;
