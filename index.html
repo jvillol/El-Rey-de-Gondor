@@ -283,7 +283,8 @@
         name: "Boromir",
         title: "Capitán de Gondor",
         cost: 35,
-        desc: "Espada y escudo · Protege cerca de ti (2 niveles)",
+        maxHp: 140,
+        desc: "Espada y escudo · 140 Vida (1 nivel)",
         accent: "#6c8ebf"
       },
       {
@@ -291,7 +292,8 @@
         name: "Legolas",
         title: "Príncipe del Bosque",
         cost: 40,
-        desc: "Flechas élficas rápidas a distancia (2 niveles)",
+        maxHp: 105,
+        desc: "Flechas élficas rápidas · 105 Vida (1 nivel)",
         accent: "#63e6be"
       },
       {
@@ -299,7 +301,8 @@
         name: "Gimli",
         title: "Hijo de Glóin",
         cost: 40,
-        desc: "Hachazos devastadores cuerpo a cuerpo (2 niveles)",
+        maxHp: 155,
+        desc: "Hachazos devastadores · 155 Vida (1 nivel)",
         accent: "#e88d4f"
       },
       {
@@ -307,7 +310,8 @@
         name: "Gandalf el Gris",
         title: "Mago Istari",
         cost: 55,
-        desc: "Rayos de luz blanca y curación periódica (2 niveles)",
+        maxHp: 120,
+        desc: "Luz blanca y curación · 120 Vida (1 nivel)",
         accent: "#d8ecff"
       }
     ];
@@ -507,7 +511,7 @@
       else if (isArcher) hp = Math.round(levelData.orcHp * 0.85);
 
       let speed = levelData.orcSpeed * (0.96 + Math.random() * 0.22);
-      if (isWarg) speed = levelData.orcSpeed * 1.48;
+      if (isWarg) speed = levelData.orcSpeed * 1.98;
       else if (isBlackRider) speed = levelData.orcSpeed * 1.28;
       else if (isFellBeast) speed = levelData.orcSpeed * 1.16;
       else if (isMumakil) speed = levelData.orcSpeed * 0.68;
@@ -787,10 +791,13 @@
         vy: 0,
         facing: 1,
         walkCycle: 0,
+        hp: data.maxHp,
+        maxHp: data.maxHp,
+        invulnTimer: 0,
         attackCooldown: 0.5,
         swingTimer: 0,
         healTimer: 7.5,
-        levelsRemaining: 2
+        levelsRemaining: 1
       };
     }
 
@@ -821,7 +828,7 @@
       // Cada 2 niveles (tras Nivel 1, Nivel 3 y Nivel 5) aparece la Tienda de la Compañía
       if (currentLevelIndex === 1 || currentLevelIndex === 3 || currentLevelIndex === 5) {
         gameState = "shop";
-        shopMessage = "Recluta a un héroe de la Compañía para los 2 siguientes niveles";
+        shopMessage = "Recluta a un héroe de la Compañía para el siguiente nivel";
         shopMessageTimer = 5;
         aragorn.isBlocking = false;
         aragorn.isChargingBow = false;
@@ -1016,18 +1023,18 @@
     function handleShopClick(mx, my) {
       const { compCards, supplyCards } = getShopCardRects();
 
-      // Comprar héroe de la Compañía del Anillo (para los 2 siguientes niveles)
+      // Comprar héroe de la Compañía del Anillo (dura 1 nivel y tiene vida propia)
       for (const c of compCards) {
         if (mx >= c.x && mx <= c.x + c.w && my >= c.y && my <= c.y + c.h) {
-          if (companion && companion.id === c.item.id && companion.levelsRemaining === 2) {
-            shopMessage = `${c.item.name} ya está en tu grupo para los 2 siguientes niveles`;
+          if (companion && companion.id === c.item.id) {
+            shopMessage = `${c.item.name} ya está listo para acompañarte en el próximo nivel`;
             shopMessageTimer = 2.5;
             return;
           }
           if (aragorn.coins >= c.item.cost) {
             aragorn.coins -= c.item.cost;
             companion = createCompanion(c.item.id);
-            shopMessage = `¡${c.item.name} se une a tu viaje durante los próximos 2 niveles!`;
+            shopMessage = `¡${c.item.name} se une a tu viaje durante el próximo nivel!`;
             shopMessageTimer = 3.2;
           } else {
             shopMessage = `Te faltan ${c.item.cost - aragorn.coins} monedas para reclutar a ${c.item.name}`;
@@ -1288,6 +1295,30 @@
         return true;
       }
       return false;
+    }
+
+    function damageCompanion(amount, attackerOrc = null) {
+      if (!companion || companion.invulnTimer > 0) return;
+
+      companion.hp = Math.max(0, companion.hp - amount);
+      companion.invulnTimer = 0.45;
+      spawnParticles(companion.x, companion.y - 12, 9, ["#ff857a", "#ffd166", "#ffffff"], 50, 150, 1.8, 3.4, 0.28);
+      addFloatingText(companion.x, companion.y - 42, `-${amount}`, "#ff9e7a", 13);
+
+      if (attackerOrc) {
+        const dx = companion.x - attackerOrc.x;
+        const dy = companion.y - attackerOrc.y;
+        const d = Math.hypot(dx, dy) || 1;
+        companion.x += (dx / d) * 14;
+        companion.y += (dy / d) * 14;
+      }
+
+      if (companion.hp <= 0) {
+        const fallenName = companion.name;
+        spawnParticles(companion.x, companion.y - 10, 20, ["#e05a5a", "#ffffff", "#93a4b8"], 60, 190, 2, 4.2, 0.45);
+        showBanner(`¡${fallenName} ha caído!`, "Tendrás que continuar este nivel sin acompañante", 2.8);
+        companion = null;
+      }
     }
 
     function damageAragorn(amount, attackerOrc = null) {
@@ -1569,6 +1600,12 @@
           continue;
         }
 
+        if (companion && Math.hypot(ea.x - companion.x, ea.y - (companion.y - 10)) < companion.radius + 8) {
+          damageCompanion(ea.damage, null);
+          enemyArrows.splice(i, 1);
+          continue;
+        }
+
         let hitWall =
           ea.x < CONFIG.wallThickness ||
           ea.x > CONFIG.width - CONFIG.wallThickness ||
@@ -1639,10 +1676,23 @@
           }
         }
 
-        // IA del enemigo según rol y facción
-        const dx = aragorn.x - orc.x;
-        const dy = aragorn.y - orc.y;
-        const dist = Math.hypot(dx, dy) || 1;
+        // IA del enemigo: elige como objetivo al más cercano entre Aragorn y su acompañante
+        let targetEntity = aragorn;
+        let dx = aragorn.x - orc.x;
+        let dy = aragorn.y - orc.y;
+        let dist = Math.hypot(dx, dy) || 1;
+
+        if (companion) {
+          const cdx = companion.x - orc.x;
+          const cdy = companion.y - orc.y;
+          const cdist = Math.hypot(cdx, cdy) || 1;
+          if (cdist < dist * 0.92) {
+            targetEntity = companion;
+            dx = cdx;
+            dy = cdy;
+            dist = cdist;
+          }
+        }
         orc.facing = dx >= 0 ? 1 : -1;
 
         // Estela de efectos según el tipo de Jefe
@@ -1804,13 +1854,15 @@
           if (orc.state === "walk") {
             if (dist <= attackRange) {
               orc.state = "windup";
-              orc.stateTimer = orc.isBoss ? CONFIG.orcWindupTime * 0.85 : CONFIG.orcWindupTime;
+              orc.stateTimer = orc.role === "warg"
+                ? CONFIG.orcWindupTime * 0.62
+                : (orc.isBoss ? CONFIG.orcWindupTime * 0.85 : CONFIG.orcWindupTime);
               orc.vx = 0;
               orc.vy = 0;
             } else {
               orc.vx = (dx / dist) * orc.speed;
               orc.vy = (dy / dist) * orc.speed;
-              orc.walkCycle += dt * 10;
+              orc.walkCycle += dt * (orc.role === "warg" ? 14 : 10);
             }
           } else if (orc.state === "windup") {
             orc.vx = 0;
@@ -1827,11 +1879,17 @@
             orc.stateTimer -= dt;
             if (!orc.hasDealtDamage && dist <= attackRange + 20) {
               orc.hasDealtDamage = true;
-              damageAragorn(orc.damage, orc);
+              if (targetEntity === companion && companion) {
+                damageCompanion(orc.damage, orc);
+              } else {
+                damageAragorn(orc.damage, orc);
+              }
             }
             if (orc.stateTimer <= 0) {
               orc.state = "cooldown";
-              orc.stateTimer = orc.isBoss ? CONFIG.orcAttackCooldown * 0.85 : CONFIG.orcAttackCooldown;
+              orc.stateTimer = orc.role === "warg"
+                ? CONFIG.orcAttackCooldown * 0.68
+                : (orc.isBoss ? CONFIG.orcAttackCooldown * 0.85 : CONFIG.orcAttackCooldown);
             }
           } else if (orc.state === "cooldown") {
             orc.vx = 0;
@@ -1935,6 +1993,7 @@
       if (!companion) return;
       const room = getCurrentRoom();
 
+      if (companion.invulnTimer > 0) companion.invulnTimer = Math.max(0, companion.invulnTimer - dt);
       if (companion.attackCooldown > 0) companion.attackCooldown = Math.max(0, companion.attackCooldown - dt);
       if (companion.swingTimer > 0) companion.swingTimer = Math.max(0, companion.swingTimer - dt);
 
@@ -3819,8 +3878,10 @@
       const stride = isMoving ? Math.sin(companion.walkCycle) * 6.5 : 0;
       const bob = isMoving ? Math.abs(Math.cos(companion.walkCycle)) * 2 : 0;
       const isDwarf = companion.id === "gimli";
+      const isBlinking = companion.invulnTimer > 0 && Math.floor(companion.invulnTimer * 18) % 2 === 0;
 
       ctx.save();
+      if (isBlinking) ctx.globalAlpha = 0.45;
       ctx.translate(companion.x, companion.y + 4);
 
       ctx.fillStyle = "rgba(0, 0, 0, 0.32)";
@@ -3975,6 +4036,17 @@
       ctx.textAlign = "center";
       ctx.fillStyle = "#cfe3f7";
       ctx.fillText(companion.name, companion.x, companion.y + 18);
+
+      // Barra de vida sobre la cabeza del acompañante
+      const barW = 38;
+      const barH = 5;
+      const barX = companion.x - barW / 2;
+      const barY = companion.y - (companion.id === "gandalf" ? 76 : 66);
+      const hpRatio = Math.max(0, companion.hp / companion.maxHp);
+      ctx.fillStyle = "rgba(10, 14, 20, 0.85)";
+      ctx.fillRect(barX - 1, barY - 1, barW + 2, barH + 2);
+      ctx.fillStyle = hpRatio > 0.35 ? "#51cf66" : "#ff6b6b";
+      ctx.fillRect(barX, barY, barW * hpRatio, barH);
     }
 
     function drawWeatherAndEffects() {
@@ -4095,8 +4167,8 @@
       if (companion) {
         ctx.fillStyle = "#93a4b8";
         ctx.fillText("Aliado:", barX, boxY + 122);
-        ctx.fillStyle = "#8ce99a";
-        ctx.fillText(`${companion.name} (${companion.levelsRemaining} nv.)`, barX + 52, boxY + 122);
+        ctx.fillStyle = companion.hp / companion.maxHp > 0.35 ? "#8ce99a" : "#ff857a";
+        ctx.fillText(`${companion.name} (${companion.hp}/${companion.maxHp})`, barX + 52, boxY + 122);
       }
 
       // Indicador discreto del nivel actual arriba a la derecha (SIN minimapa)
@@ -4196,7 +4268,7 @@
       ctx.font = "500 14px 'Segoe UI', sans-serif";
       ctx.fillStyle = "#b8c7d9";
       ctx.fillText(
-        "Haz clic para contratar a un héroe que luche a tu lado durante los 2 siguientes niveles:",
+        "Haz clic para contratar a un héroe (te acompaña 1 nivel y los enemigos pueden derrotarlo):",
         CONFIG.width / 2,
         142
       );
@@ -4237,7 +4309,7 @@
 
         ctx.font = "700 15px 'Segoe UI', sans-serif";
         ctx.fillStyle = isOwned ? "#8ce99a" : (canAfford ? "#ffd700" : "#e06c75");
-        ctx.fillText(isOwned ? "CONTRATADO (2 niveles)" : `${c.item.cost} monedas`, c.x + c.w / 2, c.y + 164);
+        ctx.fillText(isOwned ? "CONTRATADO (1 nivel)" : `${c.item.cost} monedas`, c.x + c.w / 2, c.y + 164);
       }
 
       // Tarjetas de suministros
