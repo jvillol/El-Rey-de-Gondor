@@ -75,19 +75,22 @@
   </style>
 </head>
 <body>
-  <h1>El Rey de Gondor · 3D</h1>
+  <h1>El Rey de Gondor · 3D Tercera Persona</h1>
   <div class="stage" id="gameStage">
     <canvas id="glCanvas"></canvas>
     <canvas id="hudCanvas" width="1280" height="720"></canvas>
   </div>
   <p class="controls">
     <span>W A S D</span> Moverse &nbsp;·&nbsp;
-    <span>Ratón</span> Apuntar 360° &nbsp;·&nbsp;
-    <span>Clic Izq.</span> Espada / Arco &nbsp;·&nbsp;
-    <span>Clic Der.</span> Bloquear &nbsp;·&nbsp;
+    <span>Ratón / ← →</span> Cámara 3ª Persona &nbsp;·&nbsp;
+    <span>F / Tab</span> Fijar Objetivo &nbsp;·&nbsp;
+    <span>Clic Izq.</span> Combo / Arco &nbsp;·&nbsp;
+    <span>V / Shift+Clic</span> Ataque Fuerte &nbsp;·&nbsp;
+    <span>Clic Der.</span> Bloquear / Parry &nbsp;·&nbsp;
+    <span>Espacio</span> Rodar &nbsp;·&nbsp;
+    <span>R</span> Frasco Athelas &nbsp;·&nbsp;
     <span>Q</span> Arma &nbsp;·&nbsp;
-    <span>Espacio</span> Esquivar / Galope &nbsp;·&nbsp;
-    <span>E</span> Caballo Brego
+    <span>E</span> Brego
   </p>
 
   <script>
@@ -270,27 +273,71 @@
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x0a1410);
-    scene.fog = new THREE.Fog(0x0a1410, 52, 105);
+    scene.fog = new THREE.FogExp2(0x0a1410, 0.0155);
 
-    const camera = new THREE.PerspectiveCamera(42, CONFIG.width / CONFIG.height, 0.5, 160);
-    camera.position.set(0, 35, 29);
-    camera.lookAt(0, 0, 1.0);
+    // Cámara en tercera persona estilo Elden Ring (cerca del personaje, suave y estable)
+    const camera = new THREE.PerspectiveCamera(56, CONFIG.width / CONFIG.height, 0.4, 220);
+    const camState = {
+      yaw: 0,                  // Ángulo horizontal (0 = mirando hacia Norte / -Z)
+      pitch: 0.34,             // Inclinación suave desde atrás
+      dist: 10.6,              // Distancia cercana en tercera persona
+      height: 3.4,
+      curPos: new THREE.Vector3(0, 6, 12),
+      curLook: new THREE.Vector3(0, 2, 0),
+      pointerLocked: false
+    };
+    camera.position.copy(camState.curPos);
+    camera.lookAt(camState.curLook);
 
     const ambientLight = new THREE.AmbientLight(0x628070, 0.85);
     scene.add(ambientLight);
 
-    const hemiLight = new THREE.HemisphereLight(0xaad4ff, 0x1a1512, 0.65);
+    const hemiLight = new THREE.HemisphereLight(0xaad4ff, 0x1a1512, 0.78);
     scene.add(hemiLight);
 
-    const dirLight = new THREE.DirectionalLight(0xaad4ff, 1.35);
-    dirLight.position.set(16, 36, 16);
+    const dirLight = new THREE.DirectionalLight(0xaad4ff, 1.55);
+    dirLight.position.set(18, 36, 18);
     dirLight.castShadow = true;
     dirLight.shadow.mapSize.set(2048, 2048);
-    dirLight.shadow.camera.left = -32;
-    dirLight.shadow.camera.right = 32;
-    dirLight.shadow.camera.top = 22;
-    dirLight.shadow.camera.bottom = -22;
+    dirLight.shadow.camera.left = -36;
+    dirLight.shadow.camera.right = 36;
+    dirLight.shadow.camera.top = 26;
+    dirLight.shadow.camera.bottom = -26;
     scene.add(dirLight);
+
+    // Luz de contorno cálida que sigue a Aragorn para resaltar su armadura y detalles en 3ª persona
+    const heroLight = new THREE.PointLight(0xffe1b0, 1.6, 16, 1.5);
+    heroLight.position.set(0, 3.5, 0);
+    scene.add(heroLight);
+
+    // Cúpula del cielo atmosférica con luna/horizonte para vista en tercera persona
+    const skyGroup = new THREE.Group();
+    const skyDomeMat = new THREE.MeshBasicMaterial({ color: 0x0d1b24, side: THREE.BackSide, fog: false });
+    const skyDome = new THREE.Mesh(new THREE.SphereGeometry(155, 24, 16), skyDomeMat);
+    skyGroup.add(skyDome);
+    const celestialBodyMat = new THREE.MeshBasicMaterial({ color: 0xe8f1ff, fog: false });
+    const celestialBody = new THREE.Mesh(new THREE.SphereGeometry(7.5, 18, 18), celestialBodyMat);
+    celestialBody.position.set(-48, 56, -98);
+    skyGroup.add(celestialBody);
+    const horizonRingMat = new THREE.MeshBasicMaterial({ color: 0x1f3a40, side: THREE.BackSide, transparent: true, opacity: 0.45, fog: false });
+    const horizonRing = new THREE.Mesh(new THREE.CylinderGeometry(148, 148, 34, 32, 1, true), horizonRingMat);
+    horizonRing.position.y = 8;
+    skyGroup.add(horizonRing);
+    scene.add(skyGroup);
+
+    // Partículas ambientales flotantes (luciérnagas, cenizas o brasas según la zona)
+    const ambCount = 90;
+    const ambPositions = new Float32Array(ambCount * 3);
+    for (let i = 0; i < ambCount; i++) {
+      ambPositions[i * 3] = (Math.random() - 0.5) * 62;
+      ambPositions[i * 3 + 1] = 0.6 + Math.random() * 14;
+      ambPositions[i * 3 + 2] = (Math.random() - 0.5) * 44;
+    }
+    const ambGeo = new THREE.BufferGeometry();
+    ambGeo.setAttribute("position", new THREE.BufferAttribute(ambPositions, 3));
+    const ambMat = new THREE.PointsMaterial({ color: 0xd8f8c0, size: 0.24, transparent: true, opacity: 0.72 });
+    const ambParticles = new THREE.Points(ambGeo, ambMat);
+    scene.add(ambParticles);
 
     // Texturas procedurales 3D para dar volumen y detalle real a piedra, madera y lava
     function makeProceduralTexture(baseHex, lineHex, accentHex, style = "stone", repX = 4, repY = 4) {
@@ -382,7 +429,8 @@
       projVec.project(camera);
       return {
         x: (projVec.x * 0.5 + 0.5) * CONFIG.width,
-        y: (-projVec.y * 0.5 + 0.5) * CONFIG.height
+        y: (-projVec.y * 0.5 + 0.5) * CONFIG.height,
+        visible: projVec.z >= -1 && projVec.z <= 1
       };
     }
 
@@ -1257,11 +1305,70 @@
       scene.fog.color.setHex(level.fogHex);
       ambientLight.color.setHex(level.ambientHex);
       dirLight.color.setHex(level.dirLightHex);
+      hemiLight.color.setHex(level.dirLightHex);
+
+      // Cielo, horizonte y partículas ambientales por zona (vista 3ª persona)
+      const zoneSky = {
+        1: { sky: 0x0b1a22, horizon: 0x1e4038, moon: 0xe6f2ff, part: 0xd9ff9e },
+        2: { sky: 0x101824, horizon: 0x2a3b52, moon: 0xd0e2ff, part: 0xc2d4eb },
+        3: { sky: 0x111520, horizon: 0x383645, moon: 0xffe4b5, part: 0xd8d0c5 },
+        4: { sky: 0x1c0a08, horizon: 0x6b2010, moon: 0xff5a1f, part: 0xff8533 },
+        5: { sky: 0x071a1c, horizon: 0x174d4a, moon: 0x80ffdb, part: 0x63f5d4 },
+        6: { sky: 0x160906, horizon: 0x5c220c, moon: 0xff6b24, part: 0xff9a3c }
+      }[level.id] || { sky: 0x0b1a22, horizon: 0x1e4038, moon: 0xe6f2ff, part: 0xd9ff9e };
+      skyDomeMat.color.setHex(zoneSky.sky);
+      horizonRingMat.color.setHex(zoneSky.horizon);
+      celestialBodyMat.color.setHex(zoneSky.moon);
+      ambMat.color.setHex(zoneSky.part);
 
       const W3 = CONFIG.width * S;
       const H3 = CONFIG.height * S;
       const wt = CONFIG.wallThickness * S;
       const wallH = 3.6;
+
+      // Escenario exterior monumental alrededor de la arena (visible en 3ª persona)
+      const outerGround = new THREE.Mesh(
+        new THREE.PlaneGeometry(240, 240),
+        makeMat(level.wallHex, 0.96, 0.02)
+      );
+      outerGround.rotation.x = -Math.PI / 2;
+      outerGround.position.y = -0.62;
+      roomGroup.add(outerGround);
+
+      const sceneryMat = makeMat(level.rockHex, 0.9, 0.08);
+      const trunkMat = makeMat(0x2b1d14, 0.95);
+      const pineMat = makeMat(level.id === 1 ? 0x163622 : 0x1d2b24, 0.92);
+      const bannerMat = makeMat(level.id >= 4 ? 0x7a1c1c : 0x26466d, 0.85);
+      for (let i = 0; i < 28; i++) {
+        const ang = (i / 28) * Math.PI * 2;
+        const radX = W3 * 0.56 + 7 + (i % 3) * 8;
+        const radZ = H3 * 0.56 + 7 + ((i + 1) % 3) * 8;
+        const sx = Math.cos(ang) * radX;
+        const sz = Math.sin(ang) * radZ;
+        if (level.id === 1) {
+          // Bosque de pinos altos y frondosos
+          const h = 9 + (i % 4) * 2.5;
+          addCyl(roomGroup, 0.35, 0.55, h * 0.45, sx, h * 0.2, sz, trunkMat, 8);
+          addCyl(roomGroup, 0.1, 2.8, h * 0.5, sx, h * 0.55, sz, pineMat, 8);
+          addCyl(roomGroup, 0.1, 2.1, h * 0.45, sx, h * 0.82, sz, pineMat, 8);
+        } else if (level.id === 2 || level.id === 3) {
+          // Ruinas de Osgiliath / torres y estandartes de Pelennor
+          const h = 8 + (i % 4) * 3;
+          addBox(roomGroup, 2.4, h, 2.4, sx, h / 2 - 0.5, sz, sceneryMat);
+          if (i % 2 === 0) addBox(roomGroup, 0.25, 4.2, 1.5, sx, h + 1.2, sz, bannerMat);
+        } else if (level.id === 4 || level.id === 5) {
+          // Agujas volcánicas de Mordor / obeliscos espectrales de Minas Morgul
+          const h = 11 + (i % 5) * 3.5;
+          addCyl(roomGroup, 0.25, 2.6, h, sx, h / 2 - 0.5, sz, level.id === 5 ? makeMat(0x162b2c, 0.7, 0.2) : makeMat(0x1a1210, 0.85), 6);
+          if (level.id === 5 && i % 3 === 0) {
+            addSphere(roomGroup, 0.55, sx, h, sz, makeMat(0x80ffdb, 0.2, 0.1, 0x40c097, 2.0), 8);
+          }
+        } else {
+          // Colosales columnas enanas de Khazad-dûm (Moria)
+          addBox(roomGroup, 3.0, 26, 3.0, sx, 12.5, sz, makeMat(0x2b1d19, 0.85, 0.12));
+          addBox(roomGroup, 3.6, 1.2, 3.6, sx, 0.6, sz, sceneryMat);
+        }
+      }
 
       // Suelo 3D con textura de losas / piedra o grietas de lava en Mordor y Moria
       const hexStr = (h) => "#" + h.toString(16).padStart(6, "0");
@@ -1313,21 +1420,23 @@
             const seg = (W3 - doorW3) / 2;
             addBox(roomGroup, seg, wallH, wt, -(doorW3 / 2 + seg / 2), wallH / 2, posVal, wallMat);
             addBox(roomGroup, seg, wallH, wt, (doorW3 / 2 + seg / 2), wallH / 2, posVal, wallMat);
-            // Pilares de marco de puerta
-            addBox(roomGroup, 0.65, wallH + 0.5, wt + 0.35, -doorW3 / 2, (wallH + 0.5) / 2, posVal, trimMat);
-            addBox(roomGroup, 0.65, wallH + 0.5, wt + 0.35, doorW3 / 2, (wallH + 0.5) / 2, posVal, trimMat);
+            // Pilares y dintel arqueado de puerta (fácil de ver en 3ª persona)
+            addBox(roomGroup, 0.72, wallH + 1.0, wt + 0.4, -doorW3 / 2, (wallH + 1.0) / 2, posVal, trimMat);
+            addBox(roomGroup, 0.72, wallH + 1.0, wt + 0.4, doorW3 / 2, (wallH + 1.0) / 2, posVal, trimMat);
+            addBox(roomGroup, doorW3 + 1.4, 0.65, wt + 0.45, 0, wallH + 1.05, posVal, trimMat);
             addBox(roomGroup, doorW3, 0.16, wt * 0.65, 0, 0.08, posVal, openGlowMat);
-            const bars = addBox(roomGroup, doorW3, wallH * 0.85, 0.28, 0, wallH * 0.42, posVal, barMat);
+            const bars = addBox(roomGroup, doorW3, wallH * 0.9, 0.28, 0, wallH * 0.45, posVal, barMat);
             bars.visible = !room.cleared;
             roomDoorBars.push(bars);
           } else {
             const seg = (H3 - doorW3) / 2;
             addBox(roomGroup, wt, wallH, seg, posVal, wallH / 2, -(doorW3 / 2 + seg / 2), wallMat);
             addBox(roomGroup, wt, wallH, seg, posVal, wallH / 2, (doorW3 / 2 + seg / 2), wallMat);
-            addBox(roomGroup, wt + 0.35, wallH + 0.5, 0.65, posVal, (wallH + 0.5) / 2, -doorW3 / 2, trimMat);
-            addBox(roomGroup, wt + 0.35, wallH + 0.5, 0.65, posVal, (wallH + 0.5) / 2, doorW3 / 2, trimMat);
+            addBox(roomGroup, wt + 0.4, wallH + 1.0, 0.72, posVal, (wallH + 1.0) / 2, -doorW3 / 2, trimMat);
+            addBox(roomGroup, wt + 0.4, wallH + 1.0, 0.72, posVal, (wallH + 1.0) / 2, doorW3 / 2, trimMat);
+            addBox(roomGroup, wt + 0.45, 0.65, doorW3 + 1.4, posVal, wallH + 1.05, 0, trimMat);
             addBox(roomGroup, wt * 0.65, 0.16, doorW3, posVal, 0.08, 0, openGlowMat);
-            const bars = addBox(roomGroup, 0.28, wallH * 0.85, doorW3, posVal, wallH * 0.42, 0, barMat);
+            const bars = addBox(roomGroup, 0.28, wallH * 0.9, doorW3, posVal, wallH * 0.45, 0, barMat);
             bars.visible = !room.cleared;
             roomDoorBars.push(bars);
           }
@@ -1368,12 +1477,21 @@
         roomCrateMeshes.push(cm);
       }
 
-      // Santuario de Athelas 3D
+      // Sitio de Gracia / Santuario de Athelas 3D (estilo Elden Ring)
       if (room.type === "shrine") {
         roomShrineMesh = new THREE.Group();
-        addCyl(roomShrineMesh, 1.35, 1.5, 0.55, 0, 0.28, 0, makeMat(0x425263));
-        const water = addCyl(roomShrineMesh, 1.0, 1.0, 0.62, 0, 0.3, 0, makeMat(0x40c097, 0.2, 0.2, 0x40c097, 0.9));
-        roomShrineMesh.userData = { water };
+        addCyl(roomShrineMesh, 1.35, 1.55, 0.45, 0, 0.22, 0, makeMat(0x3a4756));
+        const water = addCyl(roomShrineMesh, 1.0, 1.0, 0.52, 0, 0.26, 0, makeMat(0xffd966, 0.15, 0.2, 0xffcc44, 1.4));
+        const graceBeam = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.14, 0.52, 7.5, 12, 1, true),
+          new THREE.MeshBasicMaterial({ color: 0xffe07d, transparent: true, opacity: 0.32, side: THREE.DoubleSide })
+        );
+        graceBeam.position.y = 4.0;
+        roomShrineMesh.add(graceBeam);
+        const graceLight = new THREE.PointLight(0xffd966, 2.8, 16, 1.5);
+        graceLight.position.y = 2.2;
+        roomShrineMesh.add(graceLight);
+        roomShrineMesh.userData = { water, graceBeam };
         roomGroup.add(roomShrineMesh);
       }
 
@@ -1461,12 +1579,17 @@
       radius: 18,
       vx: 0,
       vy: 0,
-      aimAngle: 0,
+      aimAngle: -Math.PI / 2,
       facing: 1,
       walkCycle: 0,
 
       hp: CONFIG.baseMaxHp,
       maxHp: CONFIG.baseMaxHp,
+      stamina: 100,
+      maxStamina: 100,
+      staminaDelay: 0,
+      flasks: 3,
+      maxFlasks: 3,
       invulnTimer: 0,
       xp: 0,
       xpToNext: 100,
@@ -1476,23 +1599,33 @@
 
       weapon: "sword",
       isBlocking: false,
+      parryWindowTimer: 0,
       swordTimer: 0,
+      swordDurationCur: CONFIG.swordDuration,
       swordCooldownTimer: 0,
       swordSwingId: 0,
-      swordAngle: 0,
+      swordAngle: -Math.PI / 2,
+      comboStep: 0,
+      comboResetTimer: 0,
+      isHeavyAttack: false,
       arrows: CONFIG.startingArrows,
       isChargingBow: false,
       bowCharge: 0,
 
       dashTimer: 0,
+      dashDurationCur: CONFIG.dashDuration,
       dashCooldownTimer: 0,
-      dashDirX: 1,
-      dashDirY: 0,
+      dashDirX: 0,
+      dashDirY: -1,
 
       hasHorse: false,
       mounted: false,
       upgrades: { speed: 0, attack: 0, defense: 0, bowCharge: 0, swordSpeed: 0, vitality: 0 }
     };
+
+    let lockedTarget = null;
+    let victoryBannerTimer = 0;
+    let victoryBannerText = "";
 
     const arrows = [];
     const enemyArrows = [];
@@ -1529,6 +1662,7 @@
       aragorn.isBlocking = false;
       aragorn.isChargingBow = false;
       aragorn.bowCharge = 0;
+      if (document.pointerLockElement === stage) document.exitPointerLock();
     }
 
     function chooseLevelUp(idx) {
@@ -1630,6 +1764,9 @@
         faction: levelData.faction, role, isBoss,
         name: customName || levelData.bossName,
         hp, maxHp: hp, damage,
+        poise: isBoss ? 120 : (isBrute ? 65 : 42),
+        maxPoise: isBoss ? 120 : (isBrute ? 65 : 42),
+        staggerTimer: 0,
         state: "walk", stateTimer: 0,
         shootCooldown: 0.8 + Math.random(),
         specialCooldown: 2.0 + Math.random(),
@@ -1822,6 +1959,12 @@
       currentRoomKey = "0,0";
       aragorn.x = CONFIG.width * 0.24;
       aragorn.y = CONFIG.height * 0.5;
+      lockedTarget = null;
+      camState.yaw = Math.PI / 2; // Mirando hacia el centro de la sala (Este)
+      camState.pitch = 0.34;
+      aragorn.aimAngle = 0;
+      camState.curPos.set(to3DX(aragorn.x) - 10, 5.5, to3DZ(aragorn.y));
+      camState.curLook.set(to3DX(aragorn.x) + 4, 2.0, to3DZ(aragorn.y));
       if (companion) { companion.x = aragorn.x - 36; companion.y = aragorn.y + 24; }
       arrows.length = 0;
       enemyArrows.length = 0;
@@ -1866,6 +2009,10 @@
       aragorn.hasMinimap = false; // El mapa comprado dura 1 nivel
       currentLevelIndex += 1;
       aragorn.hp = Math.min(aragorn.maxHp, aragorn.hp + 35);
+      aragorn.flasks = aragorn.maxFlasks;
+      aragorn.stamina = aragorn.maxStamina;
+      lockedTarget = null;
+      if (document.pointerLockElement === stage) document.exitPointerLock();
       aragorn.arrows += 4;
 
       if (currentLevelIndex === 1 || currentLevelIndex === 3 || currentLevelIndex === 5) {
@@ -1890,6 +2037,11 @@
 
       aragorn.hp = CONFIG.baseMaxHp;
       aragorn.maxHp = CONFIG.baseMaxHp;
+      aragorn.stamina = 100;
+      aragorn.maxStamina = 100;
+      aragorn.staminaDelay = 0;
+      aragorn.flasks = 3;
+      aragorn.maxFlasks = 3;
       aragorn.invulnTimer = 0;
       aragorn.xp = 0;
       aragorn.xpToNext = 100;
@@ -1898,9 +2050,13 @@
       aragorn.hasMinimap = false;
       aragorn.weapon = "sword";
       aragorn.isBlocking = false;
+      aragorn.parryWindowTimer = 0;
       aragorn.swordTimer = 0;
       aragorn.swordCooldownTimer = 0;
       aragorn.swordSwingId = 0;
+      aragorn.comboStep = 0;
+      aragorn.comboResetTimer = 0;
+      aragorn.isHeavyAttack = false;
       aragorn.arrows = CONFIG.startingArrows;
       aragorn.isChargingBow = false;
       aragorn.bowCharge = 0;
@@ -1909,14 +2065,56 @@
       aragorn.hasHorse = false;
       aragorn.mounted = false;
       aragorn.upgrades = { speed: 0, attack: 0, defense: 0, bowCharge: 0, swordSpeed: 0, vitality: 0 };
+      lockedTarget = null;
+      camState.yaw = Math.PI / 2; // Mira hacia el centro/este de la sala inicial
+      camState.pitch = 0.34;
 
       generateDungeon(0);
     }
 
     // =========================================================================
-    // 5. CONTROLES (TECLADO + RATÓN 3D RAYCASTING + TIENDA)
+    // 5. CONTROLES 3ª PERSONA ESTILO ELDEN RING (CÁMARA, LOCK-ON, PARRY, FRASCO)
     // =========================================================================
-    const keys = { up: false, down: false, left: false, right: false };
+    const keys = { up: false, down: false, left: false, right: false, shift: false, camLeft: false, camRight: false };
+
+    function consumeStamina(cost) {
+      if (aragorn.stamina < cost * 0.45) return false;
+      aragorn.stamina = Math.max(0, aragorn.stamina - cost);
+      aragorn.staminaDelay = 0.55;
+      return true;
+    }
+
+    function toggleLockOn() {
+      if (gameState !== "playing") return;
+      const room = getCurrentRoom();
+      if (lockedTarget && room.orcs.includes(lockedTarget) && lockedTarget.hp > 0) {
+        lockedTarget = null;
+        return;
+      }
+      // Fija al enemigo/jefe más cercano y preferiblemente delante de la cámara
+      const fwdX = Math.sin(camState.yaw), fwdY = -Math.cos(camState.yaw);
+      let best = null, bestScore = Infinity;
+      for (const orc of room.orcs) {
+        if (orc.hp <= 0) continue;
+        const dx = orc.x - aragorn.x, dy = orc.y - aragorn.y;
+        const d = Math.hypot(dx, dy) || 1;
+        const dot = (dx / d) * fwdX + (dy / d) * fwdY;
+        const score = d - dot * 180 - (orc.isBoss ? 120 : 0);
+        if (score < bestScore) { bestScore = score; best = orc; }
+      }
+      lockedTarget = best;
+    }
+
+    function useAthelasFlask() {
+      if (gameState !== "playing") return;
+      if (aragorn.flasks <= 0) { addFloatingText(aragorn.x, aragorn.y, "Sin Frascos de Athelas", "#ff857a", 13); return; }
+      if (aragorn.hp >= aragorn.maxHp) { addFloatingText(aragorn.x, aragorn.y, "Vida al máximo", "#b8f2c9", 13); return; }
+      aragorn.flasks -= 1;
+      const heal = Math.round(aragorn.maxHp * 0.45);
+      aragorn.hp = Math.min(aragorn.maxHp, aragorn.hp + heal);
+      spawnParticles(aragorn.x, aragorn.y, 18, ["#51cf66", "#80ffdb", "#ffe066"]);
+      addFloatingText(aragorn.x, aragorn.y, `+${heal} Frasco de Athelas`, "#8ce99a", 15);
+    }
 
     function toggleWeapon() {
       if (gameState !== "playing") return;
@@ -1934,26 +2132,69 @@
       addFloatingText(aragorn.x, aragorn.y, aragorn.mounted ? "¡A lomos de Brego!" : "Desmontado", "#ffe89e", 14);
     }
 
-    function tryDashOrCharge() {
-      if (gameState !== "playing" || aragorn.dashCooldownTimer > 0) return;
-      let dx = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
-      let dy = (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
-      if (dx === 0 && dy === 0) { dx = Math.cos(aragorn.aimAngle); dy = Math.sin(aragorn.aimAngle); }
-      else { const l = Math.hypot(dx, dy); dx /= l; dy /= l; }
-      aragorn.dashDirX = dx;
-      aragorn.dashDirY = dy;
-      aragorn.dashTimer = aragorn.mounted ? CONFIG.horseChargeDuration : CONFIG.dashDuration;
-      aragorn.dashCooldownTimer = getDashCooldown();
-      if (aragorn.mounted) triggerShake(5);
-      spawnParticles(aragorn.x, aragorn.y, 8, ["#e6cfa0", "#ffffff"]);
+    function getCameraMoveInput() {
+      const inFwd = (keys.up ? 1 : 0) - (keys.down ? 1 : 0);
+      const inRight = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+      const fwdX = Math.sin(camState.yaw), fwdY = -Math.cos(camState.yaw);
+      const rgtX = Math.cos(camState.yaw), rgtY = Math.sin(camState.yaw);
+      let dx = fwdX * inFwd + rgtX * inRight;
+      let dy = fwdY * inFwd + rgtY * inRight;
+      const l = Math.hypot(dx, dy);
+      if (l > 0.01) { dx /= l; dy /= l; }
+      return { dx, dy, moving: l > 0.01 };
     }
 
-    function trySwordAttack() {
-      if (gameState !== "playing" || aragorn.isBlocking || aragorn.swordCooldownTimer > 0) return;
-      aragorn.swordTimer = CONFIG.swordDuration;
-      aragorn.swordCooldownTimer = getSwordCooldown();
+    function tryDashOrCharge() {
+      if (gameState !== "playing" || aragorn.dashCooldownTimer > 0) return;
+      if (!consumeStamina(aragorn.mounted ? 18 : 22)) {
+        addFloatingText(aragorn.x, aragorn.y, "Sin resistencia", "#a8dadc", 12);
+        return;
+      }
+      const inp = getCameraMoveInput();
+      let dx = inp.dx, dy = inp.dy;
+      if (!inp.moving) {
+        dx = Math.cos(aragorn.aimAngle);
+        dy = Math.sin(aragorn.aimAngle);
+      }
+      aragorn.dashDirX = dx;
+      aragorn.dashDirY = dy;
+      aragorn.aimAngle = Math.atan2(dy, dx);
+      aragorn.dashDurationCur = aragorn.mounted ? 0.28 : 0.26;
+      aragorn.dashTimer = aragorn.dashDurationCur;
+      aragorn.dashCooldownTimer = getDashCooldown() * 0.72;
+      spawnParticles(aragorn.x, aragorn.y, 10, ["#e6cfa0", "#ffffff"]);
+    }
+
+    function trySwordAttack(heavy = false) {
+      if (gameState !== "playing" || aragorn.isBlocking || aragorn.swordCooldownTimer > 0 || aragorn.dashTimer > 0) return;
+      const cost = heavy ? 28 : 15;
+      if (!consumeStamina(cost)) {
+        addFloatingText(aragorn.x, aragorn.y, "Sin resistencia", "#a8dadc", 12);
+        return;
+      }
+      aragorn.isHeavyAttack = heavy;
+      if (heavy) {
+        aragorn.comboStep = 3;
+        aragorn.swordDurationCur = 0.26;
+        aragorn.swordCooldownTimer = getSwordCooldown() * 1.45;
+      } else {
+        aragorn.comboStep = aragorn.comboResetTimer > 0 ? ((aragorn.comboStep % 3) + 1) : 1;
+        aragorn.comboResetTimer = 0.95;
+        aragorn.swordDurationCur = aragorn.comboStep === 3 ? 0.22 : CONFIG.swordDuration;
+        aragorn.swordCooldownTimer = aragorn.comboStep === 3 ? getSwordCooldown() * 1.15 : getSwordCooldown();
+      }
+      aragorn.swordTimer = aragorn.swordDurationCur;
       aragorn.swordSwingId += 1;
+      // Apunta al objetivo fijado o hacia donde mira la cámara en 3ª persona
+      if (lockedTarget && lockedTarget.hp > 0) {
+        aragorn.aimAngle = Math.atan2(lockedTarget.y - aragorn.y, lockedTarget.x - aragorn.x);
+      } else {
+        aragorn.aimAngle = Math.atan2(-Math.cos(camState.yaw), Math.sin(camState.yaw));
+      }
       aragorn.swordAngle = aragorn.aimAngle;
+      // Pequeño paso adelante estilo Elden Ring al dar el espadazo
+      aragorn.x += Math.cos(aragorn.swordAngle) * (heavy ? 18 : 10);
+      aragorn.y += Math.sin(aragorn.swordAngle) * (heavy ? 18 : 10);
     }
 
     function createProjectileMesh(color, scaleZ = 1.2) {
@@ -2066,30 +2307,45 @@
       }
     }
 
+    document.addEventListener("pointerlockchange", () => {
+      camState.pointerLocked = document.pointerLockElement === stage;
+    });
+
     window.addEventListener("keydown", (e) => {
-      if (["Space", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.code)) e.preventDefault();
+      if (["Space", "Tab", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.code)) e.preventDefault();
       if (e.code === "KeyW" || e.code === "ArrowUp") keys.up = true;
       if (e.code === "KeyS" || e.code === "ArrowDown") keys.down = true;
-      if (e.code === "KeyA" || e.code === "ArrowLeft") keys.left = true;
-      if (e.code === "KeyD" || e.code === "ArrowRight") keys.right = true;
+      if (e.code === "KeyA") keys.left = true;
+      if (e.code === "KeyD") keys.right = true;
+      if (e.code === "ArrowLeft") keys.camLeft = true;
+      if (e.code === "ArrowRight") keys.camRight = true;
+      if (e.code === "ShiftLeft" || e.code === "ShiftRight") keys.shift = true;
 
       if (gameState === "levelup" && !e.repeat) {
         if (e.code === "Digit1") { chooseLevelUp(0); return; }
         if (e.code === "Digit2") { chooseLevelUp(1); return; }
         if (e.code === "Digit3") { chooseLevelUp(2); return; }
       }
+      if ((e.code === "KeyF" || e.code === "Tab") && !e.repeat && gameState === "playing") toggleLockOn();
+      if (e.code === "KeyV" && !e.repeat && gameState === "playing" && aragorn.weapon === "sword") trySwordAttack(true);
       if (e.code === "KeyQ" && !e.repeat) toggleWeapon();
       if (e.code === "KeyE" && !e.repeat) toggleMountHorse();
       if (e.code === "Space" && !e.repeat && gameState === "playing") tryDashOrCharge();
       if (e.code === "Enter" && !e.repeat && gameState === "shop") enterNextDungeonLevel();
-      if (e.code === "KeyR" && !e.repeat && (gameState === "gameover" || gameState === "victory")) resetGame();
+      if (e.code === "KeyR" && !e.repeat) {
+        if (gameState === "gameover" || gameState === "victory") resetGame();
+        else if (gameState === "playing") useAthelasFlask();
+      }
     });
 
     window.addEventListener("keyup", (e) => {
       if (e.code === "KeyW" || e.code === "ArrowUp") keys.up = false;
       if (e.code === "KeyS" || e.code === "ArrowDown") keys.down = false;
-      if (e.code === "KeyA" || e.code === "ArrowLeft") keys.left = false;
-      if (e.code === "KeyD" || e.code === "ArrowRight") keys.right = false;
+      if (e.code === "KeyA") keys.left = false;
+      if (e.code === "KeyD") keys.right = false;
+      if (e.code === "ArrowLeft") keys.camLeft = false;
+      if (e.code === "ArrowRight") keys.camRight = false;
+      if (e.code === "ShiftLeft" || e.code === "ShiftRight") keys.shift = false;
     });
 
     stage.addEventListener("mousemove", (e) => {
@@ -2097,13 +2353,21 @@
       mouse.screenX = (e.clientX - rect.left) * (CONFIG.width / rect.width);
       mouse.screenY = (e.clientY - rect.top) * (CONFIG.height / rect.height);
 
-      // Raycast 3D sobre el suelo para apuntar exactamente donde está el cursor
-      const ndcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-      const ndcY = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-      raycaster.setFromCamera({ x: ndcX, y: ndcY }, camera);
-      if (raycaster.ray.intersectPlane(groundPlane, rayHitPoint)) {
-        mouse.x = to2DX(rayHitPoint.x);
-        mouse.y = to2DY(rayHitPoint.z);
+      if (gameState === "playing" && camState.pointerLocked) {
+        // Giro suave de cámara en 3ª persona con el ratón (sin brusquedades)
+        if (!lockedTarget) {
+          camState.yaw += e.movementX * 0.0026;
+        }
+        camState.pitch = Math.max(0.18, Math.min(0.62, camState.pitch + e.movementY * 0.0018));
+      } else if (gameState === "playing") {
+        // Sin bloqueo de puntero: permite apuntar con el suelo si se desea
+        const ndcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        const ndcY = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera({ x: ndcX, y: ndcY }, camera);
+        if (raycaster.ray.intersectPlane(groundPlane, rayHitPoint)) {
+          mouse.x = to2DX(rayHitPoint.x);
+          mouse.y = to2DY(rayHitPoint.z);
+        }
       }
     });
 
@@ -2131,10 +2395,21 @@
         return;
       }
 
+      // Activa cámara libre 3ª persona al hacer clic en el juego
+      if (!camState.pointerLocked && stage.requestPointerLock) {
+        try { stage.requestPointerLock(); } catch (_) {}
+      }
+
+      if (e.button === 1) {
+        e.preventDefault();
+        toggleLockOn();
+        return;
+      }
       if (e.button === 0) {
-        if (aragorn.weapon === "sword") trySwordAttack();
+        if (aragorn.weapon === "sword") trySwordAttack(keys.shift);
         else if (aragorn.weapon === "bow" && aragorn.arrows > 0) { aragorn.isChargingBow = true; aragorn.bowCharge = 0; }
       } else if (e.button === 2 && aragorn.weapon === "sword") {
+        if (!aragorn.isBlocking) aragorn.parryWindowTimer = 0.24; // Ventana de Parry Perfecto
         aragorn.isBlocking = true;
       }
     });
@@ -2145,7 +2420,7 @@
     });
 
     window.addEventListener("blur", () => {
-      keys.up = keys.down = keys.left = keys.right = false;
+      keys.up = keys.down = keys.left = keys.right = keys.shift = keys.camLeft = keys.camRight = false;
       aragorn.isBlocking = false; aragorn.isChargingBow = false; aragorn.bowCharge = 0;
     });
 
@@ -2229,25 +2504,47 @@
       }
     }
 
-    function damageOrc(orc, amount, kdx, kdy, kForce, source = "sword", isCrit = false) {
-      orc.hp -= amount;
+    function damageOrc(orc, amount, kdx, kdy, kForce, source = "sword", isCrit = false, poiseDmg = 18) {
+      let finalAmt = amount;
+      let riposte = false;
+      if (orc.staggerTimer > 0 && source === "sword") {
+        finalAmt = Math.round(amount * 2.15);
+        orc.staggerTimer = 0;
+        orc.poise = orc.maxPoise;
+        riposte = true;
+        isCrit = true;
+      } else if (orc.staggerTimer <= 0) {
+        orc.poise = Math.max(0, (orc.poise || 40) - poiseDmg);
+        if (orc.poise <= 0) {
+          orc.staggerTimer = orc.isBoss ? 1.85 : 1.5;
+          orc.state = "walk";
+          spawnParticles(orc.x, orc.y, 16, ["#ffd966", "#ffffff", "#ffaa33"]);
+          addFloatingText(orc.x, orc.y, "¡POSTURA ROTA!", "#ffd966", 16);
+        }
+      }
+
+      orc.hp -= finalAmt;
       orc.hitFlashTimer = 0.14;
-      const kb = orc.isBoss ? 0.42 : 1.0;
+      const kb = orc.isBoss ? 0.35 : 0.95;
       orc.knockbackVx = kdx * kForce * kb;
       orc.knockbackVy = kdy * kForce * kb;
-      triggerShake(source === "horse" ? 6 : 3.2);
 
-      spawnParticles(orc.x, orc.y, 10, source === "sword" ? ["#ffffff", "#d8ecff", "#ffe28a"] : ["#ffd166", "#ff857a"]);
-      addFloatingText(orc.x, orc.y, `-${amount}`, isCrit ? "#ffd166" : "#ff857a", isCrit ? 16 : 14);
+      spawnParticles(orc.x, orc.y, riposte ? 18 : 10, riposte ? ["#ffd966", "#ffffff", "#ff6b35"] : (source === "sword" ? ["#ffffff", "#d8ecff", "#ffe28a"] : ["#ffd166", "#ff857a"]));
+      addFloatingText(orc.x, orc.y, riposte ? `¡CRÍTICO -${finalAmt}!` : `-${finalAmt}`, isCrit ? "#ffd166" : "#ff857a", isCrit ? 17 : 14);
 
       if (orc.hp <= 0) {
         const room = getCurrentRoom();
+        if (lockedTarget === orc) lockedTarget = null;
         if (orc.mesh) entityGroup.remove(orc.mesh);
         const xpGain = orc.isBoss ? 80 : 25;
         orcsDefeated += 1;
         grantXp(xpGain);
         spawnParticles(orc.x, orc.y, 14, ["#6e7f59", "#3d423a", "#a34839"]);
 
+        if (orc.isBoss) {
+          victoryBannerText = "GRAN ENEMIGO DERROTADO";
+          victoryBannerTimer = 3.2;
+        }
         if (orc.isBoss || Math.random() < 0.62) {
           addPickupToRoom(room, "coin", orc.x + 14, orc.y + 4, orc.isBoss ? 16 : (orc.role === "brute" || orc.role === "warg" ? 4 : 2 + Math.floor(Math.random() * 2)));
         }
@@ -2347,31 +2644,61 @@
     function damageAragorn(amount, attackerOrc = null) {
       if (gameState !== "playing" || aragorn.invulnTimer > 0) return;
 
-      // Esquiva tipo Elden Ring (i-frames al rodar a pie con Espacio)
+      // Esquiva rodando estilo Elden Ring (i-frames generosos al rodar a pie con Espacio)
       if (aragorn.dashTimer > 0 && !aragorn.mounted) {
         addFloatingText(aragorn.x, aragorn.y, "¡Esquiva perfecta!", "#80ffdb", 14);
         spawnParticles(aragorn.x, aragorn.y, 8, ["#80ffdb", "#ffffff"]);
-        aragorn.invulnTimer = 0.22;
+        aragorn.invulnTimer = 0.24;
         return;
       }
       if (aragorn.isBlocking && aragorn.weapon === "sword") {
-        spawnParticles(aragorn.x, aragorn.y, 12, ["#70cbff", "#ffe066", "#ffffff"]);
-        triggerShake(4.5);
-        if (attackerOrc) {
-          const dx = attackerOrc.x - aragorn.x, dy = attackerOrc.y - aragorn.y;
-          const d = Math.hypot(dx, dy) || 1;
-          attackerOrc.knockbackVx = (dx / d) * 230;
-          attackerOrc.knockbackVy = (dy / d) * 230;
+        // PARRY PERFECTO si pulsas Clic Derecho justo antes del golpe
+        if (aragorn.parryWindowTimer > 0) {
+          spawnParticles(aragorn.x, aragorn.y, 20, ["#ffd966", "#ffffff", "#70cbff"]);
+          addFloatingText(aragorn.x, aragorn.y, "¡PARRY PERFECTO!", "#ffd966", 17);
+          aragorn.stamina = Math.min(aragorn.maxStamina, aragorn.stamina + 25);
+          aragorn.invulnTimer = 0.35;
+          if (attackerOrc) {
+            attackerOrc.staggerTimer = attackerOrc.isBoss ? 1.8 : 2.1;
+            attackerOrc.state = "walk";
+            const dx = attackerOrc.x - aragorn.x, dy = attackerOrc.y - aragorn.y;
+            const d = Math.hypot(dx, dy) || 1;
+            attackerOrc.knockbackVx = (dx / d) * 260;
+            attackerOrc.knockbackVy = (dy / d) * 260;
+          }
+          return;
         }
-        return;
+        // Bloqueo normal consumiendo resistencia
+        if (aragorn.stamina >= 14) {
+          aragorn.stamina = Math.max(0, aragorn.stamina - 16);
+          aragorn.staminaDelay = 0.65;
+          spawnParticles(aragorn.x, aragorn.y, 12, ["#70cbff", "#ffe066", "#ffffff"]);
+          addFloatingText(aragorn.x, aragorn.y, "Bloqueado", "#9ed8ff", 12);
+          if (attackerOrc) {
+            const dx = attackerOrc.x - aragorn.x, dy = attackerOrc.y - aragorn.y;
+            const d = Math.hypot(dx, dy) || 1;
+            attackerOrc.knockbackVx = (dx / d) * 210;
+            attackerOrc.knockbackVy = (dy / d) * 210;
+          }
+          return;
+        } else {
+          // Guardia rota por falta de resistencia
+          aragorn.isBlocking = false;
+          addFloatingText(aragorn.x, aragorn.y, "¡Guardia rota!", "#ff857a", 14);
+        }
       }
       const finalDmg = Math.max(1, Math.round(amount * (1 - getDamageReduction())));
       aragorn.hp = Math.max(0, aragorn.hp - finalDmg);
       aragorn.invulnTimer = CONFIG.invulnDuration;
-      triggerShake(6);
       spawnParticles(aragorn.x, aragorn.y, 10, ["#ff6b6b", "#ffd166"]);
       addFloatingText(aragorn.x, aragorn.y, `-${finalDmg}`, "#ff6b6b", 14);
-      if (aragorn.hp <= 0) { gameState = "gameover"; aragorn.isBlocking = false; aragorn.isChargingBow = false; aragorn.bowCharge = 0; }
+      if (aragorn.hp <= 0) {
+        gameState = "gameover";
+        aragorn.isBlocking = false;
+        aragorn.isChargingBow = false;
+        aragorn.bowCharge = 0;
+        if (document.pointerLockElement === stage) document.exitPointerLock();
+      }
     }
 
     function enterRoom(dir) {
@@ -2382,12 +2709,18 @@
       currentRoomKey = nextKey;
       const next = getCurrentRoom();
       next.visited = true;
+      lockedTarget = null;
 
-      const margin = CONFIG.wallThickness + 38;
-      if (dir === "N") { aragorn.x = CONFIG.width / 2; aragorn.y = CONFIG.height - margin; }
-      else if (dir === "S") { aragorn.x = CONFIG.width / 2; aragorn.y = margin; }
-      else if (dir === "E") { aragorn.x = margin; aragorn.y = CONFIG.height / 2; }
-      else { aragorn.x = CONFIG.width - margin; aragorn.y = CONFIG.height / 2; }
+      const margin = CONFIG.wallThickness + 42;
+      if (dir === "N") { aragorn.x = CONFIG.width / 2; aragorn.y = CONFIG.height - margin; camState.yaw = 0; }
+      else if (dir === "S") { aragorn.x = CONFIG.width / 2; aragorn.y = margin; camState.yaw = Math.PI; }
+      else if (dir === "E") { aragorn.x = margin; aragorn.y = CONFIG.height / 2; camState.yaw = Math.PI / 2; }
+      else { aragorn.x = CONFIG.width - margin; aragorn.y = CONFIG.height / 2; camState.yaw = -Math.PI / 2; }
+
+      const fwdX = Math.sin(camState.yaw), fwdZ = -Math.cos(camState.yaw);
+      aragorn.aimAngle = Math.atan2(fwdZ, fwdX);
+      camState.curPos.set(to3DX(aragorn.x) - fwdX * camState.dist, 5.5, to3DZ(aragorn.y) - fwdZ * camState.dist);
+      camState.curLook.set(to3DX(aragorn.x) + fwdX * 4, 2.0, to3DZ(aragorn.y) + fwdZ * 4);
 
       if (companion) { companion.x = aragorn.x - 28; companion.y = aragorn.y + 18; }
       arrows.length = 0;
@@ -2400,46 +2733,83 @@
       buildRoom3D();
       syncRoomEntities3D();
       if (next.type === "horse" && !aragorn.hasHorse) showBanner("Claro de Brego", "Derrota a los enemigos y acércate a tu caballo", 2.5);
-      else if (next.type === "shrine" && !next.shrineUsed) showBanner("Santuario de Athelas", "Acércate a la fuente central para curarte", 2.3);
-      else if (next.type === "boss" && !next.cleared) showBanner(getCurrentLevel().bossName, "¡Derrota al Jefe para abrir el portal!", 2.6);
+      else if (next.type === "shrine" && !next.shrineUsed) showBanner("Sitio de Gracia · Athelas", "Acércate a la luz dorada para curarte y recargar tus Frascos", 2.6);
+      else if (next.type === "boss" && !next.cleared) showBanner(getCurrentLevel().bossName, "¡Fija objetivo con F/Tab y derrota al Jefe!", 2.8);
     }
 
     function updateAragorn(dt) {
       const room = getCurrentRoom();
-      aragorn.aimAngle = Math.atan2(mouse.y - aragorn.y, mouse.x - aragorn.x);
-      aragorn.facing = Math.cos(aragorn.aimAngle) >= 0 ? 1 : -1;
+
+      // Validar objetivo fijado
+      if (lockedTarget && (!room.orcs.includes(lockedTarget) || lockedTarget.hp <= 0)) {
+        lockedTarget = null;
+      }
+
+      // Giro de cámara con flechas ← → (alternativa cómoda al ratón)
+      if (!lockedTarget) {
+        if (keys.camLeft) camState.yaw -= 2.2 * dt;
+        if (keys.camRight) camState.yaw += 2.2 * dt;
+      }
 
       if (aragorn.invulnTimer > 0) aragorn.invulnTimer = Math.max(0, aragorn.invulnTimer - dt);
+      if (aragorn.parryWindowTimer > 0) aragorn.parryWindowTimer = Math.max(0, aragorn.parryWindowTimer - dt);
       if (aragorn.swordTimer > 0) aragorn.swordTimer = Math.max(0, aragorn.swordTimer - dt);
       if (aragorn.swordCooldownTimer > 0) aragorn.swordCooldownTimer = Math.max(0, aragorn.swordCooldownTimer - dt);
+      if (aragorn.comboResetTimer > 0) aragorn.comboResetTimer = Math.max(0, aragorn.comboResetTimer - dt);
       if (aragorn.dashCooldownTimer > 0) aragorn.dashCooldownTimer = Math.max(0, aragorn.dashCooldownTimer - dt);
       if (aragorn.isChargingBow) aragorn.bowCharge = Math.min(getBowMaxCharge(), aragorn.bowCharge + dt);
+      if (victoryBannerTimer > 0) victoryBannerTimer = Math.max(0, victoryBannerTimer - dt);
+
+      // Regeneración de resistencia estilo Elden Ring
+      if (aragorn.staminaDelay > 0) {
+        aragorn.staminaDelay = Math.max(0, aragorn.staminaDelay - dt);
+      } else if (aragorn.dashTimer <= 0 && aragorn.swordTimer <= 0) {
+        const regen = aragorn.isBlocking ? 12 : 34;
+        aragorn.stamina = Math.min(aragorn.maxStamina, aragorn.stamina + regen * dt);
+      }
 
       if (aragorn.swordTimer > 0) {
         for (let i = room.crates.length - 1; i >= 0; i--) {
           const c = room.crates[i];
-          if (Math.hypot(c.x + c.w / 2 - aragorn.x, c.y + c.h / 2 - aragorn.y) < getSwordReach() + 18) breakCrate(room, i);
+          if (Math.hypot(c.x + c.w / 2 - aragorn.x, c.y + c.h / 2 - aragorn.y) < getSwordReach() + 20) breakCrate(room, i);
         }
       }
 
+      const inp = getCameraMoveInput();
       if (aragorn.dashTimer > 0) {
         aragorn.dashTimer = Math.max(0, aragorn.dashTimer - dt);
-        const sp = aragorn.mounted ? CONFIG.horseChargeSpeed : CONFIG.dashSpeed;
+        const sp = aragorn.mounted ? CONFIG.horseChargeSpeed : CONFIG.dashSpeed * 0.88;
         aragorn.vx = aragorn.dashDirX * sp;
         aragorn.vy = aragorn.dashDirY * sp;
       } else {
-        let mx = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
-        let my = (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
-        if (mx && my) { mx *= Math.SQRT1_2; my *= Math.SQRT1_2; }
         const base = getMoveSpeed(aragorn.mounted);
-        const sp = aragorn.isBlocking ? base * CONFIG.blockSpeedMultiplier : base;
-        aragorn.vx = mx * sp;
-        aragorn.vy = my * sp;
+        const isSprinting = keys.shift && inp.moving && !aragorn.isBlocking && !aragorn.isChargingBow && aragorn.stamina > 2;
+        if (isSprinting) {
+          aragorn.stamina = Math.max(0, aragorn.stamina - 16 * dt);
+          aragorn.staminaDelay = 0.35;
+        }
+        const sp = aragorn.isBlocking ? base * CONFIG.blockSpeedMultiplier : (aragorn.isChargingBow ? base * 0.6 : (isSprinting ? base * 1.32 : base));
+        aragorn.vx = inp.dx * sp;
+        aragorn.vy = inp.dy * sp;
       }
+
+      // Orientación de Aragorn en 3ª persona: hacia objetivo fijado, hacia donde apunta el arco, o hacia su movimiento
+      if (lockedTarget) {
+        aragorn.aimAngle = Math.atan2(lockedTarget.y - aragorn.y, lockedTarget.x - aragorn.x);
+      } else if (aragorn.isChargingBow || aragorn.isBlocking) {
+        aragorn.aimAngle = Math.atan2(-Math.cos(camState.yaw), Math.sin(camState.yaw));
+      } else if (inp.moving && aragorn.swordTimer <= 0 && aragorn.dashTimer <= 0) {
+        const targetAng = Math.atan2(inp.dy, inp.dx);
+        let diff = targetAng - aragorn.aimAngle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        aragorn.aimAngle += diff * Math.min(1, dt * 14);
+      }
+      aragorn.facing = Math.cos(aragorn.aimAngle) >= 0 ? 1 : -1;
 
       aragorn.x += aragorn.vx * dt;
       aragorn.y += aragorn.vy * dt;
-      if (Math.hypot(aragorn.vx, aragorn.vy) > 10) aragorn.walkCycle += dt * (aragorn.mounted ? 14 : 11);
+      if (Math.hypot(aragorn.vx, aragorn.vy) > 10) aragorn.walkCycle += dt * (aragorn.mounted ? 14 : (keys.shift ? 14 : 11));
 
       const halfDoor = CONFIG.doorSize / 2;
       const inVert = Math.abs(aragorn.x - CONFIG.width / 2) < halfDoor - 10;
@@ -2469,13 +2839,18 @@
         showBanner("¡Has conseguido a Brego!", "Pulsa E para montar/desmontar · Espacio para embestir al galope", 3.4);
       }
 
-      if (room.type === "shrine" && !room.shrineUsed && Math.hypot(aragorn.x - CONFIG.width / 2, aragorn.y - CONFIG.height / 2) < 46) {
+      if (room.type === "shrine" && !room.shrineUsed && Math.hypot(aragorn.x - CONFIG.width / 2, aragorn.y - CONFIG.height / 2) < 52) {
         room.shrineUsed = true;
-        if (roomShrineMesh) roomShrineMesh.userData.water.material.color.setHex(0x1f2d38);
+        if (roomShrineMesh) {
+          roomShrineMesh.userData.water.material.color.setHex(0x1f2d38);
+          if (roomShrineMesh.userData.graceBeam) roomShrineMesh.userData.graceBeam.visible = false;
+        }
         aragorn.hp = aragorn.maxHp;
+        aragorn.stamina = aragorn.maxStamina;
+        aragorn.flasks = aragorn.maxFlasks;
         aragorn.arrows += 8;
-        spawnParticles(CONFIG.width / 2, CONFIG.height / 2, 18, ["#63e6be", "#ffffff"]);
-        addFloatingText(aragorn.x, aragorn.y, "¡Vida al máximo y +8 flechas!", "#8ce99a", 16);
+        spawnParticles(CONFIG.width / 2, CONFIG.height / 2, 22, ["#ffd966", "#63e6be", "#ffffff"]);
+        addFloatingText(aragorn.x, aragorn.y, "¡Gracia restaurada · Vida, Frascos y +8 flechas!", "#ffe07d", 16);
       }
 
       if (room.portalActive) {
@@ -2709,16 +3084,37 @@
 
         if (aragorn.swordTimer > 0 && orc.lastHitSwingId !== aragorn.swordSwingId) {
           const dx = orc.x - aragorn.x, dy = orc.y - aragorn.y, dist = Math.hypot(dx, dy);
-          if (dist <= getSwordReach() + orc.radius + (aragorn.mounted ? 10 : 0)) {
+          const extraReach = aragorn.isHeavyAttack ? 22 : (aragorn.comboStep === 3 ? 12 : 0);
+          if (dist <= getSwordReach() + extraReach + orc.radius + (aragorn.mounted ? 12 : 0)) {
             let diff = Math.atan2(dy, dx) - aragorn.swordAngle;
             while (diff > Math.PI) diff -= Math.PI * 2;
             while (diff < -Math.PI) diff += Math.PI * 2;
-            if (Math.abs(diff) <= 1.1 || dist < orc.radius + 20) {
+            const arcLimit = aragorn.isHeavyAttack ? 1.45 : 1.2;
+            if (Math.abs(diff) <= arcLimit || dist < orc.radius + 24) {
               orc.lastHitSwingId = aragorn.swordSwingId;
               const nx = dist ? dx / dist : Math.cos(aragorn.swordAngle), ny = dist ? dy / dist : Math.sin(aragorn.swordAngle);
-              if (damageOrc(orc, getSwordDamage(), nx, ny, CONFIG.swordKnockback, "sword", false)) { room.orcs.splice(i, 1); continue; }
+              const mult = aragorn.isHeavyAttack ? 1.85 : (aragorn.comboStep === 3 ? 1.35 : 1.0);
+              const dmg = Math.round(getSwordDamage() * mult);
+              const poiseDmg = aragorn.isHeavyAttack ? 52 : (aragorn.comboStep === 3 ? 32 : 18);
+              const kbForce = aragorn.isHeavyAttack ? CONFIG.swordKnockback * 1.45 : CONFIG.swordKnockback;
+              if (damageOrc(orc, dmg, nx, ny, kbForce, "sword", aragorn.isHeavyAttack, poiseDmg)) { room.orcs.splice(i, 1); continue; }
             }
           }
+        }
+
+        // Si el enemigo está aturdido (Postura rota o Parry), no puede atacar ni moverse
+        if (orc.staggerTimer > 0) {
+          orc.staggerTimer = Math.max(0, orc.staggerTimer - dt);
+          orc.vx = 0; orc.vy = 0;
+          if (orc.staggerTimer === 0) orc.poise = orc.maxPoise;
+          orc.x += orc.knockbackVx * dt;
+          orc.y += orc.knockbackVy * dt;
+          const damp = Math.max(0, 1 - 9.5 * dt);
+          orc.knockbackVx *= damp; orc.knockbackVy *= damp;
+          orc.x = Math.max(CONFIG.wallThickness + orc.radius, Math.min(CONFIG.width - CONFIG.wallThickness - orc.radius, orc.x));
+          orc.y = Math.max(CONFIG.wallThickness + orc.radius, Math.min(CONFIG.height - CONFIG.wallThickness - orc.radius, orc.y));
+          resolveObstacles(orc, room);
+          continue;
         }
 
         let target = aragorn, dx = aragorn.x - orc.x, dy = aragorn.y - orc.y, dist = Math.hypot(dx, dy) || 1;
@@ -2898,29 +3294,90 @@
     }
 
     // =========================================================================
-    // 7. ACTUALIZACIÓN DE ANIMACIONES 3D Y CÁMARA
+    // 7. ACTUALIZACIÓN DE ANIMACIONES 3D Y CÁMARA EN 3ª PERSONA ESTILO ELDEN RING
     // =========================================================================
-    function sync3DScene() {
-      // Parpadeo de antorchas 3D y giro de portal
+    function sync3DScene(dt = 0.016) {
+      // Parpadeo de antorchas 3D, giro de portal y partículas ambientales flotantes
       for (let i = 0; i < torchLights.length; i++) {
-        torchLights[i].intensity = 2.8 + Math.sin(worldTime * 11 + i * 2) * 0.7;
+        torchLights[i].intensity = 3.0 + Math.sin(worldTime * 11 + i * 2) * 0.7;
       }
       if (roomPortalMesh && roomPortalMesh.visible) {
         roomPortalMesh.rotation.z = worldTime * 2.5;
       }
+      const posAttr = ambGeo.attributes.position;
+      for (let i = 0; i < ambCount; i++) {
+        let py = posAttr.getY(i) + dt * (0.45 + (i % 4) * 0.14);
+        if (py > 14.5) py = 0.5;
+        posAttr.setY(i, py);
+      }
+      posAttr.needsUpdate = true;
 
-      // Cámara 3D completamente fija para evitar cualquier mareo o balanceo del escenario
-      camera.position.set(0, 35, 29);
-      camera.lookAt(0, 0, 1.0);
+      // Posición 3D de Aragorn
+      const ax = to3DX(aragorn.x), az = to3DZ(aragorn.y);
+      heroLight.position.set(ax, 3.6, az);
 
-      // Aragorn 3D
+      // Si hay objetivo fijado (F/Tab), la cámara gira suavemente detrás de Aragorn mirando al enemigo
+      if (lockedTarget && lockedTarget.hp > 0) {
+        const desiredYaw = Math.atan2(lockedTarget.x - aragorn.x, -(lockedTarget.y - aragorn.y));
+        let diff = desiredYaw - camState.yaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        camState.yaw += diff * Math.min(1, dt * 6.5);
+      }
+
+      // Cámara en 3ª persona cercana, suave y sin sacudidas (cero mareo)
+      const fwdX = Math.sin(camState.yaw), fwdZ = -Math.cos(camState.yaw);
+      const rgtX = Math.cos(camState.yaw), rgtZ = Math.sin(camState.yaw);
+      const isBowAim = aragorn.weapon === "bow" && aragorn.isChargingBow;
+      const targetDist = isBowAim ? 6.8 : (aragorn.mounted ? 12.6 : camState.dist);
+      const horizDist = targetDist * Math.cos(camState.pitch);
+      const camY = (aragorn.mounted ? 3.2 : 2.35) + targetDist * Math.sin(camState.pitch);
+      const shoulderOffset = isBowAim ? 1.35 : 0.45;
+
+      const desiredPos = new THREE.Vector3(
+        ax - fwdX * horizDist + rgtX * shoulderOffset,
+        camY,
+        az - fwdZ * horizDist + rgtZ * shoulderOffset
+      );
+      // Mantiene la cámara dentro del margen visible para no quedar tapada por los muros
+      const limX = CONFIG.width * S * 0.52;
+      const limZ = CONFIG.height * S * 0.52;
+      desiredPos.x = Math.max(-limX, Math.min(limX, desiredPos.x));
+      desiredPos.z = Math.max(-limZ, Math.min(limZ, desiredPos.z));
+
+      let lookX = ax + fwdX * (isBowAim ? 14 : 6.5) + rgtX * (isBowAim ? 0.8 : 0);
+      let lookY = aragorn.mounted ? 2.6 : 1.95;
+      let lookZ = az + fwdZ * (isBowAim ? 14 : 6.5) + rgtZ * (isBowAim ? 0.8 : 0);
+      if (lockedTarget && lockedTarget.hp > 0) {
+        const tx = to3DX(lockedTarget.x), tz = to3DZ(lockedTarget.y);
+        lookX = ax * 0.35 + tx * 0.65;
+        lookZ = az * 0.35 + tz * 0.65;
+        lookY = lockedTarget.role === "mumakil" || lockedTarget.role === "balrog" ? 3.2 : 2.0;
+      }
+
+      const smooth = Math.min(1, dt * 8.5);
+      camState.curPos.lerp(desiredPos, smooth);
+      camState.curLook.lerp(new THREE.Vector3(lookX, lookY, lookZ), smooth);
+      camera.position.copy(camState.curPos);
+      camera.lookAt(camState.curLook);
+
+      // Aragorn 3D (con animación de voltereta 3D al rodar y combos de 3 golpes)
       const u = aragornMesh.userData;
-      aragornMesh.position.set(to3DX(aragorn.x), 0, to3DZ(aragorn.y));
+      aragornMesh.position.set(ax, 0, az);
       aragornMesh.rotation.y = Math.atan2(Math.cos(aragorn.aimAngle), Math.sin(aragorn.aimAngle));
-      aragornMesh.visible = !(aragorn.invulnTimer > 0 && Math.floor(aragorn.invulnTimer * 18) % 2 === 0);
+      aragornMesh.visible = !(aragorn.invulnTimer > 0 && aragorn.dashTimer <= 0 && Math.floor(aragorn.invulnTimer * 18) % 2 === 0);
 
       u.horse.visible = aragorn.mounted;
-      u.rider.position.y = aragorn.mounted ? 1.55 : 0;
+      if (aragorn.dashTimer > 0 && !aragorn.mounted) {
+        // Voltereta 3D real estilo Elden Ring
+        const rollP = 1 - aragorn.dashTimer / Math.max(0.05, aragorn.dashDurationCur);
+        u.rider.rotation.x = rollP * Math.PI * 2;
+        u.rider.position.y = Math.sin(rollP * Math.PI) * 0.75 + 0.55;
+      } else {
+        u.rider.rotation.x = 0;
+        u.rider.position.y = aragorn.mounted ? 1.55 : 0;
+      }
+
       const isMoving = Math.hypot(aragorn.vx, aragorn.vy) > 10;
       const swing = isMoving ? Math.sin(aragorn.walkCycle) * 0.65 : 0;
 
@@ -2935,15 +3392,34 @@
       u.swordGroup.visible = aragorn.weapon === "sword";
       u.bowGroup.visible = aragorn.weapon === "bow";
       u.blockAura.visible = aragorn.isBlocking && aragorn.weapon === "sword";
+      if (u.blockAura.visible) {
+        u.blockAura.material.color.setHex(aragorn.parryWindowTimer > 0 ? 0xffd966 : 0x70cbff);
+      }
       u.slashArc.visible = aragorn.swordTimer > 0;
+      if (u.slashArc.visible) {
+        u.slashArc.material.color.setHex(aragorn.isHeavyAttack ? 0xffd966 : (aragorn.comboStep === 3 ? 0x9ed8ff : 0xe6f4ff));
+        const sc = aragorn.isHeavyAttack ? 1.38 : (aragorn.comboStep === 3 ? 1.18 : 1.0);
+        u.slashArc.scale.set(sc, sc, 1);
+      }
 
       if (aragorn.swordTimer > 0) {
-        const p = 1 - aragorn.swordTimer / CONFIG.swordDuration;
-        u.armPivot.rotation.y = -1.2 + p * 2.4;
+        const p = 1 - aragorn.swordTimer / Math.max(0.05, aragorn.swordDurationCur);
+        if (aragorn.isHeavyAttack) {
+          u.armPivot.rotation.y = -1.6 + p * 3.2;
+          u.armPivot.rotation.x = -0.55 + Math.sin(p * Math.PI) * 1.1;
+        } else if (aragorn.comboStep === 2) {
+          u.armPivot.rotation.y = 1.25 - p * 2.5;
+          u.armPivot.rotation.x = 0;
+        } else {
+          u.armPivot.rotation.y = -1.25 + p * 2.5;
+          u.armPivot.rotation.x = aragorn.comboStep === 3 ? Math.sin(p * Math.PI) * 0.7 : 0;
+        }
       } else if (aragorn.isBlocking) {
-        u.armPivot.rotation.y = -0.8;
+        u.armPivot.rotation.y = -0.85;
+        u.armPivot.rotation.x = -0.25;
       } else {
         u.armPivot.rotation.y = 0;
+        u.armPivot.rotation.x = 0;
       }
 
       // Acompañante 3D
@@ -2980,8 +3456,10 @@
         }
         if (ou.whip) ou.whip.rotation.y = Math.sin(worldTime * 8) * 0.55;
         if (ou.weaponPivot) {
-          ou.weaponPivot.rotation.x = orc.state === "windup" ? -1.1 : orc.state === "attack" ? 0.9 : 0;
+          ou.weaponPivot.rotation.x = orc.staggerTimer > 0 ? 0.55 : (orc.state === "windup" ? -1.1 : orc.state === "attack" ? 0.9 : 0);
         }
+        // Inclinación visible cuando el enemigo está aturdido (Postura rota / Parry)
+        orc.mesh.rotation.x = orc.staggerTimer > 0 ? 0.28 + Math.sin(worldTime * 22) * 0.05 : 0;
       }
     }
 
@@ -3023,109 +3501,213 @@
     function drawHUD() {
       ctx.clearRect(0, 0, CONFIG.width, CONFIG.height);
 
-      // Barras de vida 2D proyectadas sobre enemigos, acompañante y textos flotantes
+      // Barras de vida 2D proyectadas sobre enemigos, acompañante, Lock-On y textos flotantes
       const room = getCurrentRoom();
       for (const orc of room.orcs) {
         const h = orc.role === "mumakil" ? 6.8 : orc.role === "balrog" ? 6.2 : orc.role === "fell_beast" ? 5.2 : orc.role === "black_rider" ? 4.4 : 2.8;
         const sp = project3DToScreen(to3DX(orc.x), h, to3DZ(orc.y));
-        const bw = orc.isBoss ? 64 : 38;
-        ctx.fillStyle = "rgba(10, 14, 20, 0.85)";
-        ctx.fillRect(sp.x - bw / 2 - 1, sp.y - 4, bw + 2, 7);
-        ctx.fillStyle = orc.isBoss ? "#ff6b35" : "#d94e4e";
-        ctx.fillRect(sp.x - bw / 2, sp.y - 3, bw * Math.max(0, orc.hp / orc.maxHp), 5);
+        if (sp.visible) {
+          const bw = orc.isBoss ? 72 : 44;
+          ctx.fillStyle = "rgba(10, 12, 16, 0.86)";
+          ctx.fillRect(sp.x - bw / 2 - 1, sp.y - 4, bw + 2, 7);
+          ctx.fillStyle = orc.staggerTimer > 0 ? "#ffd966" : (orc.isBoss ? "#c93b2b" : "#b83227");
+          ctx.fillRect(sp.x - bw / 2, sp.y - 3, bw * Math.max(0, orc.hp / orc.maxHp), 5);
+          if (orc.staggerTimer > 0) {
+            ctx.font = "700 11px 'Segoe UI', sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillStyle = "#ffd966";
+            ctx.fillText("¡ATURDIDO! (CRÍTICO)", sp.x, sp.y - 9);
+          }
+        }
+
+        // Retícula icónica de Lock-On estilo Elden Ring en el pecho del objetivo fijado
+        if (lockedTarget === orc) {
+          const lp = project3DToScreen(to3DX(orc.x), h * 0.52, to3DZ(orc.y));
+          if (lp.visible) {
+            ctx.save();
+            ctx.strokeStyle = "rgba(255, 240, 195, 0.92)";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(lp.x, lp.y, 14, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.fillStyle = "#ffffff";
+            ctx.beginPath();
+            ctx.arc(lp.x, lp.y, 4.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+      }
+
+      // Mira de 3ª persona al apuntar con el Arco
+      if (aragorn.weapon === "bow" && gameState === "playing") {
+        const cx = CONFIG.width / 2, cy = CONFIG.height / 2;
+        const spread = aragorn.isChargingBow ? Math.max(4, 16 - (aragorn.bowCharge / getBowMaxCharge()) * 12) : 14;
+        ctx.save();
+        ctx.strokeStyle = aragorn.isChargingBow ? "#ffe066" : "rgba(235, 242, 250, 0.72)";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(cx - spread - 7, cy); ctx.lineTo(cx - spread, cy);
+        ctx.moveTo(cx + spread, cy); ctx.lineTo(cx + spread + 7, cy);
+        ctx.moveTo(cx, cy - spread - 7); ctx.lineTo(cx, cy - spread);
+        ctx.moveTo(cx, cy + spread); ctx.lineTo(cx, cy + spread + 7);
+        ctx.stroke();
+        ctx.restore();
       }
 
       if (companion) {
         const sp = project3DToScreen(to3DX(companion.x), 3.2, to3DZ(companion.y));
-        const bw = 40;
-        ctx.fillStyle = "rgba(10, 14, 20, 0.85)";
-        ctx.fillRect(sp.x - bw / 2 - 1, sp.y - 4, bw + 2, 7);
-        ctx.fillStyle = companion.hp / companion.maxHp > 0.35 ? "#51cf66" : "#ff6b6b";
-        ctx.fillRect(sp.x - bw / 2, sp.y - 3, bw * Math.max(0, companion.hp / companion.maxHp), 5);
-        ctx.font = "600 11px 'Segoe UI', sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillStyle = "#cfe3f7";
-        ctx.fillText(companion.name, sp.x, sp.y - 8);
+        if (sp.visible) {
+          const bw = 42;
+          ctx.fillStyle = "rgba(10, 14, 20, 0.85)";
+          ctx.fillRect(sp.x - bw / 2 - 1, sp.y - 4, bw + 2, 7);
+          ctx.fillStyle = companion.hp / companion.maxHp > 0.35 ? "#51cf66" : "#ff6b6b";
+          ctx.fillRect(sp.x - bw / 2, sp.y - 3, bw * Math.max(0, companion.hp / companion.maxHp), 5);
+          ctx.font = "600 11px 'Segoe UI', sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillStyle = "#cfe3f7";
+          ctx.fillText(companion.name, sp.x, sp.y - 8);
+        }
       }
 
       if (aragorn.isChargingBow) {
-        const sp = project3DToScreen(to3DX(aragorn.x), aragorn.mounted ? 4.8 : 3.2, to3DZ(aragorn.y));
         const ratio = Math.min(aragorn.bowCharge / getBowMaxCharge(), 1);
         ctx.fillStyle = "rgba(10, 16, 26, 0.85)";
-        ctx.fillRect(sp.x - 24, sp.y - 6, 48, 8);
+        ctx.fillRect(CONFIG.width / 2 - 34, CONFIG.height / 2 + 24, 68, 7);
         ctx.fillStyle = ratio >= 1 ? "#fff1b8" : "#d9a441";
-        ctx.fillRect(sp.x - 23, sp.y - 5, 46 * ratio, 6);
+        ctx.fillRect(CONFIG.width / 2 - 33, CONFIG.height / 2 + 25, 66 * ratio, 5);
       }
 
       for (const fx of effects) {
         const sp = project3DToScreen(to3DX(fx.x), fx.offsetY, to3DZ(fx.y));
+        if (!sp.visible) continue;
         ctx.save();
         ctx.globalAlpha = Math.max(0, fx.timer / fx.maxTimer);
         ctx.font = `700 ${fx.size}px 'Segoe UI', sans-serif`;
         ctx.textAlign = "center";
-        ctx.fillStyle = "rgba(0, 0, 0, 0.7)";
+        ctx.fillStyle = "rgba(0, 0, 0, 0.78)";
         ctx.fillText(fx.text, sp.x + 1, sp.y + 1);
         ctx.fillStyle = fx.color;
         ctx.fillText(fx.text, sp.x, sp.y);
         ctx.restore();
       }
 
-      // Panel izquierdo del HUD
-      const boxX = 14, boxY = 14, boxW = 286, boxH = companion ? 184 : 162;
-      ctx.fillStyle = "rgba(8, 14, 24, 0.84)";
-      ctx.fillRect(boxX, boxY, boxW, boxH);
-      ctx.strokeStyle = "rgba(226, 207, 162, 0.45)";
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(boxX, boxY, boxW, boxH);
+      // BRÚJULA SUPERIOR ESTILO ELDEN RING (orienta hacia Norte, Sur, Este, Oeste y puertas abiertas)
+      const compW = 340, compX = CONFIG.width / 2 - compW / 2, compY = 14;
+      ctx.save();
+      ctx.fillStyle = "rgba(8, 12, 18, 0.68)";
+      ctx.fillRect(compX, compY, compW, 24);
+      ctx.strokeStyle = "rgba(214, 185, 118, 0.42)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(compX, compY, compW, 24);
+      const dirs = [
+        { label: "N", yaw: 0, open: room.cleared && room.doors.N },
+        { label: "E", yaw: Math.PI / 2, open: room.cleared && room.doors.E },
+        { label: "S", yaw: Math.PI, open: room.cleared && room.doors.S },
+        { label: "O", yaw: -Math.PI / 2, open: room.cleared && room.doors.W }
+      ];
+      ctx.textAlign = "center";
+      for (const d of dirs) {
+        let diff = d.yaw - camState.yaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        if (Math.abs(diff) < 1.35) {
+          const px = CONFIG.width / 2 + (diff / 1.35) * (compW * 0.44);
+          ctx.font = d.open ? "700 13px 'Segoe UI', sans-serif" : "600 11.5px 'Segoe UI', sans-serif";
+          ctx.fillStyle = d.open ? "#ffe066" : "#93a4b8";
+          ctx.fillText(d.open ? `${d.label} ◆` : d.label, px, compY + 16);
+        }
+      }
+      ctx.restore();
 
-      const barX = boxX + 12, barW = boxW - 24;
+      // BARRAS ESTILO ELDEN RING (Arriba a la izquierda: Vida Carmesí, Resistencia Esmeralda y XP)
+      const barX = 20, barY = 18, barW = 295;
+      ctx.save();
+      // Marco sutil
+      ctx.fillStyle = "rgba(8, 10, 14, 0.72)";
+      ctx.fillRect(barX - 8, barY - 8, barW + 16, companion ? 98 : 78);
+      ctx.strokeStyle = "rgba(214, 185, 118, 0.45)";
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(barX - 8, barY - 8, barW + 16, companion ? 98 : 78);
+
+      // Barra de Vida (Carmesí)
       const hpRatio = Math.max(0, aragorn.hp / aragorn.maxHp);
-      ctx.fillStyle = "#1d2733";
-      ctx.fillRect(barX, boxY + 12, barW, 15);
-      ctx.fillStyle = hpRatio > 0.35 ? "#3ba55d" : "#d94e4e";
-      ctx.fillRect(barX, boxY + 12, barW * hpRatio, 15);
-
+      ctx.fillStyle = "#1c1315";
+      ctx.fillRect(barX, barY, barW, 14);
+      ctx.fillStyle = "#a82424";
+      ctx.fillRect(barX, barY, barW * hpRatio, 14);
+      ctx.strokeStyle = "rgba(226, 207, 162, 0.55)";
+      ctx.strokeRect(barX, barY, barW, 14);
       ctx.textAlign = "left";
-      ctx.font = "600 11.5px 'Segoe UI', sans-serif";
+      ctx.font = "600 11px 'Segoe UI', sans-serif";
       ctx.fillStyle = "#f4f8ff";
-      ctx.fillText(`Vida: ${aragorn.hp}/${aragorn.maxHp}   (Nv.${aragorn.level})`, barX + 6, boxY + 23);
+      ctx.fillText(`Vida ${aragorn.hp}/${aragorn.maxHp}   ·   Nv.${aragorn.level}`, barX + 6, barY + 11);
 
-      ctx.fillStyle = "#1a222d";
-      ctx.fillRect(barX, boxY + 31, barW, 5);
-      ctx.fillStyle = "#ffd166";
-      ctx.fillRect(barX, boxY + 31, barW * Math.min(1, aragorn.xp / aragorn.xpToNext), 5);
+      // Barra de Resistencia / Stamina (Esmeralda)
+      const stRatio = Math.max(0, aragorn.stamina / aragorn.maxStamina);
+      ctx.fillStyle = "#111f16";
+      ctx.fillRect(barX, barY + 20, barW * 0.86, 10);
+      ctx.fillStyle = "#2f9e44";
+      ctx.fillRect(barX, barY + 20, barW * 0.86 * stRatio, 10);
+      ctx.strokeStyle = "rgba(226, 207, 162, 0.45)";
+      ctx.strokeRect(barX, barY + 20, barW * 0.86, 10);
 
-      // Barra de Esquiva (Espacio) estilo Elden Ring
-      const dodgeReadyRatio = 1 - Math.min(1, aragorn.dashCooldownTimer / getDashCooldown());
-      ctx.fillStyle = "#14202b";
-      ctx.fillRect(barX, boxY + 39, barW, 4);
-      ctx.fillStyle = dodgeReadyRatio >= 1 ? "#80ffdb" : "#4da6a6";
-      ctx.fillRect(barX, boxY + 39, barW * dodgeReadyRatio, 4);
+      // Barra de XP (Dorada)
+      ctx.fillStyle = "#1a1812";
+      ctx.fillRect(barX, barY + 35, barW * 0.72, 4);
+      ctx.fillStyle = "#e0bd63";
+      ctx.fillRect(barX, barY + 35, barW * 0.72 * Math.min(1, aragorn.xp / aragorn.xpToNext), 4);
 
-      ctx.font = "600 13px 'Segoe UI', sans-serif";
-      ctx.fillStyle = "#93a4b8"; ctx.fillText("Arma:", barX, boxY + 56);
-      ctx.fillStyle = "#e2cfa2"; ctx.fillText(aragorn.weapon === "sword" ? "Espada (Andúril)" : "Arco", barX + 46, boxY + 56);
-
-      ctx.fillStyle = "#93a4b8"; ctx.fillText("Flechas:", barX, boxY + 78);
-      ctx.fillStyle = aragorn.arrows > 0 ? "#e6eef8" : "#e06c75"; ctx.fillText(String(aragorn.arrows), barX + 62, boxY + 78);
-
-      ctx.fillStyle = "#93a4b8"; ctx.fillText("Monedas:", barX + 115, boxY + 78);
-      ctx.fillStyle = "#ffd700"; ctx.fillText(String(aragorn.coins), barX + 184, boxY + 78);
-
-      ctx.fillStyle = "#93a4b8"; ctx.fillText("Brego:", barX, boxY + 100);
-      ctx.fillStyle = aragorn.hasHorse ? (aragorn.mounted ? "#ffd966" : "#a8dadc") : "#9fb3c8";
-      ctx.fillText(aragorn.hasHorse ? (aragorn.mounted ? "Montado [E]" : "A pie [E]") : "Explora las salas", barX + 50, boxY + 100);
+      // Monedas y mejoras compactas
+      ctx.font = "600 11.5px 'Segoe UI', sans-serif";
+      ctx.fillStyle = "#ffd700";
+      ctx.fillText(`Oro: ${aragorn.coins}`, barX, barY + 56);
+      ctx.fillStyle = "#9fb3c8";
+      ctx.fillText(`Vel+${aragorn.upgrades.speed} Atq+${aragorn.upgrades.attack} Def:${Math.round(getDamageReduction() * 100)}%`, barX + 78, barY + 56);
 
       if (companion) {
-        ctx.fillStyle = "#93a4b8"; ctx.fillText("Aliado:", barX, boxY + 122);
         ctx.fillStyle = companion.hp / companion.maxHp > 0.35 ? "#8ce99a" : "#ff857a";
-        ctx.fillText(`${companion.name} (${companion.hp}/${companion.maxHp})`, barX + 52, boxY + 122);
+        ctx.fillText(`Aliado: ${companion.name} (${companion.hp}/${companion.maxHp})`, barX, barY + 76);
       }
+      ctx.restore();
 
-      const upY = companion ? boxY + 146 : boxY + 124;
-      ctx.font = "600 11px 'Segoe UI', sans-serif";
-      ctx.fillStyle = "#9fb3c8";
-      ctx.fillText(`Vel+${aragorn.upgrades.speed}  Atq+${aragorn.upgrades.attack}  Def:${Math.round(getDamageReduction() * 100)}%  Arco+${aragorn.upgrades.bowCharge}  Esp+${aragorn.upgrades.swordSpeed}`, barX, upY);
+      // RANURAS RÁPIDAS ESTILO ELDEN RING (Abajo a la izquierda: Arma, Frasco de Athelas, Flechas, Brego)
+      const slotY = CONFIG.height - 86;
+      const drawSlot = (x, title, val, keyHint, accent, active = false) => {
+        ctx.save();
+        ctx.fillStyle = active ? "rgba(32, 40, 48, 0.9)" : "rgba(10, 13, 18, 0.82)";
+        ctx.fillRect(x, slotY, 74, 70);
+        ctx.strokeStyle = active ? "#e2cfa2" : "rgba(214, 185, 118, 0.42)";
+        ctx.lineWidth = active ? 2 : 1.2;
+        ctx.strokeRect(x, slotY, 74, 70);
+        ctx.textAlign = "center";
+        ctx.font = "700 10.5px 'Segoe UI', sans-serif";
+        ctx.fillStyle = "#93a4b8";
+        ctx.fillText(`[${keyHint}]`, x + 37, slotY + 15);
+        ctx.font = "700 13px 'Segoe UI', sans-serif";
+        ctx.fillStyle = accent;
+        ctx.fillText(val, x + 37, slotY + 41);
+        ctx.font = "500 10px 'Segoe UI', sans-serif";
+        ctx.fillStyle = "#d0dbe8";
+        ctx.fillText(title, x + 37, slotY + 60);
+        ctx.restore();
+      };
+      drawSlot(18, "Arma", aragorn.weapon === "sword" ? "Andúril" : "Arco", "Q", "#e2cfa2", true);
+      drawSlot(100, "Athelas", `${aragorn.flasks}/${aragorn.maxFlasks}`, "R", aragorn.flasks > 0 ? "#51cf66" : "#7a8594", aragorn.flasks > 0);
+      drawSlot(182, "Flechas", String(aragorn.arrows), "Arco", aragorn.arrows > 0 ? "#ffe066" : "#e06c75", aragorn.weapon === "bow");
+      drawSlot(264, "Brego", aragorn.hasHorse ? (aragorn.mounted ? "Montado" : "Listo") : "Buscar", "E", aragorn.hasHorse ? "#ffd966" : "#6c7a89", aragorn.mounted);
+
+      // Aviso discreto para activar cámara libre con ratón
+      if (gameState === "playing" && !camState.pointerLocked) {
+        ctx.save();
+        ctx.fillStyle = "rgba(8, 12, 18, 0.65)";
+        ctx.fillRect(CONFIG.width - 266, CONFIG.height - 34, 252, 22);
+        ctx.font = "500 11px 'Segoe UI', sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#d8e1eb";
+        ctx.fillText("Haz clic en el juego para girar cámara con ratón (Esc libera)", CONFIG.width - 140, CONFIG.height - 19);
+        ctx.restore();
+      }
 
       // Etiqueta de nivel arriba a la derecha + Minimapa si fue comprado en la tienda
       const lvl = getCurrentLevel();
@@ -3141,22 +3723,37 @@
 
       drawMinimap();
 
-      // Barra cinematográfica de Jefe
+      // Barra cinematográfica de Jefe estilo Elden Ring
       const bosses = room.orcs.filter((o) => o.isBoss);
       if (bosses.length > 0 && bannerTimer <= 0) {
         const totalHp = bosses.reduce((a, b) => a + Math.max(0, b.hp), 0) + (room.nazgulReserves || 0) * lvl.bossHp;
         const totalMax = bosses.reduce((a, b) => a + b.maxHp, 0) + (room.nazgulReserves || 0) * lvl.bossHp;
-        const bw = 480, bh = 16, bx = CONFIG.width / 2 - bw / 2, by = CONFIG.height - 44;
-        ctx.fillStyle = "rgba(8, 12, 20, 0.86)";
-        ctx.fillRect(bx - 12, by - 26, bw + 24, 48);
-        ctx.strokeStyle = "rgba(255, 130, 80, 0.55)";
-        ctx.strokeRect(bx - 12, by - 26, bw + 24, 48);
-        ctx.font = "700 13.5px 'Segoe UI', sans-serif";
-        ctx.fillStyle = "#ffd9a0";
+        const bw = 540, bh = 14, bx = CONFIG.width / 2 - bw / 2, by = CONFIG.height - 46;
+        ctx.fillStyle = "rgba(6, 8, 12, 0.78)";
+        ctx.fillRect(bx - 16, by - 28, bw + 32, 48);
+        ctx.font = "700 15px Georgia, serif";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#f0dfb4";
         const extra = room.nazgulReserves > 0 ? ` (Quedan ${bosses.length + room.nazgulReserves} de los Nueve)` : "";
-        ctx.fillText(`${lvl.bossName}${extra}`, CONFIG.width / 2, by - 8);
-        ctx.fillStyle = "#1b2029"; ctx.fillRect(bx, by, bw, bh);
-        ctx.fillStyle = "#ff6b35"; ctx.fillRect(bx, by, bw * Math.max(0, Math.min(1, totalHp / Math.max(1, totalMax))), bh);
+        ctx.fillText(`${lvl.bossName}${extra}`, CONFIG.width / 2, by - 9);
+        ctx.fillStyle = "#181012"; ctx.fillRect(bx, by, bw, bh);
+        ctx.fillStyle = "#b82824"; ctx.fillRect(bx, by, bw * Math.max(0, Math.min(1, totalHp / Math.max(1, totalMax))), bh);
+        ctx.strokeStyle = "rgba(226, 207, 162, 0.65)";
+        ctx.lineWidth = 1.4;
+        ctx.strokeRect(bx, by, bw, bh);
+      }
+
+      // Banner dorado estilo Elden Ring al derrotar a un Jefe
+      if (victoryBannerTimer > 0) {
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, victoryBannerTimer, (3.2 - victoryBannerTimer) * 2.5);
+        ctx.fillStyle = "rgba(0, 0, 0, 0.68)";
+        ctx.fillRect(0, CONFIG.height * 0.36, CONFIG.width, 94);
+        ctx.font = "700 42px Georgia, serif";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#e8c766";
+        ctx.fillText(victoryBannerText, CONFIG.width / 2, CONFIG.height * 0.36 + 62);
+        ctx.restore();
       }
 
       if (bannerTimer > 0) {
@@ -3344,7 +3941,7 @@
       }
       updatePickupsAndFx(dt);
 
-      sync3DScene();
+      sync3DScene(dt);
       renderer.render(scene, camera);
       drawHUD();
 
