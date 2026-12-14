@@ -33,8 +33,9 @@
     }
 
     #gameCanvas {
-      width: 800px;
-      height: 450px;
+      width: min(96vw, 1120px);
+      height: auto;
+      aspect-ratio: 1120 / 650;
       border: 2px solid #2b3a4a;
       border-radius: 6px;
       box-shadow: 0 12px 38px rgba(0, 0, 0, 0.8);
@@ -44,11 +45,11 @@
     }
 
     .controls {
-      font-size: 0.86rem;
+      font-size: 0.88rem;
       color: #93a4b8;
       letter-spacing: 0.02em;
       text-align: center;
-      max-width: 820px;
+      max-width: 1120px;
       line-height: 1.5;
     }
 
@@ -60,7 +61,7 @@
 </head>
 <body>
   <h1>El Rey de Gondor</h1>
-  <canvas id="gameCanvas" width="800" height="450"></canvas>
+  <canvas id="gameCanvas" width="1120" height="650"></canvas>
   <p class="controls">
     <span>W A S D</span> Moverse en todas direcciones &nbsp;·&nbsp;
     <span>Ratón</span> Apuntar &nbsp;·&nbsp;
@@ -78,15 +79,22 @@
     const canvas = document.getElementById("gameCanvas");
     const ctx = canvas.getContext("2d");
 
+    // Compatibilidad segura para roundRect en cualquier navegador
+    if (!ctx.roundRect) {
+      ctx.roundRect = function (x, y, w, h) {
+        this.rect(x, y, w, h);
+      };
+    }
+
     const CONFIG = {
-      width: canvas.width,         // 800 px
-      height: canvas.height,       // 450 px
-      wallThickness: 46,           // Grosor de los muros de cada sala
-      doorSize: 82,                // Ancho/alto de las puertas entre salas
+      width: canvas.width,         // 1120 px
+      height: canvas.height,       // 650 px
+      wallThickness: 50,           // Grosor de los muros de cada sala
+      doorSize: 104,               // Ancho/alto de las puertas entre salas
 
       // Movimiento de Aragorn (a pie y a caballo)
-      walkSpeed: 215,
-      horseSpeed: 325,
+      walkSpeed: 240,
+      horseSpeed: 360,
       blockSpeedMultiplier: 0.45,
       dashSpeed: 560,
       dashDuration: 0.16,
@@ -314,38 +322,39 @@
     function createRoomObstacles(type, seed) {
       if (type === "start" || type === "horse") return [];
 
+      const W = CONFIG.width;
+      const H = CONFIG.height;
       const obstacles = [];
       const presets = [
         // 4 pilares simétricos
         [
-          { x: 220, y: 145, w: 46, h: 42 },
-          { x: 534, y: 145, w: 46, h: 42 },
-          { x: 220, y: 263, w: 46, h: 42 },
-          { x: 534, y: 263, w: 46, h: 42 }
+          { x: Math.round(W * 0.25), y: Math.round(H * 0.28), w: 58, h: 52 },
+          { x: Math.round(W * 0.70), y: Math.round(H * 0.28), w: 58, h: 52 },
+          { x: Math.round(W * 0.25), y: Math.round(H * 0.64), w: 58, h: 52 },
+          { x: Math.round(W * 0.70), y: Math.round(H * 0.64), w: 58, h: 52 }
         ],
         // Rocas en diagonal
         [
-          { x: 250, y: 140, w: 56, h: 44 },
-          { x: 494, y: 266, w: 56, h: 44 }
+          { x: Math.round(W * 0.28), y: Math.round(H * 0.27), w: 72, h: 56 },
+          { x: Math.round(W * 0.65), y: Math.round(H * 0.63), w: 72, h: 56 }
         ],
         // Dos muros de ruina laterales
         [
-          { x: 230, y: 195, w: 52, h: 60 },
-          { x: 518, y: 195, w: 52, h: 60 }
+          { x: Math.round(W * 0.26), y: Math.round(H * 0.43), w: 62, h: 84 },
+          { x: Math.round(W * 0.68), y: Math.round(H * 0.43), w: 62, h: 84 }
         ],
-        // Claro abierto con roca central (solo en combate normal)
+        // Roca central en claro abierto
         [
-          { x: 372, y: 198, w: 56, h: 54 }
+          { x: Math.round(W * 0.46), y: Math.round(H * 0.44), w: 78, h: 72 }
         ]
       ];
 
       if (type === "boss") {
-        // En la sala del jefe dejamos el centro despejado para el combate y el portal
         return [
-          { x: 180, y: 135, w: 44, h: 42 },
-          { x: 576, y: 135, w: 44, h: 42 },
-          { x: 180, y: 273, w: 44, h: 42 },
-          { x: 576, y: 273, w: 44, h: 42 }
+          { x: Math.round(W * 0.20), y: Math.round(H * 0.26), w: 54, h: 52 },
+          { x: Math.round(W * 0.75), y: Math.round(H * 0.26), w: 54, h: 52 },
+          { x: Math.round(W * 0.20), y: Math.round(H * 0.65), w: 54, h: 52 },
+          { x: Math.round(W * 0.75), y: Math.round(H * 0.65), w: 54, h: 52 }
         ];
       }
 
@@ -390,19 +399,21 @@
         return;
       }
 
+      const W = CONFIG.width;
+      const H = CONFIG.height;
       const spawnPoints = [
-        { x: 200, y: 120 }, { x: 600, y: 120 },
-        { x: 200, y: 330 }, { x: 600, y: 330 },
-        { x: 400, y: 120 }, { x: 400, y: 330 }
+        { x: W * 0.22, y: H * 0.24 }, { x: W * 0.78, y: H * 0.24 },
+        { x: W * 0.22, y: H * 0.76 }, { x: W * 0.78, y: H * 0.76 },
+        { x: W * 0.50, y: H * 0.22 }, { x: W * 0.50, y: H * 0.78 }
       ];
 
       if (room.type === "horse") {
         // Dos orcos custodiando el claro donde espera Brego
-        room.orcs.push(createOrcEntity(240, 150, levelData, false));
-        room.orcs.push(createOrcEntity(560, 300, levelData, false));
+        room.orcs.push(createOrcEntity(W * 0.26, H * 0.30, levelData, false));
+        room.orcs.push(createOrcEntity(W * 0.74, H * 0.70, levelData, false));
         room.horsePickup = {
-          x: CONFIG.width / 2,
-          y: CONFIG.height / 2,
+          x: W / 2,
+          y: H / 2,
           collected: false
         };
         room.cleared = false;
@@ -410,25 +421,27 @@
       }
 
       if (room.type === "boss") {
-        room.orcs.push(createOrcEntity(CONFIG.width / 2, CONFIG.height / 2 - 20, levelData, true));
-        room.orcs.push(createOrcEntity(260, 160, levelData, false));
-        room.orcs.push(createOrcEntity(540, 290, levelData, false));
+        room.orcs.push(createOrcEntity(W / 2, H * 0.45, levelData, true));
+        room.orcs.push(createOrcEntity(W * 0.28, H * 0.32, levelData, false));
+        room.orcs.push(createOrcEntity(W * 0.72, H * 0.68, levelData, false));
         room.cleared = false;
         return;
       }
 
-      // Sala normal de combate: entre 2 y 4 orcos
-      const count = 2 + Math.min(2, Math.floor((levelData.id + Math.random() * 2)));
+      // Sala normal de combate: entre 2 y 4 orcos (índice siempre positivo)
+      const count = 2 + Math.min(2, Math.floor(levelData.id + Math.random() * 2));
       for (let i = 0; i < count; i++) {
-        const pt = spawnPoints[(i + room.gx * 2 + room.gy) % spawnPoints.length];
-        room.orcs.push(
-          createOrcEntity(
-            pt.x + (Math.random() - 0.5) * 40,
-            pt.y + (Math.random() - 0.5) * 35,
-            levelData,
-            false
-          )
+        const rawIndex = i + room.gx * 2 + room.gy;
+        const safeIndex = ((rawIndex % spawnPoints.length) + spawnPoints.length) % spawnPoints.length;
+        const pt = spawnPoints[safeIndex];
+        const orc = createOrcEntity(
+          pt.x + (Math.random() - 0.5) * 45,
+          pt.y + (Math.random() - 0.5) * 40,
+          levelData,
+          false
         );
+        resolveObstacles(orc, room);
+        room.orcs.push(orc);
       }
       room.cleared = false;
     }
@@ -516,7 +529,8 @@
           orcs: [],
           pickups: [],
           horsePickup: null,
-          portalActive: false
+          portalActive: false,
+          portalDelay: 0
         };
 
         populateRoomEnemies(room, levelData);
@@ -1120,9 +1134,13 @@
 
       // Comprobar si pisa el portal de salida en la sala del Jefe para pasar al siguiente nivel
       if (room.portalActive) {
-        const distPortal = Math.hypot(aragorn.x - CONFIG.width / 2, aragorn.y - CONFIG.height / 2);
-        if (distPortal < 30) {
-          advanceToNextLevel();
+        if (room.portalDelay > 0) {
+          room.portalDelay = Math.max(0, room.portalDelay - dt);
+        } else {
+          const distPortal = Math.hypot(aragorn.x - CONFIG.width / 2, aragorn.y - CONFIG.height / 2);
+          if (distPortal < 32) {
+            advanceToNextLevel();
+          }
         }
       }
     }
@@ -1352,6 +1370,7 @@
 
         if (room.type === "boss") {
           room.portalActive = true;
+          room.portalDelay = 0.85;
           const nextMsg = currentLevelIndex + 1 < LEVELS.length
             ? "Entra al portal central para avanzar al siguiente nivel"
             : "¡Entra al portal de la victoria!";
@@ -2289,10 +2308,10 @@
 
     function drawMinimap() {
       const level = getCurrentLevel();
-      const mapW = 148;
-      const mapH = 92;
-      const mapX = CONFIG.width - mapW - 12;
-      const mapY = 12;
+      const mapW = 186;
+      const mapH = 114;
+      const mapX = CONFIG.width - mapW - 14;
+      const mapY = 14;
 
       ctx.fillStyle = "rgba(8, 14, 24, 0.82)";
       ctx.fillRect(mapX, mapY, mapW, mapH);
@@ -2301,16 +2320,16 @@
       ctx.strokeRect(mapX, mapY, mapW, mapH);
 
       // Nombre del nivel en la parte superior del minimapa
-      ctx.font = "600 10px 'Segoe UI', sans-serif";
+      ctx.font = "600 11px 'Segoe UI', sans-serif";
       ctx.fillStyle = "#e2cfa2";
       ctx.textAlign = "center";
-      ctx.fillText(`Nv.${level.id} · ${level.name}`, mapX + mapW / 2, mapY + 13);
+      ctx.fillText(`Nv.${level.id} · ${level.name}`, mapX + mapW / 2, mapY + 15);
 
       const cur = getCurrentRoom();
       const centerX = mapX + mapW / 2;
-      const centerY = mapY + 54;
-      const cellW = 16;
-      const cellH = 12;
+      const centerY = mapY + 66;
+      const cellW = 20;
+      const cellH = 14;
 
       for (const key in dungeon) {
         const r = dungeon[key];
