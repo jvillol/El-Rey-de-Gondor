@@ -130,18 +130,19 @@
       arrowMinSpeed: 440,
       arrowMaxSpeed: 960,
 
-      // Enemigos
-      orcWindupTime: 0.46,
+      // Enemigos (dificultad aumentada)
+      orcWindupTime: 0.40,
       orcAttackDuration: 0.18,
-      orcAttackCooldown: 0.72,
-      arrowDropChance: 0.75,
-      arrowPickupAmount: 4
+      orcAttackCooldown: 0.58,
+      arrowDropChance: 0.78,
+      arrowPickupAmount: 5
     };
 
     const LEVELS = [
       {
         id: 1,
         name: "Bosque de los Montaraces",
+        faction: "forest",
         roomCount: 8,
         weather: "fireflies",
         floorColor: "#19281f",
@@ -150,15 +151,17 @@
         wallTop: "#203b2c",
         rockColor: "#333f38",
         ambientColor: "rgba(185, 240, 195, 0.5)",
-        orcHp: 55,
-        orcDamage: 12,
-        orcSpeed: 108,
-        bossName: "Explorador Jefe Orco",
-        bossHp: 190
+        orcHp: 62,
+        orcDamage: 14,
+        orcSpeed: 122,
+        bossName: "Nazgûl Acechador",
+        bossType: "nazgul_solo",
+        bossHp: 250
       },
       {
         id: 2,
         name: "Ruinas de Osgiliath",
+        faction: "osgiliath",
         roomCount: 9,
         weather: "mist",
         floorColor: "#232a34",
@@ -167,15 +170,17 @@
         wallTop: "#3c4b5e",
         rockColor: "#485463",
         ambientColor: "rgba(185, 215, 248, 0.4)",
-        orcHp: 72,
-        orcDamage: 15,
-        orcSpeed: 120,
-        bossName: "Capitán de Osgiliath",
-        bossHp: 260
+        orcHp: 82,
+        orcDamage: 17,
+        orcSpeed: 134,
+        bossName: "Khamûl, Segundo de los Nueve",
+        bossType: "khamul",
+        bossHp: 340
       },
       {
         id: 3,
         name: "Abismo de Helm",
+        faction: "uruk",
         roomCount: 10,
         weather: "rain",
         floorColor: "#1d222c",
@@ -184,15 +189,17 @@
         wallTop: "#3f4959",
         rockColor: "#3b424d",
         ambientColor: "rgba(170, 205, 255, 0.55)",
-        orcHp: 92,
-        orcDamage: 18,
-        orcSpeed: 130,
-        bossName: "Berserker Uruk-hai",
-        bossHp: 330
+        orcHp: 105,
+        orcDamage: 20,
+        orcSpeed: 145,
+        bossName: "Trío de los Nueve Nazgûl",
+        bossType: "three_nazgul",
+        bossHp: 195
       },
       {
         id: 4,
         name: "Puerta Negra de Mordor",
+        faction: "mordor",
         roomCount: 10,
         weather: "embers",
         floorColor: "#241817",
@@ -201,11 +208,31 @@
         wallTop: "#572820",
         rockColor: "#3d2a28",
         ambientColor: "rgba(255, 130, 65, 0.65)",
-        orcHp: 112,
-        orcDamage: 21,
-        orcSpeed: 138,
-        bossName: "Señor de los Orcos",
-        bossHp: 450
+        orcHp: 125,
+        orcDamage: 23,
+        orcSpeed: 152,
+        bossName: "Los Nueve del Anillo",
+        bossType: "the_nine",
+        bossHp: 185
+      },
+      {
+        id: 5,
+        name: "Minas Morgul · Trono del Terror",
+        faction: "morgul",
+        roomCount: 10,
+        weather: "morgul",
+        floorColor: "#151c20",
+        floorAccent: "#1d2a2d",
+        wallColor: "#0a0f12",
+        wallTop: "#27594f",
+        rockColor: "#263638",
+        ambientColor: "rgba(110, 255, 200, 0.48)",
+        orcHp: 140,
+        orcDamage: 25,
+        orcSpeed: 158,
+        bossName: "El Rey Brujo de Angmar",
+        bossType: "witchking",
+        bossHp: 620
       }
     ];
 
@@ -389,32 +416,51 @@
       return crates;
     }
 
-    function createOrcEntity(x, y, levelData, role = "warrior") {
-      const isBoss = role === "boss";
+    function createOrcEntity(x, y, levelData, role = "warrior", customHp = null, customName = null) {
+      const isWitchKing = role === "witchking";
+      const isNazgul = role === "nazgul";
+      const isBrute = role === "brute";
       const isArcher = role === "archer";
+      const isBoss = isWitchKing || isNazgul;
+
+      let hp = levelData.orcHp;
+      if (isWitchKing) hp = levelData.bossHp;
+      else if (isNazgul) hp = customHp || levelData.bossHp;
+      else if (isBrute) hp = Math.round(levelData.orcHp * 1.55);
+      else if (isArcher) hp = Math.round(levelData.orcHp * 0.8);
+
+      let speed = levelData.orcSpeed * (0.94 + Math.random() * 0.22);
+      if (isWitchKing) speed = levelData.orcSpeed * 1.05;
+      else if (isNazgul) speed = levelData.orcSpeed * 1.12;
+      else if (isBrute) speed = levelData.orcSpeed * 0.78;
+      else if (isArcher) speed = levelData.orcSpeed * 0.88;
+
       return {
         x,
         y,
-        radius: isBoss ? 26 : 17,
+        radius: isWitchKing ? 28 : (isNazgul ? 22 : (isBrute ? 21 : 17)),
         vx: 0,
         vy: 0,
         knockbackVx: 0,
         knockbackVy: 0,
-        speed: isBoss
-          ? levelData.orcSpeed * 0.92
-          : (isArcher ? levelData.orcSpeed * 0.85 : levelData.orcSpeed * (0.9 + Math.random() * 0.22)),
+        speed,
         facing: -1,
         walkCycle: Math.random() * Math.PI * 2,
-        role,                      // "warrior", "archer", "boss"
-        weaponType: isBoss ? "axe" : (Math.random() < 0.55 ? "scimitar" : "axe"),
+        faction: levelData.faction, // "forest", "osgiliath", "uruk", "mordor", "morgul"
+        role,                       // "warrior", "archer", "brute", "nazgul", "witchking"
+        weaponType: isBrute ? "axe" : (Math.random() < 0.55 ? "scimitar" : "axe"),
         isBoss,
-        name: isBoss ? levelData.bossName : (isArcher ? "Orco Arquero" : "Orco Guerrero"),
-        hp: isBoss ? levelData.bossHp : (isArcher ? Math.round(levelData.orcHp * 0.78) : levelData.orcHp),
-        maxHp: isBoss ? levelData.bossHp : (isArcher ? Math.round(levelData.orcHp * 0.78) : levelData.orcHp),
-        damage: isBoss ? Math.round(levelData.orcDamage * 1.45) : levelData.orcDamage,
+        name: customName || (isWitchKing ? "El Rey Brujo de Angmar" : (isNazgul ? levelData.bossName : "Orco")),
+        hp,
+        maxHp: hp,
+        damage: isWitchKing
+          ? Math.round(levelData.orcDamage * 1.55)
+          : (isNazgul ? Math.round(levelData.orcDamage * 1.3) : (isBrute ? Math.round(levelData.orcDamage * 1.25) : levelData.orcDamage)),
         state: "walk",
         stateTimer: 0,
-        shootCooldown: 1.0 + Math.random() * 1.2,
+        shootCooldown: 0.9 + Math.random() * 1.1,
+        specialCooldown: 2.2 + Math.random() * 1.4,
+        phaseTwoTriggered: false,
         attackAngle: 0,
         hasDealtDamage: false,
         hitFlashTimer: 0,
@@ -427,56 +473,82 @@
       const W = CONFIG.width;
       const H = CONFIG.height;
 
-      // ¡También ponemos 2 orcos exploradores en la sala inicial para que haya acción inmediata!
+      // Sala inicial: 2 enemigos de la facción de la zona para acción inmediata
       if (room.type === "start") {
-        room.orcs.push(createOrcEntity(W * 0.74, H * 0.32, levelData, "warrior"));
-        room.orcs.push(createOrcEntity(W * 0.78, H * 0.68, levelData, "warrior"));
+        room.orcs.push(createOrcEntity(W * 0.74, H * 0.30, levelData, "warrior"));
+        room.orcs.push(createOrcEntity(W * 0.78, H * 0.70, levelData, levelData.id >= 2 ? "archer" : "warrior"));
         room.cleared = false;
         return;
       }
 
       if (room.type === "shrine") {
-        // Santuario tranquilo con fuente de Athelas (curación completa + flechas)
         room.shrineUsed = false;
         room.cleared = true;
         return;
       }
 
       if (room.type === "horse") {
-        room.orcs.push(createOrcEntity(W * 0.28, H * 0.30, levelData, "warrior"));
-        room.orcs.push(createOrcEntity(W * 0.72, H * 0.70, levelData, "archer"));
-        room.horsePickup = {
-          x: W / 2,
-          y: H / 2,
-          collected: false
-        };
+        room.orcs.push(createOrcEntity(W * 0.28, H * 0.28, levelData, "warrior"));
+        room.orcs.push(createOrcEntity(W * 0.72, H * 0.30, levelData, "archer"));
+        room.orcs.push(createOrcEntity(W * 0.72, H * 0.72, levelData, "warrior"));
+        room.horsePickup = { x: W / 2, y: H / 2, collected: false };
         room.cleared = false;
         return;
       }
 
+      // Salas de Jefes: Nazgûl, Khamûl, Trío de los Nueve, Los Nueve del Anillo y El Rey Brujo de Angmar
       if (room.type === "boss") {
-        room.orcs.push(createOrcEntity(W * 0.62, H * 0.50, levelData, "boss"));
-        room.orcs.push(createOrcEntity(W * 0.32, H * 0.28, levelData, "warrior"));
-        room.orcs.push(createOrcEntity(W * 0.74, H * 0.74, levelData, "archer"));
+        if (levelData.bossType === "nazgul_solo") {
+          room.orcs.push(createOrcEntity(W * 0.65, H * 0.50, levelData, "nazgul", levelData.bossHp, "Nazgûl Acechador"));
+          room.orcs.push(createOrcEntity(W * 0.35, H * 0.28, levelData, "warrior"));
+          room.orcs.push(createOrcEntity(W * 0.75, H * 0.74, levelData, "archer"));
+        } else if (levelData.bossType === "khamul") {
+          room.orcs.push(createOrcEntity(W * 0.65, H * 0.50, levelData, "nazgul", levelData.bossHp, "Khamûl el Oriental"));
+          room.orcs.push(createOrcEntity(W * 0.32, H * 0.28, levelData, "brute"));
+          room.orcs.push(createOrcEntity(W * 0.76, H * 0.26, levelData, "archer"));
+          room.orcs.push(createOrcEntity(W * 0.76, H * 0.74, levelData, "warrior"));
+        } else if (levelData.bossType === "three_nazgul") {
+          // 3 de los Nueve Nazgûl a la vez
+          room.orcs.push(createOrcEntity(W * 0.62, H * 0.26, levelData, "nazgul", levelData.bossHp, "Nazgûl I"));
+          room.orcs.push(createOrcEntity(W * 0.72, H * 0.50, levelData, "nazgul", levelData.bossHp, "Nazgûl II"));
+          room.orcs.push(createOrcEntity(W * 0.62, H * 0.74, levelData, "nazgul", levelData.bossHp, "Nazgûl III"));
+          room.orcs.push(createOrcEntity(W * 0.34, H * 0.26, levelData, "brute"));
+        } else if (levelData.bossType === "the_nine") {
+          // ¡Los Nueve del Anillo! 4 Nazgûl simultáneos + oleada de refuerzo al caer los primeros
+          room.nazgulReserves = 5; // 4 iniciales + 5 reservas = ¡los 9 del Anillo!
+          room.orcs.push(createOrcEntity(W * 0.60, H * 0.24, levelData, "nazgul", levelData.bossHp, "Espectro de los Nueve"));
+          room.orcs.push(createOrcEntity(W * 0.74, H * 0.42, levelData, "nazgul", levelData.bossHp, "Espectro de los Nueve"));
+          room.orcs.push(createOrcEntity(W * 0.74, H * 0.62, levelData, "nazgul", levelData.bossHp, "Espectro de los Nueve"));
+          room.orcs.push(createOrcEntity(W * 0.60, H * 0.78, levelData, "nazgul", levelData.bossHp, "Espectro de los Nueve"));
+        } else if (levelData.bossType === "witchking") {
+          // Batalla Final: El Rey Brujo de Angmar (en Fase 2 invoca 2 Nazgûl)
+          room.orcs.push(createOrcEntity(W * 0.66, H * 0.50, levelData, "witchking", levelData.bossHp, "El Rey Brujo de Angmar"));
+          room.orcs.push(createOrcEntity(W * 0.36, H * 0.26, levelData, "archer"));
+          room.orcs.push(createOrcEntity(W * 0.36, H * 0.74, levelData, "brute"));
+        }
         room.cleared = false;
         return;
       }
 
-      // Sala de combate normal: entre 3 y 5 orcos (guerreros y arqueros)
+      // Salas de combate normales: más enemigos y variedad según el nivel (guerreros, arqueros y brutos)
       const spawnPoints = [
-        { x: W * 0.22, y: H * 0.24 }, { x: W * 0.78, y: H * 0.24 },
-        { x: W * 0.22, y: H * 0.76 }, { x: W * 0.78, y: H * 0.76 },
-        { x: W * 0.50, y: H * 0.22 }, { x: W * 0.50, y: H * 0.78 }
+        { x: W * 0.22, y: H * 0.22 }, { x: W * 0.78, y: H * 0.22 },
+        { x: W * 0.22, y: H * 0.78 }, { x: W * 0.78, y: H * 0.78 },
+        { x: W * 0.50, y: H * 0.20 }, { x: W * 0.50, y: H * 0.80 }
       ];
 
-      const count = 3 + Math.min(2, Math.floor(levelData.id * 0.7 + Math.random() * 1.5));
+      const count = Math.min(6, 3 + Math.floor(levelData.id * 0.65 + Math.random() * 1.4));
       for (let i = 0; i < count; i++) {
         const rawIndex = i + room.gx * 2 + room.gy;
         const safeIndex = ((rawIndex % spawnPoints.length) + spawnPoints.length) % spawnPoints.length;
         const pt = spawnPoints[safeIndex];
-        const role = (i === count - 1 && Math.random() < 0.65) ? "archer" : "warrior";
+
+        let role = "warrior";
+        if (i === 0 && levelData.id >= 2 && Math.random() < 0.65) role = "brute";
+        else if (i >= count - 2 && Math.random() < 0.55) role = "archer";
+
         const orc = createOrcEntity(
-          pt.x + (Math.random() - 0.5) * 50,
+          pt.x + (Math.random() - 0.5) * 55,
           pt.y + (Math.random() - 0.5) * 45,
           levelData,
           role
@@ -1293,58 +1365,129 @@
           }
         }
 
-        // IA del orco
+        // IA del enemigo según rol y facción
         const dx = aragorn.x - orc.x;
         const dy = aragorn.y - orc.y;
         const dist = Math.hypot(dx, dy) || 1;
         orc.facing = dx >= 0 ? 1 : -1;
 
+        // Estela oscura para Nazgûl y Rey Brujo
+        if ((orc.role === "nazgul" || orc.role === "witchking") && Math.random() < 0.35) {
+          spawnParticles(
+            orc.x + (Math.random() - 0.5) * 18,
+            orc.y + 4,
+            1,
+            orc.role === "witchking" ? ["#1b161a", "#ff6b35", "#3d2638"] : ["#10161c", "#2d6a62", "#1a242b"],
+            8,
+            32,
+            2.2,
+            4.5,
+            0.4
+          );
+        }
+
+        if (orc.role === "witchking") {
+          // Fase 2 del Rey Brujo (< 55% de vida): invoca 2 Nazgûl de los Nueve
+          if (!orc.phaseTwoTriggered && orc.hp <= orc.maxHp * 0.55) {
+            orc.phaseTwoTriggered = true;
+            triggerShake(9);
+            showBanner("¡Furia de Angmar!", "El Rey Brujo convoca a dos de los Nueve Nazgûl", 2.8);
+            const lvl = getCurrentLevel();
+            room.orcs.push(createOrcEntity(CONFIG.width * 0.25, CONFIG.height * 0.28, lvl, "nazgul", 150, "Nazgûl de Angmar"));
+            room.orcs.push(createOrcEntity(CONFIG.width * 0.75, CONFIG.height * 0.72, lvl, "nazgul", 150, "Nazgûl de Angmar"));
+            spawnParticles(orc.x, orc.y, 26, ["#ff6b35", "#ffd166", "#2b1620"], 90, 260, 2.5, 5, 0.55);
+          }
+
+          // Ataque especial: abanico de 5 bolas de fuego espectral
+          orc.specialCooldown -= dt;
+          if (orc.specialCooldown <= 0) {
+            orc.specialCooldown = orc.phaseTwoTriggered ? 2.6 : 3.4;
+            const baseAngle = Math.atan2(dy, dx);
+            for (let k = -2; k <= 2; k++) {
+              const a = baseAngle + k * 0.24;
+              enemyArrows.push({
+                x: orc.x + Math.cos(a) * 22,
+                y: orc.y - 16 + Math.sin(a) * 22,
+                vx: Math.cos(a) * 440,
+                vy: Math.sin(a) * 440,
+                damage: Math.round(orc.damage * 0.75),
+                style: "fire"
+              });
+            }
+          }
+        } else if (orc.role === "nazgul") {
+          // Ataque especial de Nazgûl: ráfaga de 3 dagas/rayos de Morgul
+          orc.specialCooldown -= dt;
+          if (orc.specialCooldown <= 0) {
+            orc.specialCooldown = 2.8 + Math.random() * 1.1;
+            const baseAngle = Math.atan2(dy, dx);
+            for (let k = -1; k <= 1; k++) {
+              const a = baseAngle + k * 0.26;
+              enemyArrows.push({
+                x: orc.x + Math.cos(a) * 18,
+                y: orc.y - 14 + Math.sin(a) * 18,
+                vx: Math.cos(a) * 430,
+                vy: Math.sin(a) * 430,
+                damage: Math.round(orc.damage * 0.7),
+                style: "wraith"
+              });
+            }
+          }
+        }
+
         if (orc.role === "archer") {
-          // Orco Arquero mantiene distancia media y dispara flechas oscuras
+          // Arquero / Ballestero Uruk-hai / Acólito de Morgul
           orc.shootCooldown -= dt;
-          if (dist > 340) {
+          if (dist > 360) {
             orc.vx = (dx / dist) * orc.speed;
             orc.vy = (dy / dist) * orc.speed;
             orc.walkCycle += dt * 9;
-          } else if (dist < 175) {
-            orc.vx = -(dx / dist) * orc.speed * 0.8;
-            orc.vy = -(dy / dist) * orc.speed * 0.8;
+          } else if (dist < 185) {
+            orc.vx = -(dx / dist) * orc.speed * 0.82;
+            orc.vy = -(dy / dist) * orc.speed * 0.82;
             orc.walkCycle += dt * 8;
           } else {
             orc.vx = 0;
             orc.vy = 0;
           }
 
-          if (orc.shootCooldown <= 0.45 && orc.shootCooldown > 0) {
+          if (orc.shootCooldown <= 0.42 && orc.shootCooldown > 0) {
             orc.state = "windup";
           } else if (orc.shootCooldown <= 0) {
             orc.state = "walk";
-            orc.shootCooldown = 2.0 + Math.random() * 0.8;
+            orc.shootCooldown = (orc.faction === "uruk" ? 1.55 : 1.8) + Math.random() * 0.65;
             const angle = Math.atan2(dy, dx);
+            const projSpeed = orc.faction === "uruk" ? 500 : (orc.faction === "morgul" ? 450 : 415);
+            const style =
+              orc.faction === "uruk" ? "bolt" :
+              orc.faction === "mordor" ? "fire" :
+              orc.faction === "morgul" ? "wraith" : "arrow";
+
             enemyArrows.push({
               x: orc.x + Math.cos(angle) * 16,
               y: orc.y - 12 + Math.sin(angle) * 16,
-              vx: Math.cos(angle) * 390,
-              vy: Math.sin(angle) * 390,
-              damage: Math.max(8, Math.round(orc.damage * 0.85))
+              vx: Math.cos(angle) * projSpeed,
+              vy: Math.sin(angle) * projSpeed,
+              damage: Math.max(9, Math.round(orc.damage * 0.85)),
+              style
             });
           } else {
             orc.state = "walk";
           }
         } else {
-          // Orco Guerrero o Jefe: cuerpo a cuerpo
-          const attackRange = orc.isBoss ? 62 : 48;
+          // Cuerpo a cuerpo: Guerreros, Brutos, Nazgûl y Rey Brujo
+          const attackRange = orc.role === "witchking" ? 72 : (orc.role === "nazgul" ? 60 : (orc.role === "brute" ? 54 : 48));
 
           if (orc.state === "walk") {
             if (dist <= attackRange) {
               orc.state = "windup";
-              orc.stateTimer = orc.isBoss ? CONFIG.orcWindupTime * 0.88 : CONFIG.orcWindupTime;
+              orc.stateTimer = orc.isBoss ? CONFIG.orcWindupTime * 0.85 : CONFIG.orcWindupTime;
               orc.vx = 0;
               orc.vy = 0;
             } else {
               orc.vx = (dx / dist) * orc.speed;
               orc.vy = (dy / dist) * orc.speed;
-              orc.walkCycle += dt * 9.5;
+              orc.walkCycle += dt * 10;
             }
           } else if (orc.state === "windup") {
             orc.vx = 0;
@@ -1359,13 +1502,13 @@
             orc.vx = 0;
             orc.vy = 0;
             orc.stateTimer -= dt;
-            if (!orc.hasDealtDamage && dist <= attackRange + 18) {
+            if (!orc.hasDealtDamage && dist <= attackRange + 20) {
               orc.hasDealtDamage = true;
               damageAragorn(orc.damage, orc);
             }
             if (orc.stateTimer <= 0) {
               orc.state = "cooldown";
-              orc.stateTimer = CONFIG.orcAttackCooldown;
+              orc.stateTimer = orc.isBoss ? CONFIG.orcAttackCooldown * 0.85 : CONFIG.orcAttackCooldown;
             }
           } else if (orc.state === "cooldown") {
             orc.vx = 0;
@@ -1407,6 +1550,18 @@
             b.y += (dy / dist) * push;
           }
         }
+      }
+
+      // En la sala de "Los Nueve del Anillo" (Nivel 4), salen refuerzos hasta completar los 9 Nazgûl
+      if (room.nazgulReserves > 0 && room.orcs.length < 4) {
+        room.nazgulReserves -= 1;
+        const lvl = getCurrentLevel();
+        const edgeX = Math.random() < 0.5 ? CONFIG.wallThickness + 60 : CONFIG.width - CONFIG.wallThickness - 60;
+        const edgeY = CONFIG.wallThickness + 70 + Math.random() * (CONFIG.height - CONFIG.wallThickness * 2 - 140);
+        const wraith = createOrcEntity(edgeX, edgeY, lvl, "nazgul", lvl.bossHp, "Espectro de los Nueve");
+        room.orcs.push(wraith);
+        spawnParticles(edgeX, edgeY, 18, ["#10161c", "#40c097", "#d0fff0"], 40, 160, 2, 4.5, 0.45);
+        addFloatingText(edgeX, edgeY - 40, `¡Llega otro de los Nueve! (Quedan ${room.nazgulReserves})`, "#80ffdb", 14);
       }
 
       // Sala despejada
@@ -2130,14 +2285,208 @@
       }
     }
 
+    function drawNazgulOrWitchKing(orc) {
+      const isWK = orc.role === "witchking";
+      const scale = isWK ? 1.42 : 1.18;
+      const hover = Math.sin(worldTime * 4.5 + orc.walkCycle) * 4;
+
+      ctx.save();
+      ctx.translate(orc.x, orc.y + 4);
+
+      // Sombra espectral pulsante en el suelo
+      ctx.fillStyle = isWK ? "rgba(180, 45, 20, 0.28)" : "rgba(40, 140, 120, 0.24)";
+      ctx.beginPath();
+      ctx.ellipse(0, 4, 24 * scale, 9 * scale, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.scale(orc.facing * scale, scale);
+
+      // Túnica negra larga y rasgada flotando sin pies visibles
+      const robeColor = orc.hitFlashTimer > 0 ? "#b84a45" : "#0b0d11";
+      const trimColor = isWK ? "#ff6b35" : "#3a8f7e";
+
+      ctx.fillStyle = robeColor;
+      ctx.beginPath();
+      ctx.moveTo(-14, -4 + hover);
+      ctx.lineTo(-11, -38 + hover);
+      ctx.lineTo(11, -38 + hover);
+      ctx.lineTo(15, -3 + hover);
+      ctx.lineTo(8, -9 + hover);
+      ctx.lineTo(2, -1 + hover);
+      ctx.lineTo(-4, -8 + hover);
+      ctx.lineTo(-10, -2 + hover);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = orc.state === "windup" ? "#ff9b54" : trimColor;
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+
+      // Capa interior / hombreras de acero oscuro
+      ctx.fillStyle = "#191e26";
+      ctx.beginPath();
+      ctx.moveTo(-12, -37 + hover);
+      ctx.lineTo(12, -37 + hover);
+      ctx.lineTo(9, -24 + hover);
+      ctx.lineTo(-9, -24 + hover);
+      ctx.closePath();
+      ctx.fill();
+
+      // Capucha profunda con vacío oscuro en el rostro
+      const headY = -44 + hover;
+      ctx.fillStyle = "#080a0e";
+      ctx.beginPath();
+      ctx.moveTo(-10, headY + 8);
+      ctx.quadraticCurveTo(-8, headY - 12, 2, headY - 11);
+      ctx.quadraticCurveTo(10, headY - 10, 9, headY + 6);
+      ctx.closePath();
+      ctx.fill();
+
+      // Vacío espectral dentro de la capucha
+      ctx.fillStyle = "#020305";
+      ctx.beginPath();
+      ctx.ellipse(3, headY - 1, 4.5, 5.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Destello fantasmagórico dentro de la capucha
+      ctx.fillStyle = isWK ? "#ff5722" : "#5ef2d6";
+      ctx.shadowColor = isWK ? "#ff5722" : "#5ef2d6";
+      ctx.shadowBlur = 9;
+      ctx.fillRect(2.5, headY - 2, 3.2, 2);
+      ctx.shadowBlur = 0;
+
+      // CORONA DE HIERRO DEL REY BRUJO DE ANGMAR (5 puntas afiladas)
+      if (isWK) {
+        ctx.fillStyle = "#525b66";
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.moveTo(-8, headY - 7);
+        ctx.lineTo(-9, headY - 18);
+        ctx.lineTo(-4, headY - 11);
+        ctx.lineTo(-2, headY - 22);
+        ctx.lineTo(2, headY - 11);
+        ctx.lineTo(5, headY - 24);
+        ctx.lineTo(7, headY - 11);
+        ctx.lineTo(11, headY - 17);
+        ctx.lineTo(9, headY - 7);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Mayal / bola con púas en la mano trasera del Rey Brujo
+        ctx.strokeStyle = "#5c6670";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-8, -28 + hover);
+        ctx.lineTo(-17, -16 + hover);
+        ctx.stroke();
+        ctx.fillStyle = "#2b3038";
+        ctx.beginPath();
+        ctx.arc(-18, -14 + hover, 6.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#aeb8c4";
+        ctx.stroke();
+      }
+
+      // Brazo con guantelete de acero y Espada de Morgul / Espada en llamas del Rey Brujo
+      let weaponAngle = 0.12 + Math.sin(worldTime * 3.5) * 0.08;
+      if (orc.state === "windup") weaponAngle = -1.9 + Math.sin(worldTime * 35) * 0.08;
+      else if (orc.state === "attack") weaponAngle = 1.05;
+
+      ctx.save();
+      ctx.translate(6, -32 + hover);
+      ctx.rotate(weaponAngle);
+
+      // Guantelete de acero oscuro
+      ctx.fillStyle = "#363e47";
+      ctx.fillRect(-2, -3, 12, 6);
+
+      ctx.translate(11, 0);
+      // Guarda oscura
+      ctx.fillStyle = "#6c7682";
+      ctx.fillRect(-1, -7, 2.5, 14);
+
+      if (isWK) {
+        // Espada envuelta en llamas del Rey Brujo
+        ctx.shadowColor = "#ff6b35";
+        ctx.shadowBlur = 12;
+        ctx.fillStyle = "#ff9f43";
+        ctx.beginPath();
+        ctx.moveTo(1, -3);
+        ctx.lineTo(31, -1.5);
+        ctx.lineTo(36, 0);
+        ctx.lineTo(31, 1.5);
+        ctx.lineTo(1, 3);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = "#fff3b0";
+        ctx.fillRect(2, -1, 28, 2);
+        ctx.shadowBlur = 0;
+      } else {
+        // Espada espectral de Morgul (brillo verdoso/azulado)
+        ctx.shadowColor = "#5ef2d6";
+        ctx.shadowBlur = 9;
+        ctx.fillStyle = "#b8fff0";
+        ctx.beginPath();
+        ctx.moveTo(1, -2.2);
+        ctx.lineTo(28, -1);
+        ctx.lineTo(33, 0);
+        ctx.lineTo(28, 1);
+        ctx.lineTo(1, 2.2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.shadowBlur = 0;
+      }
+
+      ctx.restore();
+
+      if (orc.state === "attack") {
+        ctx.strokeStyle = isWK ? "rgba(255, 120, 45, 0.85)" : "rgba(94, 242, 214, 0.8)";
+        ctx.lineWidth = 5.5;
+        ctx.beginPath();
+        ctx.arc(8, -26 + hover, 34, -0.95, 0.9);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+
+      // Barra de vida pequeña encima del espectro
+      const barW = isWK ? 70 : 48;
+      const barH = 6;
+      const barX = orc.x - barW / 2;
+      const barY = orc.y - (isWK ? 96 : 74);
+      const hpRatio = Math.max(0, orc.hp / orc.maxHp);
+      ctx.fillStyle = "rgba(10, 14, 20, 0.85)";
+      ctx.fillRect(barX - 1, barY - 1, barW + 2, barH + 2);
+      ctx.fillStyle = isWK ? "#ff6b35" : "#40c097";
+      ctx.fillRect(barX, barY, barW * hpRatio, barH);
+    }
+
     function drawOrc(orc) {
-      const scale = orc.isBoss ? 1.38 : 1.05;
+      if (orc.role === "nazgul" || orc.role === "witchking") {
+        drawNazgulOrWitchKing(orc);
+        return;
+      }
+
+      // Paleta visual distinta por zona / facción de la Tierra Media
+      const factionStyles = {
+        forest:    { skin: "#546b45", armor: "#2e2822", helm: "#1f241e", eye: "#ff3333", trim: "#594a3c" },
+        osgiliath: { skin: "#606b60", armor: "#2c333b", helm: "#3b434d", eye: "#ff4040", trim: "#627080" },
+        uruk:      { skin: "#5c2e26", armor: "#1a1d22", helm: "#252a33", eye: "#ffaa2b", trim: "#d8dee6" },
+        mordor:    { skin: "#424a3e", armor: "#1b1414", helm: "#2b1616", eye: "#ff5500", trim: "#a83228" },
+        morgul:    { skin: "#3f5452", armor: "#141d21", helm: "#1b2b2e", eye: "#5ef2d6", trim: "#3a8f7e" }
+      };
+      const st = factionStyles[orc.faction] || factionStyles.forest;
+
+      const scale = orc.role === "brute" ? 1.26 : (orc.faction === "uruk" ? 1.14 : 1.02);
       const isMoving = Math.hypot(orc.vx, orc.vy) > 5;
       const stride = isMoving ? Math.sin(orc.walkCycle) * 7 : 0;
       const bob = isMoving ? Math.abs(Math.cos(orc.walkCycle)) * 2 : 0;
 
-      const skinColor = orc.hitFlashTimer > 0 ? "#f28b82" : (orc.role === "archer" ? "#45573c" : "#556947");
-      const armorColor = orc.hitFlashTimer > 0 ? "#b84a45" : (orc.isBoss ? "#1b1d21" : (orc.role === "archer" ? "#2e2420" : "#282b2e"));
+      const skinColor = orc.hitFlashTimer > 0 ? "#f28b82" : st.skin;
+      const armorColor = orc.hitFlashTimer > 0 ? "#b84a45" : st.armor;
 
       ctx.save();
       ctx.translate(orc.x, orc.y + 4);
@@ -2149,6 +2498,7 @@
 
       ctx.scale(orc.facing * scale, scale);
 
+      // Piernas
       ctx.strokeStyle = skinColor;
       ctx.lineWidth = 5.5;
       ctx.lineCap = "round";
@@ -2159,62 +2509,101 @@
       ctx.lineTo(4 + stride * 0.7, -6);
       ctx.stroke();
 
-      ctx.fillStyle = "#1c1e21";
+      ctx.fillStyle = "#181a1d";
       ctx.fillRect(-8 - stride * 0.7, -6, 8, 6);
       ctx.fillRect(0 + stride * 0.7, -6, 9, 6);
 
+      // Torso encorvado (o más erguido si es Uruk-hai)
       ctx.fillStyle = armorColor;
       ctx.beginPath();
-      ctx.moveTo(-11, -16 + bob);
-      ctx.lineTo(-9, -39 + bob);
-      ctx.lineTo(10, -37 + bob);
+      ctx.moveTo(-12, -16 + bob);
+      ctx.lineTo(orc.faction === "uruk" ? -11 : -9, -40 + bob);
+      ctx.lineTo(11, -38 + bob);
       ctx.lineTo(12, -16 + bob);
       ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = orc.state === "windup" ? "#c95b3c" : "#454a50";
+      ctx.strokeStyle = orc.state === "windup" ? "#ff884d" : st.trim;
       ctx.lineWidth = 1.4;
       ctx.stroke();
 
-      const headX = 6;
-      const headY = -41 + bob;
+      // Detalle único de facción en la armadura
+      if (orc.faction === "uruk") {
+        // ¡La Mano Blanca de Saruman en el pecho!
+        ctx.fillStyle = "#f0f4f8";
+        ctx.fillRect(-2, -32 + bob, 6, 6);
+        ctx.fillRect(-2, -36 + bob, 1.3, 4);
+        ctx.fillRect(0.2, -37 + bob, 1.3, 5);
+        ctx.fillRect(2.5, -36 + bob, 1.3, 4);
+      } else if (orc.faction === "osgiliath" && orc.role !== "archer") {
+        // Escudo metálico de Osgiliath en el costado
+        ctx.fillStyle = "#485461";
+        ctx.fillRect(-13, -34 + bob, 5, 16);
+      } else if (orc.role === "brute") {
+        // Hombrera enorme con púas para los Brutos
+        ctx.fillStyle = "#3a4048";
+        ctx.beginPath();
+        ctx.arc(-6, -39 + bob, 8.5, Math.PI * 0.8, Math.PI * 2.1);
+        ctx.fill();
+      }
+
+      // Cabeza y yelmo según facción
+      const headX = orc.faction === "uruk" ? 3 : 6;
+      const headY = -42 + bob;
       ctx.fillStyle = skinColor;
       ctx.beginPath();
       ctx.arc(headX, headY, 8, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = orc.role === "archer" ? "#241914" : "#1c1f24";
+      ctx.fillStyle = st.helm;
       ctx.beginPath();
-      ctx.arc(headX - 1, headY - 2, 8.5, Math.PI, Math.PI * 2.05);
+      ctx.arc(headX - 1, headY - 2, 8.6, Math.PI, Math.PI * 2.08);
       ctx.fill();
 
-      if (orc.isBoss) {
-        ctx.fillStyle = "#d8d0b8";
+      // Púas / cuernos de yelmo en Mordor, Osgiliath o Brutos
+      if (orc.faction === "mordor" || orc.role === "brute") {
+        ctx.fillStyle = "#cbd5e1";
         ctx.beginPath();
-        ctx.moveTo(headX - 5, headY - 8);
-        ctx.lineTo(headX - 10, headY - 17);
-        ctx.lineTo(headX - 1, headY - 9);
+        ctx.moveTo(headX - 4, headY - 9);
+        ctx.lineTo(headX - 9, headY - 17);
+        ctx.lineTo(headX, headY - 10);
         ctx.fill();
+      } else if (orc.faction === "uruk") {
+        // Cresta recta de yelmo Uruk-hai
+        ctx.fillStyle = "#cfd8e3";
+        ctx.fillRect(headX - 2, headY - 13, 3, 5);
       }
 
-      ctx.fillStyle = orc.state === "windup" ? "#ffee55" : "#ff2a2a";
-      ctx.shadowColor = "#ff2a2a";
+      ctx.fillStyle = orc.state === "windup" ? "#ffee55" : st.eye;
+      ctx.shadowColor = st.eye;
       ctx.shadowBlur = orc.state === "windup" ? 10 : 6;
       ctx.fillRect(headX + 2, headY - 2, 4.2, 2.6);
       ctx.shadowBlur = 0;
 
       if (orc.role === "archer") {
-        // Arco orco oscuro
-        ctx.strokeStyle = "#7a4a2b";
-        ctx.lineWidth = 2.6;
-        ctx.beginPath();
-        ctx.arc(11, -31 + bob, 12, -Math.PI * 0.45, Math.PI * 0.45);
-        ctx.stroke();
+        if (orc.faction === "uruk") {
+          // Ballesta pesada Uruk-hai
+          ctx.fillStyle = "#3b2c20";
+          ctx.fillRect(4, -33 + bob, 18, 4);
+          ctx.strokeStyle = "#8a99a8";
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(16, -40 + bob);
+          ctx.lineTo(20, -31 + bob);
+          ctx.lineTo(16, -22 + bob);
+          ctx.stroke();
+        } else {
+          ctx.strokeStyle = "#7a4a2b";
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.arc(11, -31 + bob, 12, -Math.PI * 0.45, Math.PI * 0.45);
+          ctx.stroke();
+        }
         if (orc.state === "windup") {
-          ctx.strokeStyle = "#ff6b6b";
+          ctx.strokeStyle = st.eye;
           ctx.lineWidth = 2;
           ctx.beginPath();
           ctx.moveTo(6, -31 + bob);
-          ctx.lineTo(24, -31 + bob);
+          ctx.lineTo(25, -31 + bob);
           ctx.stroke();
         }
       } else {
@@ -2229,7 +2618,12 @@
         ctx.fillRect(-3, -2.5, 13, 5);
         ctx.translate(11, 0);
 
-        if (orc.weaponType === "scimitar") {
+        if (orc.faction === "uruk") {
+          // Espadón ancho Uruk-hai con punta ganchuda
+          ctx.fillStyle = "#b8c4d0";
+          ctx.fillRect(0, -3, 25, 5.5);
+          ctx.fillRect(21, -7, 4, 5);
+        } else if (orc.weaponType === "scimitar") {
           ctx.fillStyle = orc.state === "windup" ? "#ffd0b0" : "#9aa5b1";
           ctx.beginPath();
           ctx.moveTo(0, -2);
@@ -2264,16 +2658,15 @@
 
       ctx.restore();
 
-      // Barra de vida sobre cada orco
-      const barW = orc.isBoss ? 64 : 38;
-      const barH = orc.isBoss ? 6.5 : 5;
+      const barW = orc.role === "brute" ? 48 : 38;
+      const barH = 5;
       const barX = orc.x - barW / 2;
-      const barY = orc.y - (orc.isBoss ? 84 : 62);
+      const barY = orc.y - (orc.role === "brute" ? 72 : 62);
       const hpRatio = Math.max(0, orc.hp / orc.maxHp);
 
       ctx.fillStyle = "rgba(10, 14, 20, 0.85)";
       ctx.fillRect(barX - 1, barY - 1, barW + 2, barH + 2);
-      ctx.fillStyle = orc.isBoss ? "#ff5c4d" : "#d94e4e";
+      ctx.fillStyle = "#d94e4e";
       ctx.fillRect(barX, barY, barW * hpRatio, barH);
     }
 
@@ -2339,25 +2732,59 @@
         ctx.restore();
       }
 
-      // Flechas oscuras de los orcos arqueros
+      // Proyectiles enemigos (flechas, virotes Uruk-hai, dagas de Morgul y fuego del Rey Brujo)
       for (const ea of enemyArrows) {
         const angle = Math.atan2(ea.vy, ea.vx);
         ctx.save();
         ctx.translate(ea.x, ea.y);
         ctx.rotate(angle);
-        ctx.strokeStyle = "#ff5c4d";
-        ctx.lineWidth = 2.4;
-        ctx.beginPath();
-        ctx.moveTo(-13, 0);
-        ctx.lineTo(7, 0);
-        ctx.stroke();
-        ctx.fillStyle = "#ffd0c7";
-        ctx.beginPath();
-        ctx.moveTo(11, 0);
-        ctx.lineTo(5, -3);
-        ctx.lineTo(5, 3);
-        ctx.closePath();
-        ctx.fill();
+
+        if (ea.style === "fire") {
+          ctx.shadowColor = "#ff6b35";
+          ctx.shadowBlur = 10;
+          ctx.fillStyle = "#ff7b29";
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 10, 5.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#fff3b0";
+          ctx.beginPath();
+          ctx.arc(3, 0, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (ea.style === "wraith") {
+          ctx.shadowColor = "#5ef2d6";
+          ctx.shadowBlur = 9;
+          ctx.fillStyle = "#5ef2d6";
+          ctx.beginPath();
+          ctx.moveTo(12, 0);
+          ctx.lineTo(-4, -4.5);
+          ctx.lineTo(-10, 0);
+          ctx.lineTo(-4, 4.5);
+          ctx.closePath();
+          ctx.fill();
+        } else if (ea.style === "bolt") {
+          ctx.strokeStyle = "#cbd5e1";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(-11, 0);
+          ctx.lineTo(8, 0);
+          ctx.stroke();
+          ctx.fillStyle = "#ffaa2b";
+          ctx.fillRect(6, -2.5, 5, 5);
+        } else {
+          ctx.strokeStyle = "#ff5c4d";
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(-13, 0);
+          ctx.lineTo(7, 0);
+          ctx.stroke();
+          ctx.fillStyle = "#ffd0c7";
+          ctx.beginPath();
+          ctx.moveTo(11, 0);
+          ctx.lineTo(5, -3);
+          ctx.lineTo(5, 3);
+          ctx.closePath();
+          ctx.fill();
+        }
         ctx.restore();
       }
     }
@@ -2601,6 +3028,40 @@
 
       drawDynamicMap(false);
       if (showBigMap) drawDynamicMap(true);
+
+      // Barra de vida cinematográfica de Jefe (Nazgûl, Los Nueve o El Rey Brujo)
+      const room = getCurrentRoom();
+      const bosses = room.orcs.filter((o) => o.isBoss);
+      if (bosses.length > 0 && bannerTimer <= 0) {
+        const lvl = getCurrentLevel();
+        const totalHp = bosses.reduce((acc, b) => acc + Math.max(0, b.hp), 0) + (room.nazgulReserves || 0) * lvl.bossHp;
+        const totalMaxHp = bosses.reduce((acc, b) => acc + b.maxHp, 0) + (room.nazgulReserves || 0) * lvl.bossHp;
+        const ratio = Math.max(0, Math.min(1, totalHp / Math.max(1, totalMaxHp)));
+
+        const bw = 480;
+        const bh = 16;
+        const bx = CONFIG.width / 2 - bw / 2;
+        const by = CONFIG.height - 44;
+
+        ctx.save();
+        ctx.fillStyle = "rgba(8, 12, 20, 0.86)";
+        ctx.fillRect(bx - 12, by - 26, bw + 24, 48);
+        ctx.strokeStyle = "rgba(255, 130, 80, 0.55)";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(bx - 12, by - 26, bw + 24, 48);
+
+        ctx.font = "700 13.5px 'Segoe UI', sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#ffd9a0";
+        const extraInfo = room.nazgulReserves > 0 ? `  (Quedan ${bosses.length + room.nazgulReserves} de los Nueve)` : "";
+        ctx.fillText(`${lvl.bossName}${extraInfo}`, CONFIG.width / 2, by - 8);
+
+        ctx.fillStyle = "#1b2029";
+        ctx.fillRect(bx, by, bw, bh);
+        ctx.fillStyle = lvl.bossType === "witchking" ? "#ff6b35" : "#40c097";
+        ctx.fillRect(bx, by, bw * ratio, bh);
+        ctx.restore();
+      }
 
       if (bannerTimer > 0) {
         const alpha = Math.min(1, bannerTimer);
