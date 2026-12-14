@@ -422,43 +422,70 @@
       return mesh;
     }
 
-    // --- MODELO 3D DE BREGO (CABALLO DE ARAGORN) ---
+    // Textura procedural de cota de malla metálica (para Aragorn y Gimli)
+    const chainmailTex = makeProceduralTexture("#3b424c", "#1a1e24", "#98a4b3", "stone", 5, 5);
+    const chainmailMat = new THREE.MeshStandardMaterial({ map: chainmailTex, roughness: 0.35, metalness: 0.78 });
+    const balrogLavaTex = makeProceduralTexture("#1a110e", "#ff4d00", "#ff9e2c", "lava", 2, 2);
+    const balrogBodyMat = new THREE.MeshStandardMaterial({
+      map: balrogLavaTex,
+      roughness: 0.72,
+      metalness: 0.15,
+      emissive: 0xff4500,
+      emissiveMap: balrogLavaTex,
+      emissiveIntensity: 0.65
+    });
+
+    // --- MODELO 3D DETALLADO DE BREGO (CABALLO DE ARAGORN) ---
     function createBrego3D() {
       const g = new THREE.Group();
-      const coatMat = makeMat(0x523422, 0.8);
-      const darkMat = makeMat(0x1b1410, 0.85);
-      const saddleMat = makeMat(0x2e1f16, 0.65, 0.2);
-      const goldMat = makeMat(0xd4af5a, 0.4, 0.7);
+      const coatMat = makeMat(0x523422, 0.78);
+      const darkMat = makeMat(0x18110d, 0.85);
+      const hoofMat = makeMat(0x110e0c, 0.5, 0.25);
+      const saddleMat = makeMat(0x2c1d14, 0.65, 0.18);
+      const goldMat = makeMat(0xd9b55f, 0.35, 0.78);
+      const leatherMat = makeMat(0x472d1c, 0.75);
 
-      // Cuerpo y silla de montar
-      addBox(g, 1.35, 0.85, 2.25, 0, 1.35, 0, coatMat);
-      addBox(g, 1.42, 0.28, 0.95, 0, 1.82, 0.05, saddleMat);
-      addBox(g, 1.46, 0.08, 0.98, 0, 1.96, 0.05, goldMat);
+      // Cuerpo musculoso + pecho + grupa
+      addBox(g, 1.32, 0.9, 2.3, 0, 1.38, 0, coatMat);
+      addSphere(g, 0.68, 0, 1.38, 0.95, coatMat);
+      addSphere(g, 0.66, 0, 1.4, -0.95, coatMat);
 
-      // Cuello, cabeza, orejas y crin
-      const neck = addBox(g, 0.68, 1.05, 0.75, 0, 2.05, 1.05, coatMat);
-      neck.rotation.x = 0.42;
-      addBox(g, 0.56, 0.52, 1.15, 0, 2.48, 1.62, coatMat);
-      addBox(g, 0.14, 0.34, 0.14, -0.2, 2.86, 1.25, darkMat);
-      addBox(g, 0.14, 0.34, 0.14, 0.2, 2.86, 1.25, darkMat);
-      addBox(g, 0.18, 0.9, 0.24, 0, 2.25, 0.78, darkMat); // Crin
+      // Silla de montar de montaraz con alforjas y detalles dorados (como en la foto)
+      addBox(g, 1.44, 0.28, 1.05, 0, 1.86, 0.02, saddleMat);
+      addBox(g, 1.48, 0.08, 1.08, 0, 2.0, 0.02, goldMat);
+      addBox(g, 0.26, 0.55, 0.65, -0.78, 1.48, -0.35, leatherMat);
+      addBox(g, 0.26, 0.55, 0.65, 0.78, 1.48, -0.35, leatherMat);
 
-      // Cola
-      const tail = addBox(g, 0.22, 1.1, 0.22, 0, 1.2, -1.28, darkMat);
-      tail.rotation.x = -0.35;
+      // Cuello arqueado, cabeza estilizada, hocico, orejas, crin y riendas
+      const neck = addBox(g, 0.62, 1.15, 0.72, 0, 2.08, 1.08, coatMat);
+      neck.rotation.x = 0.44;
+      addBox(g, 0.52, 0.48, 0.78, 0, 2.52, 1.56, coatMat);
+      addBox(g, 0.38, 0.36, 0.58, 0, 2.38, 2.08, coatMat); // Hocico
+      addBox(g, 0.12, 0.36, 0.14, -0.18, 2.9, 1.3, darkMat);
+      addBox(g, 0.12, 0.36, 0.14, 0.18, 2.9, 1.3, darkMat);
+      addBox(g, 0.18, 1.05, 0.28, 0, 2.28, 0.76, darkMat); // Crin tupida
+      // Riendas doradas/cuero
+      addBox(g, 0.44, 0.06, 0.08, 0, 2.32, 2.15, goldMat);
 
-      // 4 patas articuladas
-      const legs = [
-        addBox(g, 0.26, 1.1, 0.26, -0.42, 0.55, 0.78, darkMat),
-        addBox(g, 0.26, 1.1, 0.26, 0.42, 0.55, 0.78, darkMat),
-        addBox(g, 0.26, 1.1, 0.26, -0.42, 0.55, -0.78, darkMat),
-        addBox(g, 0.26, 1.1, 0.26, 0.42, 0.55, -0.78, darkMat)
-      ];
+      // Cola ondeando
+      const tail = addBox(g, 0.24, 1.25, 0.24, 0, 1.18, -1.42, darkMat);
+      tail.rotation.x = -0.38;
+
+      // 4 patas articuladas con cascos oscuros
+      const legs = [];
+      for (const [lx, lz] of [[-0.44, 0.82], [0.44, 0.82], [-0.44, -0.82], [0.44, -0.82]]) {
+        const leg = new THREE.Group();
+        leg.position.set(lx, 1.05, lz);
+        addCyl(leg, 0.15, 0.12, 0.85, 0, -0.42, 0, coatMat, 8);
+        addCyl(leg, 0.14, 0.16, 0.22, 0, -0.94, 0, hoofMat, 8);
+        g.add(leg);
+        legs.push(leg);
+      }
       g.userData = { legs, tail };
       return g;
     }
 
-    // --- MODELO 3D DETALLADO DE ARAGORN (ESTILO FOTO DEL USUARIO) ---
+    // --- MODELO 3D FIEL A ARAGORN (FOTO ABISMO DE HELM + ANDÚRIL) ---
     function createAragorn3D() {
       const root = new THREE.Group();
       const horse = createBrego3D();
@@ -468,80 +495,120 @@
       const rider = new THREE.Group();
       root.add(rider);
 
-      const cloakMat = makeMat(0x163824, 0.88);
-      const vestMat = makeMat(0x1c1e21, 0.72);
-      const mailMat = makeMat(0x6b7480, 0.42, 0.65);
-      const skinMat = makeMat(0xd9aa89, 0.75);
-      const hairMat = makeMat(0x1f1714, 0.9);
-      const bootMat = makeMat(0x36261d, 0.75);
-      const steelMat = makeMat(0xe8f2fc, 0.2, 0.92, 0x3b6a9c, 0.15);
-      const goldMat = makeMat(0xd4b978, 0.4, 0.75);
+      const cloakMat = makeMat(0x143320, 0.9);
+      const vestMat = makeMat(0x1a1b1e, 0.76);
+      const coatTailMat = makeMat(0x282422, 0.84);
+      const bracerMat = makeMat(0x252326, 0.58, 0.3);
+      const skinMat = makeMat(0xd9aa89, 0.72);
+      const hairMat = makeMat(0x1c1512, 0.92);
+      const beardMat = makeMat(0x2b201a, 0.92);
+      const bootMat = makeMat(0x2e2018, 0.78);
+      const steelMat = makeMat(0xeef5fc, 0.18, 0.94, 0x3b6a9c, 0.18);
+      const goldMat = makeMat(0xd4b978, 0.38, 0.78);
+      const leafMat = makeMat(0x4b8f64, 0.4, 0.5);
 
-      // Piernas con botas
-      const leftLeg = addBox(rider, 0.34, 0.98, 0.36, -0.22, 0.49, 0, bootMat);
-      const rightLeg = addBox(rider, 0.34, 0.98, 0.36, 0.22, 0.49, 0, bootMat);
+      // Piernas con pantalones oscuros y botas altas de montaraz con vuelta
+      const leftLeg = new THREE.Group();
+      leftLeg.position.set(-0.22, 0.98, 0);
+      addCyl(leftLeg, 0.17, 0.15, 0.48, 0, -0.24, 0, makeMat(0x20252b), 8);
+      addCyl(leftLeg, 0.16, 0.15, 0.5, 0, -0.73, 0, bootMat, 8);
+      addBox(leftLeg, 0.34, 0.14, 0.46, 0, -0.92, 0.06, makeMat(0x1c1410));
+      rider.add(leftLeg);
 
-      // Torso: chaleco negro sobre cota de malla + cinturón + colgante Evenstar
-      addBox(rider, 0.92, 1.05, 0.56, 0, 1.48, 0, vestMat);
-      addBox(rider, 0.98, 0.18, 0.6, 0, 1.06, 0, bootMat);
-      addBox(rider, 0.2, 0.16, 0.08, 0, 1.06, 0.32, goldMat); // Hebilla
-      addBox(rider, 0.12, 0.18, 0.06, 0, 1.88, 0.3, makeMat(0xe8f6ff, 0.2, 0.9, 0x9ed8ff, 0.8)); // Evenstar
+      const rightLeg = new THREE.Group();
+      rightLeg.position.set(0.22, 0.98, 0);
+      addCyl(rightLeg, 0.17, 0.15, 0.48, 0, -0.24, 0, makeMat(0x20252b), 8);
+      addCyl(rightLeg, 0.16, 0.15, 0.5, 0, -0.73, 0, bootMat, 8);
+      addBox(rightLeg, 0.34, 0.14, 0.46, 0, -0.92, 0.06, makeMat(0x1c1410));
+      rider.add(rightLeg);
+
+      // Faldón largo del abrigo de montaraz
+      addBox(rider, 0.94, 0.45, 0.52, 0, 0.88, -0.04, coatTailMat);
+
+      // Torso: chaleco de cuero negro desgastado sobre hombros de cota de malla (foto)
+      addBox(rider, 0.98, 0.3, 0.58, 0, 1.84, 0, chainmailMat);
+      addBox(rider, 0.92, 1.04, 0.56, 0, 1.48, 0, vestMat);
+      // Cinturón ancho de cuero con hebilla plateada
+      addBox(rider, 0.98, 0.18, 0.62, 0, 1.06, 0, bootMat);
+      addBox(rider, 0.22, 0.16, 0.08, 0, 1.06, 0.33, goldMat);
+      // Escote en V + Colgante plateado Evenstar (Estrella de la Tarde)
+      addBox(rider, 0.26, 0.26, 0.08, 0, 1.9, 0.27, skinMat);
+      addBox(rider, 0.1, 0.18, 0.08, 0, 1.88, 0.31, makeMat(0xf0f8ff, 0.15, 0.9, 0x9ed8ff, 0.9));
+      // Broche élfico de hoja verde sujetando la capa en el hombro
+      addSphere(rider, 0.11, -0.34, 1.88, 0.29, leafMat, 8);
 
       // Capa verde oscura de montaraz que ondea atrás
-      const cloak = addBox(rider, 0.98, 1.5, 0.14, 0, 1.25, -0.34, cloakMat);
-      cloak.rotation.x = 0.15;
+      const cloak = new THREE.Group();
+      cloak.position.set(0, 1.92, -0.28);
+      addBox(cloak, 1.04, 1.56, 0.12, 0, -0.78, -0.06, cloakMat);
+      cloak.rotation.x = 0.18;
+      rider.add(cloak);
 
-      // Cabeza, barba de montaraz y melena oscura ondulada
-      addSphere(rider, 0.36, 0, 2.34, 0, skinMat);
-      addBox(rider, 0.48, 0.26, 0.34, 0, 2.16, 0.18, hairMat); // Barba
-      addBox(rider, 0.78, 0.76, 0.58, 0, 2.36, -0.14, hairMat); // Melena trasera
-      addBox(rider, 0.74, 0.24, 0.72, 0, 2.66, -0.02, hairMat); // Pelo superior
+      // Cuello, cabeza esculpida, cejas, ojos gris-azulados, bigote, barba y melena oscura ondulada
+      addCyl(rider, 0.16, 0.18, 0.24, 0, 2.04, 0, skinMat, 8);
+      addSphere(rider, 0.36, 0, 2.36, 0, skinMat, 12);
+      addBox(rider, 0.1, 0.12, 0.12, 0, 2.34, 0.36, skinMat); // Nariz
+      // Ojos intensos y cejas
+      addBox(rider, 0.12, 0.06, 0.06, -0.12, 2.41, 0.33, makeMat(0x2c4257));
+      addBox(rider, 0.12, 0.06, 0.06, 0.12, 2.41, 0.33, makeMat(0x2c4257));
+      addBox(rider, 0.16, 0.04, 0.06, -0.12, 2.47, 0.33, hairMat);
+      addBox(rider, 0.16, 0.04, 0.06, 0.12, 2.47, 0.33, hairMat);
+      // Bigote y barba corta de montaraz (fiel a Viggo Mortensen)
+      addBox(rider, 0.48, 0.26, 0.34, 0, 2.16, 0.17, beardMat);
+      addBox(rider, 0.28, 0.08, 0.12, 0, 2.25, 0.34, hairMat);
+      // Melena oscura ondulada hasta los hombros (mechones laterales y traseros)
+      addBox(rider, 0.82, 0.92, 0.52, 0, 2.28, -0.18, hairMat);
+      addBox(rider, 0.22, 0.82, 0.34, -0.36, 2.28, 0.02, hairMat);
+      addBox(rider, 0.22, 0.82, 0.34, 0.36, 2.28, 0.02, hairMat);
+      addBox(rider, 0.78, 0.24, 0.74, 0, 2.68, -0.02, hairMat);
 
-      // Brazo izquierdo (cota de malla)
-      addBox(rider, 0.28, 0.82, 0.28, -0.58, 1.46, 0.05, mailMat);
+      // Brazo izquierdo: manga de cota de malla + brazalete de cuero + guante negro
+      addCyl(rider, 0.16, 0.14, 0.46, -0.6, 1.66, 0.04, chainmailMat, 8);
+      addCyl(rider, 0.14, 0.13, 0.38, -0.6, 1.24, 0.08, bracerMat, 8);
+      addSphere(rider, 0.13, -0.6, 1.0, 0.1, makeMat(0x161516), 8);
 
-      // Brazo derecho articulado con manga de cota de malla + Andúril / Arco
+      // Brazo derecho articulado: cota de malla + brazalete + Andúril / Arco
       const armPivot = new THREE.Group();
-      armPivot.position.set(0.58, 1.75, 0.1);
+      armPivot.position.set(0.6, 1.78, 0.06);
       rider.add(armPivot);
-      addBox(armPivot, 0.28, 0.72, 0.28, 0, -0.22, 0.18, mailMat);
+      addCyl(armPivot, 0.16, 0.14, 0.42, 0, -0.16, 0.1, chainmailMat, 8);
+      addCyl(armPivot, 0.14, 0.13, 0.36, 0, -0.24, 0.34, bracerMat, 8);
+      addSphere(armPivot, 0.13, 0, -0.24, 0.52, makeMat(0x161516), 8);
 
-      // Espada larga Andúril 3D
+      // Espada larga Andúril 3D (fiel a la foto: pomo lágrima, guarda ancha y hoja larga)
       const swordGroup = new THREE.Group();
-      swordGroup.position.set(0, -0.25, 0.45);
+      swordGroup.position.set(0, -0.24, 0.58);
       armPivot.add(swordGroup);
-      addBox(swordGroup, 0.12, 0.12, 0.46, 0, 0, -0.15, bootMat); // Empuñadura
-      addBox(swordGroup, 0.65, 0.1, 0.1, 0, 0, 0.12, steelMat);   // Guarda cruzada
-      const blade = addBox(swordGroup, 0.12, 0.06, 2.15, 0, 0, 1.22, steelMat); // Hoja plateada
+      addSphere(swordGroup, 0.1, 0, 0, -0.44, steelMat, 8);         // Pomo plateado
+      addCyl(swordGroup, 0.06, 0.06, 0.46, 0, 0, -0.18, bootMat, 8).rotation.x = Math.PI / 2;
+      addBox(swordGroup, 0.78, 0.09, 0.1, 0, 0, 0.08, steelMat);    // Guarda cruzada ancha
+      const blade = addBox(swordGroup, 0.13, 0.05, 2.25, 0, 0, 1.25, steelMat);
+      addBox(swordGroup, 0.04, 0.06, 1.8, 0, 0, 1.08, makeMat(0x6b7c8f, 0.4, 0.8)); // Canal central
 
-      // Arco 3D de madera
+      // Arco 3D de montaraz con cuerda
       const bowGroup = new THREE.Group();
-      bowGroup.position.set(0, -0.2, 0.65);
+      bowGroup.position.set(0, -0.2, 0.7);
       bowGroup.visible = false;
       armPivot.add(bowGroup);
-      const bowCurve = new THREE.Mesh(
-        new THREE.TorusGeometry(0.68, 0.06, 8, 16, Math.PI),
-        makeMat(0x8c5a30, 0.7)
-      );
+      const bowCurve = new THREE.Mesh(new THREE.TorusGeometry(0.72, 0.055, 8, 18, Math.PI), makeMat(0x8c5a30, 0.7));
       bowCurve.rotation.z = -Math.PI / 2;
       bowGroup.add(bowCurve);
+      addBox(bowGroup, 0.02, 1.42, 0.02, 0, 0, 0, makeMat(0xdce6f2)); // Cuerda
 
-      // Halo azul de bloqueo
       const blockAura = new THREE.Mesh(
-        new THREE.RingGeometry(0.7, 1.05, 18),
-        new THREE.MeshBasicMaterial({ color: 0x70cbff, side: THREE.DoubleSide, transparent: true, opacity: 0.65 })
+        new THREE.RingGeometry(0.75, 1.12, 22),
+        new THREE.MeshBasicMaterial({ color: 0x70cbff, side: THREE.DoubleSide, transparent: true, opacity: 0.7 })
       );
-      blockAura.position.set(0, 1.4, 0.9);
+      blockAura.position.set(0, 1.45, 0.95);
       blockAura.visible = false;
       rider.add(blockAura);
 
-      // Estela del espadazo 3D
       const slashArc = new THREE.Mesh(
-        new THREE.RingGeometry(1.4, 2.55, 22, 1, -1.0, 2.0),
-        new THREE.MeshBasicMaterial({ color: 0xe6f4ff, side: THREE.DoubleSide, transparent: true, opacity: 0.8 })
+        new THREE.RingGeometry(1.45, 2.65, 24, 1, -1.05, 2.1),
+        new THREE.MeshBasicMaterial({ color: 0xe6f4ff, side: THREE.DoubleSide, transparent: true, opacity: 0.82 })
       );
       slashArc.rotation.x = -Math.PI / 2;
-      slashArc.position.set(0, 1.3, 0.2);
+      slashArc.position.set(0, 1.35, 0.2);
       slashArc.visible = false;
       rider.add(slashArc);
 
@@ -549,250 +616,355 @@
       return root;
     }
 
-    // --- MODELOS 3D DE LA COMPAÑÍA DEL ANILLO ---
+    // --- MODELOS 3D DETALLADOS DE LA COMPAÑÍA DEL ANILLO (FIELES A LAS PELÍCULAS) ---
     function createCompanion3D(id) {
       const g = new THREE.Group();
-      const skin = makeMat(0xe6be9e, 0.75);
+      const skin = makeMat(0xe6be9e, 0.72);
+      const goldMat = makeMat(0xe0bd63, 0.35, 0.78);
       const isDwarf = id === "gimli";
-      if (isDwarf) g.scale.set(1.08, 0.78, 1.08);
+      if (isDwarf) g.scale.set(1.12, 0.78, 1.12);
 
-      const leftLeg = addBox(g, 0.3, 0.9, 0.3, -0.2, 0.45, 0, makeMat(0x282624));
-      const rightLeg = addBox(g, 0.3, 0.9, 0.3, 0.2, 0.45, 0, makeMat(0x282624));
+      const leftLeg = addBox(g, 0.3, 0.9, 0.3, -0.2, 0.45, 0, makeMat(0x282421));
+      const rightLeg = addBox(g, 0.3, 0.9, 0.3, 0.2, 0.45, 0, makeMat(0x282421));
 
       let weaponPivot = new THREE.Group();
-      weaponPivot.position.set(0.55, 1.55, 0.15);
+      weaponPivot.position.set(0.56, 1.56, 0.14);
       g.add(weaponPivot);
       let shieldMesh = null;
 
       if (id === "legolas") {
-        addBox(g, 0.82, 1.05, 0.48, 0, 1.45, 0, makeMat(0x255940));
-        addBox(g, 0.86, 1.3, 0.12, 0, 1.2, -0.3, makeMat(0x1a422f));
-        addSphere(g, 0.34, 0, 2.28, 0, skin);
-        addBox(g, 0.72, 0.8, 0.46, 0, 2.25, -0.15, makeMat(0xf5dc8e)); // Pelo rubio
-        const bow = new THREE.Mesh(new THREE.TorusGeometry(0.65, 0.05, 8, 14, Math.PI), makeMat(0xe0c270, 0.4, 0.5));
+        // Legolas: túnica verde-plateada de Mirkwood, capa, carcaj en la espalda, melena rubia larga y arco élfico
+        addBox(g, 0.82, 1.08, 0.48, 0, 1.46, 0, makeMat(0x245940, 0.75));
+        addBox(g, 0.86, 0.14, 0.52, 0, 1.05, 0, goldMat);
+        addBox(g, 0.88, 1.38, 0.12, 0, 1.24, -0.3, makeMat(0x183d2b));
+        // Carcaj con plumas blancas a la espalda
+        const quiver = addCyl(g, 0.14, 0.12, 0.95, 0.25, 1.65, -0.4, makeMat(0x7a5230), 8);
+        quiver.rotation.z = -0.35;
+        addSphere(g, 0.34, 0, 2.3, 0, skin, 12);
+        // Melena rubia larga cayendo por hombros
+        addBox(g, 0.76, 1.0, 0.44, 0, 2.18, -0.18, makeMat(0xf5dc8e, 0.85));
+        addBox(g, 0.16, 0.72, 0.24, -0.34, 2.18, 0.04, makeMat(0xf5dc8e, 0.85));
+        addBox(g, 0.16, 0.72, 0.24, 0.34, 2.18, 0.04, makeMat(0xf5dc8e, 0.85));
+        addBox(g, 0.72, 0.2, 0.68, 0, 2.6, 0, makeMat(0xf5dc8e, 0.85));
+        // Arco largo élfico curvado
+        const bow = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.05, 8, 16, Math.PI), goldMat);
         bow.rotation.z = -Math.PI / 2;
         bow.position.set(0, -0.15, 0.55);
         weaponPivot.add(bow);
       } else if (id === "gimli") {
-        addBox(g, 1.08, 1.08, 0.68, 0, 1.45, 0, makeMat(0x752c22, 0.6, 0.35));
-        addSphere(g, 0.38, 0, 2.28, 0, skin);
-        addBox(g, 0.62, 0.72, 0.38, 0, 1.88, 0.24, makeMat(0xb84b20)); // Barba pelirroja
-        addCyl(g, 0.36, 0.42, 0.34, 0, 2.58, 0, makeMat(0x5c6670, 0.4, 0.7)); // Yelmo enano
-        addBox(weaponPivot, 0.14, 0.14, 1.6, 0, -0.1, 0.65, makeMat(0x4d331f));
-        addBox(weaponPivot, 0.9, 0.12, 0.55, 0, -0.1, 1.25, makeMat(0xdce6f2, 0.25, 0.85)); // Hacha doble
+        // Gimli: armadura enana rojiza-bronce + cota de malla + yelmo dorado con nasal + gran barba pelirroja trenzada + hacha doble
+        addBox(g, 1.12, 1.1, 0.7, 0, 1.46, 0, makeMat(0x6e2a20, 0.58, 0.4));
+        addBox(g, 1.16, 0.22, 0.74, 0, 1.05, 0, goldMat);
+        addBox(g, 1.14, 0.34, 0.72, 0, 1.85, 0, chainmailMat);
+        addSphere(g, 0.38, 0, 2.3, 0, skin, 12);
+        // Enorme barba pelirroja trenzada con anillas doradas
+        addBox(g, 0.68, 0.85, 0.4, 0, 1.85, 0.26, makeMat(0xb8481c, 0.9));
+        addBox(g, 0.52, 0.12, 0.42, 0, 1.62, 0.28, goldMat);
+        // Yelmo enano de acero y oro con protector nasal
+        addCyl(g, 0.36, 0.44, 0.38, 0, 2.6, 0, makeMat(0x525c66, 0.35, 0.78));
+        addBox(g, 0.86, 0.1, 0.86, 0, 2.46, 0, goldMat);
+        addBox(g, 0.1, 0.3, 0.1, 0, 2.32, 0.42, goldMat); // Protector nasal
+        // Hacha enana de doble filo gigante
+        addCyl(weaponPivot, 0.07, 0.07, 1.85, 0, -0.05, 0.65, makeMat(0x4d331f), 8).rotation.x = Math.PI / 2;
+        addBox(weaponPivot, 1.05, 0.12, 0.62, 0, -0.05, 1.32, makeMat(0xdce6f2, 0.22, 0.9));
+        addBox(weaponPivot, 0.24, 0.16, 0.3, 0, -0.05, 1.32, goldMat);
       } else if (id === "gandalf") {
-        addCyl(g, 0.42, 0.65, 1.9, 0, 1.0, 0, makeMat(0x5e6873, 0.9)); // Túnica gris
-        addSphere(g, 0.34, 0, 2.28, 0, skin);
-        addBox(g, 0.44, 0.72, 0.26, 0, 1.88, 0.22, makeMat(0xf0f5fa)); // Barba blanca
-        addCyl(g, 0.68, 0.68, 0.08, 0, 2.58, 0, makeMat(0x424b54)); // Ala sombrero
-        addCyl(g, 0.04, 0.38, 0.92, 0, 3.04, 0, makeMat(0x424b54)); // Punta sombrero
-        addCyl(weaponPivot, 0.07, 0.07, 2.5, 0.05, 0.2, 0.35, makeMat(0x6b4c30)); // Báculo
-        addSphere(weaponPivot, 0.22, 0.05, 1.5, 0.35, makeMat(0xffffff, 0.1, 0.2, 0xbfe6ff, 1.6));
+        // Gandalf el Gris: túnica gris con capas, sombrero puntiagudo inclinado, larga barba blanca y báculo con cristal luminoso
+        addCyl(g, 0.44, 0.7, 1.95, 0, 1.0, 0, makeMat(0x5c6670, 0.9));
+        addBox(g, 0.94, 0.42, 0.58, 0, 1.76, -0.05, makeMat(0x4a535c, 0.9));
+        addSphere(g, 0.34, 0, 2.3, 0, skin, 12);
+        // Larga barba blanca y pelo gris
+        addBox(g, 0.46, 0.9, 0.28, 0, 1.82, 0.24, makeMat(0xf0f5fa, 0.88));
+        addBox(g, 0.74, 0.72, 0.42, 0, 2.22, -0.18, makeMat(0xdce4ed, 0.9));
+        // Sombrero puntiagudo gris
+        addCyl(g, 0.76, 0.76, 0.08, 0, 2.6, 0, makeMat(0x3f4852));
+        const hatCone = addCyl(g, 0.05, 0.4, 1.05, 0, 3.1, -0.08, makeMat(0x3f4852));
+        hatCone.rotation.x = -0.18;
+        // Báculo nudoso de madera con corona de ramas y cristal brillante
+        addCyl(weaponPivot, 0.08, 0.07, 2.75, 0.06, 0.25, 0.35, makeMat(0x634529), 8);
+        addSphere(weaponPivot, 0.24, 0.06, 1.66, 0.35, makeMat(0xffffff, 0.1, 0.1, 0xbfe6ff, 2.0));
       } else {
-        // Boromir
-        addBox(g, 0.92, 1.06, 0.54, 0, 1.46, 0, makeMat(0x232c38));
-        addSphere(g, 0.35, 0, 2.3, 0, skin);
-        addBox(g, 0.74, 0.55, 0.56, 0, 2.36, -0.08, makeMat(0x4a3222));
-        shieldMesh = addCyl(g, 0.55, 0.55, 0.12, -0.58, 1.45, 0.35, makeMat(0x364a63, 0.4, 0.6));
-        shieldMesh.rotation.x = Math.PI / 2;
-        addBox(weaponPivot, 0.12, 0.08, 1.65, 0, -0.15, 0.85, makeMat(0xe2edf7, 0.2, 0.88));
+        // Boromir: Capitán de Gondor, capa roja oscura, Cuerno de Gondor, escudo redondo con Árbol Blanco y espada
+        addBox(g, 0.94, 1.08, 0.56, 0, 1.48, 0, makeMat(0x202833, 0.7));
+        addBox(g, 0.98, 1.4, 0.12, 0, 1.24, -0.32, makeMat(0x4a1c1c, 0.88)); // Capa carmesí oscura
+        addCyl(g, 0.1, 0.18, 0.55, 0.48, 1.08, -0.18, makeMat(0xe8dec3), 8); // Cuerno de Gondor
+        addSphere(g, 0.35, 0, 2.32, 0, skin, 12);
+        addBox(g, 0.42, 0.2, 0.28, 0, 2.14, 0.18, makeMat(0x4a3222)); // Barba
+        addBox(g, 0.76, 0.68, 0.54, 0, 2.32, -0.12, makeMat(0x4a3222));
+        // Escudo redondo de Gondor con borde plateado y Árbol Blanco
+        shieldMesh = new THREE.Group();
+        shieldMesh.position.set(-0.62, 1.46, 0.36);
+        const sDisk = addCyl(shieldMesh, 0.58, 0.58, 0.12, 0, 0, 0, makeMat(0x293b52, 0.4, 0.6), 16);
+        sDisk.rotation.x = Math.PI / 2;
+        addBox(shieldMesh, 0.1, 0.5, 0.15, 0, 0, 0.02, makeMat(0xffffff, 0.2, 0.6)); // Emblema blanco
+        addBox(shieldMesh, 0.36, 0.1, 0.15, 0, 0.08, 0.02, makeMat(0xffffff, 0.2, 0.6));
+        g.add(shieldMesh);
+        // Espada de Gondor
+        addBox(weaponPivot, 0.52, 0.08, 0.08, 0, -0.15, 0.2, makeMat(0xdce6f2, 0.2, 0.85));
+        addBox(weaponPivot, 0.12, 0.07, 1.75, 0, -0.15, 1.05, makeMat(0xe8f2fc, 0.18, 0.92));
       }
 
       g.userData = { leftLeg, rightLeg, weaponPivot, shieldMesh };
       return g;
     }
 
-    // --- MODELOS 3D DE TODAS LAS CRIATURAS Y JEFES ---
+    // --- MODELOS 3D DETALLADOS DE LAS CRIATURAS Y JEFES (FIELES A LAS 5 FOTOS) ---
     function createEnemy3D(orc) {
       const g = new THREE.Group();
       const role = orc.role;
 
       if (role === "warg") {
-        // HUARGO 3D (lobo-hiena gigante peludo ultrarrápido)
-        const fur = makeMat(0x5e5548, 0.92);
-        const darkFur = makeMat(0x2e2923, 0.95);
-        const eyeMat = makeMat(0xff4422, 0.2, 0.1, 0xff3300, 1.2);
-        addBox(g, 1.05, 0.78, 1.75, 0, 0.95, 0, fur);
-        addBox(g, 0.7, 0.45, 1.25, 0, 1.45, -0.05, darkFur); // Lomo peludo erizado
-        addBox(g, 0.78, 0.62, 0.85, 0, 1.15, 1.12, fur);     // Cabeza ancha
-        addBox(g, 0.16, 0.32, 0.16, -0.28, 1.56, 0.95, darkFur);
-        addBox(g, 0.16, 0.32, 0.16, 0.28, 1.56, 0.95, darkFur);
-        addBox(g, 0.16, 0.12, 0.1, -0.2, 1.25, 1.54, eyeMat);
-        addBox(g, 0.16, 0.12, 0.1, 0.2, 1.25, 1.54, eyeMat);
+        // HUARGO 3D (Foto 5: lobo-hiena gigante de pelaje gris-marrón, lomo hirsuto y fauces)
+        const fur = makeMat(0x635a4c, 0.94);
+        const darkFur = makeMat(0x2b2620, 0.96);
+        const eyeMat = makeMat(0xff4422, 0.2, 0.1, 0xff3300, 1.5);
+        addBox(g, 1.1, 0.84, 1.85, 0, 0.96, 0, fur);
+        addSphere(g, 0.62, 0, 1.15, 0.65, darkFur, 10); // Joroba peluda de hiena
+        addBox(g, 0.66, 0.5, 1.35, 0, 1.5, -0.05, darkFur); // Cresta peluda
+        addSphere(g, 0.54, 0, 1.18, 1.18, fur, 10); // Cabeza ancha
+        addBox(g, 0.44, 0.34, 0.5, 0, 1.02, 1.56, makeMat(0x1f1a17)); // Hocico
+        addBox(g, 0.38, 0.14, 0.12, 0, 0.94, 1.78, makeMat(0xf2ede4)); // Colmillos blancos
+        addBox(g, 0.16, 0.36, 0.16, -0.32, 1.62, 1.0, darkFur);
+        addBox(g, 0.16, 0.36, 0.16, 0.32, 1.62, 1.0, darkFur);
+        addBox(g, 0.14, 0.12, 0.1, -0.22, 1.28, 1.66, eyeMat);
+        addBox(g, 0.14, 0.12, 0.1, 0.22, 1.28, 1.66, eyeMat);
         const legs = [
-          addBox(g, 0.22, 0.75, 0.22, -0.36, 0.38, 0.62, darkFur),
-          addBox(g, 0.22, 0.75, 0.22, 0.36, 0.38, 0.62, darkFur),
-          addBox(g, 0.22, 0.75, 0.22, -0.36, 0.38, -0.62, darkFur),
-          addBox(g, 0.22, 0.75, 0.22, 0.36, 0.38, -0.62, darkFur)
+          addBox(g, 0.24, 0.8, 0.24, -0.38, 0.4, 0.64, darkFur),
+          addBox(g, 0.24, 0.8, 0.24, 0.38, 0.4, 0.64, darkFur),
+          addBox(g, 0.24, 0.8, 0.24, -0.38, 0.4, -0.64, darkFur),
+          addBox(g, 0.24, 0.8, 0.24, 0.38, 0.4, -0.64, darkFur)
         ];
         g.userData = { legs };
         return g;
       }
 
       if (role === "mumakil") {
-        // OLIFANTE DE HARAD (MÛMAKIL) 3D COLOSAL
-        const skin = makeMat(0x4a4743, 0.88);
-        const redPaint = makeMat(0xa82420, 0.7);
-        const ivory = makeMat(0xe8dcc4, 0.45);
-        const wood = makeMat(0x5c3d24, 0.85);
+        // OLIFANTE DE HARAD / MÛMAKIL 3D (Foto 1: pintura roja, 4 colmillos con pinchos, torre de 2 pisos y estandartes)
+        const skin = makeMat(0x4a4743, 0.9);
+        const redPaint = makeMat(0xb0221c, 0.65);
+        const ivory = makeMat(0xebe0c8, 0.42);
+        const wood = new THREE.MeshStandardMaterial({ map: woodCrateTex, roughness: 0.86 });
+        const iron = makeMat(0x2a2f36, 0.4, 0.8);
         const legs = [
-          addCyl(g, 0.55, 0.65, 2.3, -1.2, 1.15, 1.3, skin),
-          addCyl(g, 0.55, 0.65, 2.3, 1.2, 1.15, 1.3, skin),
-          addCyl(g, 0.55, 0.65, 2.3, -1.2, 1.15, -1.3, skin),
-          addCyl(g, 0.55, 0.65, 2.3, 1.2, 1.15, -1.3, skin)
+          addCyl(g, 0.58, 0.68, 2.35, -1.25, 1.18, 1.35, skin, 12),
+          addCyl(g, 0.58, 0.68, 2.35, 1.25, 1.18, 1.35, skin, 12),
+          addCyl(g, 0.58, 0.68, 2.35, -1.25, 1.18, -1.35, skin, 12),
+          addCyl(g, 0.58, 0.68, 2.35, 1.25, 1.18, -1.35, skin, 12)
         ];
-        addBox(g, 3.1, 2.3, 4.1, 0, 3.1, 0, skin);
-        addSphere(g, 1.35, 0, 3.55, 2.25, skin); // Cabeza
-        addBox(g, 3.4, 1.5, 0.25, 0, 3.65, 1.75, makeMat(0x3d3a36)); // Orejas
-        const trunk = addCyl(g, 0.38, 0.24, 2.4, 0, 2.2, 3.25, skin);
-        trunk.rotation.x = 0.25;
-        addBox(g, 0.45, 1.3, 0.2, 0, 2.9, 3.48, redPaint); // Pintura roja de guerra
-        // 4 colmillos gigantes curvados
-        for (const sx of [-0.75, 0.75]) {
-          const t1 = addCyl(g, 0.08, 0.24, 2.8, sx, 2.8, 3.8, ivory);
-          t1.rotation.x = 1.2;
-          t1.rotation.z = -sx * 0.25;
+        addBox(g, 3.2, 2.4, 4.3, 0, 3.15, 0, skin);
+        addSphere(g, 1.42, 0, 3.6, 2.3, skin, 14);
+        // Grandes orejas desplegadas
+        addBox(g, 3.8, 1.65, 0.24, 0, 3.7, 1.72, makeMat(0x3b3834, 0.92));
+        // Trompa larga con marcas tribales rojas
+        const trunk = addCyl(g, 0.4, 0.24, 2.55, 0, 2.15, 3.35, skin, 10);
+        trunk.rotation.x = 0.26;
+        addBox(g, 0.5, 1.5, 0.22, 0, 3.0, 3.62, redPaint);
+        // 4 colmillos gigantes curvados con anillas de hierro y pinchos
+        for (const sx of [-0.82, 0.82]) {
+          const t1 = addCyl(g, 0.08, 0.26, 3.1, sx, 2.85, 3.9, ivory, 10);
+          t1.rotation.x = 1.18; t1.rotation.z = -sx * 0.26;
+          addBox(g, 0.36, 0.14, 0.36, sx * 1.15, 2.4, 4.45, iron);
+          const t2 = addCyl(g, 0.06, 0.18, 2.1, sx * 0.62, 2.25, 3.55, ivory, 8);
+          t2.rotation.x = 1.28; t2.rotation.z = -sx * 0.15;
         }
-        // Torre de guerra (Howdah) con arqueros Haradrim
-        addBox(g, 2.4, 1.4, 2.6, 0, 4.9, -0.2, wood);
-        addBox(g, 1.7, 1.0, 1.7, 0, 6.0, -0.2, makeMat(0x734e2f));
+        // Torre de guerra (Howdah) de 2 pisos con picos, estandartes rojos y arqueros Haradrim
+        addBox(g, 2.7, 1.45, 2.9, 0, 4.95, -0.15, wood);
+        addBox(g, 2.9, 0.22, 3.1, 0, 5.7, -0.15, redPaint);
+        addBox(g, 1.8, 1.15, 1.85, 0, 6.28, -0.15, wood);
+        // Postes en punta y estandartes carmesí
+        for (const [px, pz] of [[-1.3, 1.3], [1.3, 1.3], [-1.3, -1.5], [1.3, -1.5]]) {
+          addCyl(g, 0.05, 0.1, 1.5, px, 6.1, pz, iron, 6);
+        }
+        addBox(g, 0.12, 1.3, 0.6, 0, 7.25, -0.15, redPaint);
         g.userData = { legs };
         return g;
       }
 
       if (role === "fell_beast") {
-        // BESTIA ALADA (FELL BEAST) + REY BRUJO CORONADO 3D
-        const skin = makeMat(0x5b6e78, 0.72);
-        const wingMat = makeMat(0x2b3944, 0.85);
-        const blackMat = makeMat(0x0c0e13, 0.85);
-        const crownMat = makeMat(0x7d8a99, 0.3, 0.85);
+        // BESTIA ALADA + REY BRUJO CORONADO 3D (Foto 2: alas con huesos alares, cuello largo acorazado y corona de 5 puntas)
+        const skin = makeMat(0x607480, 0.72);
+        const wingMat = makeMat(0x283640, 0.86);
+        const boneMat = makeMat(0x495a66, 0.65);
+        const blackMat = makeMat(0x090b10, 0.9);
+        const crownMat = makeMat(0x8896a6, 0.25, 0.88);
+        const flameSword = makeMat(0xff9f43, 0.2, 0.2, 0xff6b1a, 1.8);
 
         const body = new THREE.Group();
-        body.position.y = 2.6;
+        body.position.y = 2.7;
         g.add(body);
-        addBox(body, 1.5, 1.0, 2.8, 0, 0, 0, skin);
-        const neck = addCyl(body, 0.36, 0.5, 2.2, 0, 0.9, 1.8, skin);
-        neck.rotation.x = 0.65;
-        addBox(body, 0.85, 0.65, 1.4, 0, 1.5, 2.75, makeMat(0x343f47, 0.4, 0.65)); // Cabeza acorazada
+        addSphere(body, 0.95, 0, 0, 0, skin, 12);
+        addBox(body, 1.45, 0.95, 2.9, 0, 0, -0.2, skin);
+        // Cola larga serpentina
+        const tail = addCyl(body, 0.12, 0.42, 3.2, 0, -0.1, -2.8, skin, 8);
+        tail.rotation.x = Math.PI / 2;
 
-        // Alas articuladas batiendo
+        // Cuello largo serpentino + cabeza con placas de armadura metálica y dientes
+        const neck = addCyl(body, 0.36, 0.54, 2.4, 0, 0.95, 1.85, skin, 10);
+        neck.rotation.x = 0.68;
+        addBox(body, 0.9, 0.68, 1.55, 0, 1.58, 2.85, makeMat(0x36424c, 0.35, 0.72));
+        addBox(body, 0.72, 0.16, 0.9, 0, 1.24, 3.15, makeMat(0xe8e0c5)); // Colmillos
+
+        // Enormes alas articuladas con estructura de hueso alar
         const leftWing = new THREE.Group();
-        leftWing.position.set(-0.7, 0.25, 0.2);
-        addBox(leftWing, 4.2, 0.12, 2.1, -2.1, 0, -0.2, wingMat);
+        leftWing.position.set(-0.7, 0.3, 0.25);
+        addBox(leftWing, 4.6, 0.12, 2.35, -2.3, 0, -0.25, wingMat);
+        addBox(leftWing, 4.7, 0.22, 0.22, -2.35, 0.06, 0.88, boneMat);
         body.add(leftWing);
 
         const rightWing = new THREE.Group();
-        rightWing.position.set(0.7, 0.25, 0.2);
-        addBox(rightWing, 4.2, 0.12, 2.1, 2.1, 0, -0.2, wingMat);
+        rightWing.position.set(0.7, 0.3, 0.25);
+        addBox(rightWing, 4.6, 0.12, 2.35, 2.3, 0, -0.25, wingMat);
+        addBox(rightWing, 4.7, 0.22, 0.22, 2.35, 0.06, 0.88, boneMat);
         body.add(rightWing);
 
-        // El Rey Brujo montado con su corona de puntas afiladas
-        addBox(body, 0.9, 1.4, 0.75, 0, 1.25, 0.45, blackMat);
-        addCyl(body, 0.05, 0.36, 1.15, 0, 2.5, 0.45, crownMat); // Punta central corona
+        // EL REY BRUJO DE ANGMAR encima con su icónica corona de hierro de 5 puntas y espada llameante
+        addCyl(body, 0.36, 0.62, 1.55, 0, 1.35, 0.45, blackMat, 10);
+        addSphere(body, 0.36, 0, 2.25, 0.45, blackMat, 10);
+        addCyl(body, 0.04, 0.18, 1.25, 0, 3.0, 0.45, crownMat, 8); // Punta central alta
+        addCyl(body, 0.04, 0.12, 0.75, -0.26, 2.75, 0.45, crownMat, 6);
+        addCyl(body, 0.04, 0.12, 0.75, 0.26, 2.75, 0.45, crownMat, 6);
+        addBox(body, 0.12, 0.08, 2.2, 0.68, 1.6, 1.35, flameSword); // Espada en llamas
+
         g.userData = { body, leftWing, rightWing };
         return g;
       }
 
       if (role === "balrog") {
-        // EL BALROG (DAÑO DE DURIN) 3D COLOSAL
-        const obsidian = makeMat(0x1a1210, 0.85);
-        const lavaMat = makeMat(0xff6b1a, 0.3, 0.1, 0xff5500, 1.6);
-        const flameMat = makeMat(0xffd166, 0.2, 0.0, 0xff8c1a, 1.8);
+        // EL BALROG · DAÑO DE DURIN 3D (Foto 4: grietas de lava reales, melena de llamas, cuernos de carnero y látigo de fuego)
+        const lavaMat = makeMat(0xff6b1a, 0.25, 0.1, 0xff5500, 1.9);
+        const flameMat = makeMat(0xffd166, 0.15, 0.0, 0xff8c1a, 2.1);
+        const hornMat = makeMat(0x2b221e, 0.65, 0.2);
         const wingMat = makeMat(0x120b0d, 0.95);
 
-        const balrogLight = new THREE.PointLight(0xff6b22, 5.5, 24);
-        balrogLight.position.set(0, 3.6, 1.2);
+        const balrogLight = new THREE.PointLight(0xff6b22, 6.2, 28);
+        balrogLight.position.set(0, 3.8, 1.4);
         g.add(balrogLight);
 
         const legs = [
-          addBox(g, 0.75, 1.9, 0.8, -0.75, 0.95, 0, obsidian),
-          addBox(g, 0.75, 1.9, 0.8, 0.75, 0.95, 0, obsidian)
+          addBox(g, 0.82, 2.0, 0.88, -0.8, 1.0, 0, balrogBodyMat),
+          addBox(g, 0.82, 2.0, 0.88, 0.8, 1.0, 0, balrogBodyMat)
         ];
-        addBox(g, 2.4, 2.4, 1.5, 0, 3.0, 0, obsidian);
-        addBox(g, 2.46, 0.22, 1.56, 0, 3.4, 0, lavaMat); // Grieta lava pecho
-        addBox(g, 2.46, 0.18, 1.56, 0, 2.6, 0, lavaMat);
-        // Melena de llamas y cabeza con cuernos gigantes
-        addBox(g, 2.1, 1.9, 1.2, 0, 4.9, -0.4, flameMat);
-        addSphere(g, 0.85, 0, 4.6, 0.35, obsidian);
-        addBox(g, 0.55, 0.22, 0.2, 0, 4.75, 1.1, flameMat); // Ojos de fuego
+        // Torso colosal con textura de grietas incandescentes
+        addBox(g, 2.6, 2.55, 1.65, 0, 3.1, 0, balrogBodyMat);
+        // Melena ardiente de fuego en varios picos detrás de la cabeza
+        addBox(g, 2.3, 2.0, 1.1, 0, 5.0, -0.45, lavaMat);
+        addCyl(g, 0.08, 0.55, 1.8, -0.65, 6.0, -0.45, flameMat, 8);
+        addCyl(g, 0.08, 0.65, 2.2, 0, 6.25, -0.45, flameMat, 8);
+        addCyl(g, 0.08, 0.55, 1.8, 0.65, 6.0, -0.45, flameMat, 8);
+
+        // Cabeza demoníaca con ojos y fauces de fuego + cuernos de carnero curvados
+        addSphere(g, 0.9, 0, 4.7, 0.35, makeMat(0x17100e, 0.8), 12);
+        addBox(g, 0.65, 0.22, 0.2, 0, 4.88, 1.15, flameMat); // Ojos de fuego
+        addSphere(g, 0.36, 0, 4.32, 1.05, lavaMat, 8);       // Fauces ardientes
         for (const sx of [-1, 1]) {
-          const horn = addCyl(g, 0.1, 0.28, 1.8, sx * 1.1, 5.1, 0.2, makeMat(0x2e2420));
-          horn.rotation.z = -sx * 0.85;
+          const h1 = addCyl(g, 0.16, 0.32, 1.5, sx * 1.1, 5.15, 0.2, hornMat, 8);
+          h1.rotation.z = -sx * 0.95;
+          const h2 = addCyl(g, 0.08, 0.18, 1.35, sx * 1.65, 4.65, 0.55, hornMat, 8);
+          h2.rotation.x = 0.85;
         }
-        // Alas gigantes de sombra
-        const leftWing = addBox(g, 3.8, 2.4, 0.22, -2.5, 3.8, -0.8, wingMat);
-        const rightWing = addBox(g, 3.8, 2.4, 0.22, 2.5, 3.8, -0.8, wingMat);
-        leftWing.rotation.y = 0.35;
-        rightWing.rotation.y = -0.35;
-        // Látigo de fuego
-        const whip = addBox(g, 0.24, 0.24, 3.8, 1.5, 2.8, 2.2, lavaMat);
+        // Enormes alas de sombra con garras
+        const leftWing = addBox(g, 4.2, 2.7, 0.24, -2.8, 4.0, -0.9, wingMat);
+        const rightWing = addBox(g, 4.2, 2.7, 0.24, 2.8, 4.0, -0.9, wingMat);
+        leftWing.rotation.y = 0.38;
+        rightWing.rotation.y = -0.38;
+        // Látigo de fuego + Espada llameante
+        const whip = new THREE.Group();
+        whip.position.set(1.5, 2.9, 0.8);
+        addBox(whip, 0.26, 0.26, 4.2, 0, 0, 2.0, lavaMat);
+        addBox(whip, 0.12, 0.12, 4.0, 0, 0.08, 2.0, flameMat);
+        g.add(whip);
+        addBox(g, 0.24, 0.12, 3.2, -1.6, 2.7, 1.8, flameMat); // Espada de fuego izquierda
+
         g.userData = { legs, whip, leftWing, rightWing };
         return g;
       }
 
       if (role === "black_rider" || role === "nazgul") {
-        // JINETE NEGRO (NAZGÛL A CABALLO) O ESPECTRO NAZGÛL FLOTANTE
-        const blackRobe = makeMat(0x0b0d12, 0.9);
-        const morgulBlade = makeMat(0xb8fff0, 0.2, 0.8, 0x40c097, 1.0);
+        // JINETE NEGRO A CABALLO O NAZGÛL 3D (Foto 3: corcel negro acorazado, anillas plateadas, túnicas negras y capucha vacía)
+        const blackRobe = makeMat(0x090b0f, 0.92);
+        const darkSteel = makeMat(0x363e47, 0.35, 0.85);
+        const morgulBlade = makeMat(0xb8fff0, 0.18, 0.85, 0x40c097, 1.1);
 
         let horse = null;
         const rider = new THREE.Group();
         if (role === "black_rider") {
           horse = createBrego3D();
           horse.traverse((child) => {
-            if (child.isMesh) child.material = makeMat(0x14171f, 0.65, 0.35);
+            if (child.isMesh) child.material = makeMat(0x13161d, 0.55, 0.45);
           });
+          // Placa de armadura en la testa y ojos rojos del corcel negro
+          addBox(horse, 0.58, 0.22, 0.95, 0, 2.72, 1.65, darkSteel);
+          addBox(horse, 0.48, 0.12, 0.1, 0, 2.55, 2.0, makeMat(0xff2222, 0.1, 0.1, 0xff0000, 1.8));
           g.add(horse);
           rider.position.y = 1.65;
         }
         g.add(rider);
 
-        addCyl(rider, 0.42, 0.72, 1.85, 0, 1.05, 0, blackRobe);
-        addSphere(rider, 0.4, 0, 2.25, 0, blackRobe);
-        addBox(rider, 0.25, 0.14, 0.12, 0, 2.28, 0.36, makeMat(0x5ef2d6, 0.1, 0.1, 0x5ef2d6, 1.5));
+        addCyl(rider, 0.44, 0.78, 1.9, 0, 1.05, 0, blackRobe, 10);
+        addBox(rider, 1.08, 0.45, 0.62, 0, 1.72, 0, blackRobe); // Hombreras de tela rasgada
+        // Capucha profunda con interior negro absoluto
+        addSphere(rider, 0.44, 0, 2.28, -0.04, blackRobe, 12);
+        addSphere(rider, 0.26, 0, 2.26, 0.24, makeMat(0x000000, 1.0, 0.0), 10);
+        // Guantelete de acero y espada larga de Morgul
         const weaponPivot = new THREE.Group();
-        weaponPivot.position.set(0.55, 1.65, 0.15);
-        addBox(weaponPivot, 0.1, 0.08, 2.0, 0, -0.1, 0.95, morgulBlade);
+        weaponPivot.position.set(0.58, 1.68, 0.15);
+        addBox(weaponPivot, 0.24, 0.24, 0.45, 0, -0.1, 0.1, darkSteel);
+        addBox(weaponPivot, 0.62, 0.08, 0.08, 0, -0.1, 0.35, darkSteel);
+        addBox(weaponPivot, 0.11, 0.06, 2.2, 0, -0.1, 1.45, morgulBlade);
         rider.add(weaponPivot);
         g.userData = { horse, rider, weaponPivot };
         return g;
       }
 
-      // ORCOS POR FACCIÓN (Bosque, Osgiliath, Uruk-hai, Mordor, Morgul)
+      // ORCOS POR FACCIÓN (Bosque, Osgiliath con escudo, Uruk-hai con Mano Blanca y yelmo, Mordor con cuernos, Morgul)
       const pal = {
-        forest:    { skin: 0x546b45, armor: 0x332b23, eye: 0xff3333 },
-        osgiliath: { skin: 0x626e62, armor: 0x2d353e, eye: 0xff4040 },
-        uruk:      { skin: 0x5c2e26, armor: 0x1a1d22, eye: 0xffaa2b },
-        mordor:    { skin: 0x424a3e, armor: 0x1e1414, eye: 0xff5500 },
-        morgul:    { skin: 0x3f5452, armor: 0x141f24, eye: 0x5ef2d6 }
-      }[orc.faction] || { skin: 0x546b45, armor: 0x332b23, eye: 0xff3333 };
+        forest:    { skin: 0x546b45, armor: 0x332b23, helm: 0x22261e, eye: 0xff3333 },
+        osgiliath: { skin: 0x626e62, armor: 0x2d353e, helm: 0x3f4954, eye: 0xff4040 },
+        uruk:      { skin: 0x5c2e26, armor: 0x1a1d22, helm: 0x252b33, eye: 0xffaa2b },
+        mordor:    { skin: 0x424a3e, armor: 0x1e1414, helm: 0x2e1717, eye: 0xff5500 },
+        morgul:    { skin: 0x3f5452, armor: 0x141f24, helm: 0x1a2c30, eye: 0x5ef2d6 }
+      }[orc.faction] || { skin: 0x546b45, armor: 0x332b23, helm: 0x22261e, eye: 0xff3333 };
 
-      const scale = role === "brute" ? 1.32 : (orc.faction === "uruk" ? 1.15 : 1.0);
+      const scale = role === "brute" ? 1.34 : (orc.faction === "uruk" ? 1.16 : 1.02);
       g.scale.set(scale, scale, scale);
 
       const skinMat = makeMat(pal.skin, 0.85);
-      const armorMat = makeMat(pal.armor, 0.6, 0.35);
-      const eyeMat = makeMat(pal.eye, 0.2, 0.1, pal.eye, 1.3);
+      const armorMat = makeMat(pal.armor, 0.55, 0.42);
+      const helmMat = makeMat(pal.helm, 0.45, 0.65);
+      const eyeMat = makeMat(pal.eye, 0.2, 0.1, pal.eye, 1.5);
 
       const leftLeg = addBox(g, 0.3, 0.82, 0.3, -0.2, 0.41, 0, skinMat);
       const rightLeg = addBox(g, 0.3, 0.82, 0.3, 0.2, 0.41, 0, skinMat);
-      addBox(g, 0.88, 0.96, 0.58, 0, 1.3, 0, armorMat);
+      addBox(g, 0.9, 0.98, 0.58, 0, 1.3, 0, armorMat);
 
       if (orc.faction === "uruk") {
-        // Mano Blanca de Saruman en el pecho
-        addBox(g, 0.32, 0.34, 0.08, 0, 1.38, 0.31, makeMat(0xf0f4f8, 0.5));
+        // Mano Blanca de Saruman en el pecho y cresta del yelmo Uruk-hai
+        addBox(g, 0.34, 0.36, 0.08, 0, 1.38, 0.31, makeMat(0xf0f4f8, 0.5));
+        addBox(g, 0.12, 0.34, 0.56, 0, 2.48, 0.12, helmMat);
+      } else if (orc.faction === "osgiliath" && role !== "archer") {
+        addBox(g, 0.14, 0.9, 0.68, -0.58, 1.28, 0.2, makeMat(0x4b5763, 0.4, 0.65)); // Escudo
       }
 
-      addSphere(g, 0.35, 0, 2.02, 0.14, skinMat);
-      addBox(g, 0.26, 0.12, 0.1, 0, 2.06, 0.46, eyeMat);
+      addSphere(g, 0.36, 0, 2.04, 0.14, skinMat, 10);
+      addCyl(g, 0.34, 0.4, 0.28, 0, 2.26, 0.12, helmMat, 10);
+      if (orc.faction === "mordor" || role === "brute") {
+        addCyl(g, 0.03, 0.09, 0.45, -0.28, 2.48, 0.12, makeMat(0xd8d0b8), 6).rotation.z = 0.5;
+        addCyl(g, 0.03, 0.09, 0.45, 0.28, 2.48, 0.12, makeMat(0xd8d0b8), 6).rotation.z = -0.5;
+      }
+      addBox(g, 0.28, 0.12, 0.1, 0, 2.06, 0.48, eyeMat);
 
       const weaponPivot = new THREE.Group();
-      weaponPivot.position.set(0.55, 1.48, 0.15);
+      weaponPivot.position.set(0.56, 1.48, 0.15);
       g.add(weaponPivot);
       if (role === "archer") {
-        addBox(weaponPivot, 0.12, 0.9, 0.22, 0, -0.1, 0.55, makeMat(0x7a4a2b));
+        if (orc.faction === "uruk") {
+          addBox(weaponPivot, 0.85, 0.12, 0.16, 0, -0.1, 0.68, makeMat(0x8a99a8, 0.3, 0.7)); // Ballesta
+          addBox(weaponPivot, 0.16, 0.14, 0.85, 0, -0.1, 0.45, makeMat(0x3b2c20));
+        } else {
+          addBox(weaponPivot, 0.12, 0.95, 0.2, 0, -0.1, 0.55, makeMat(0x7a4a2b));
+        }
       } else {
-        addBox(weaponPivot, 0.14, 0.14, 1.45, 0, -0.1, 0.72, makeMat(0x9aa5b1, 0.35, 0.75));
+        addBox(weaponPivot, 0.14, 0.14, 1.55, 0, -0.1, 0.76, makeMat(0x9aa5b1, 0.3, 0.8));
       }
 
       g.userData = { leftLeg, rightLeg, weaponPivot };
