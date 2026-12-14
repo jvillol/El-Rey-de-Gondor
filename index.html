@@ -137,6 +137,53 @@
       arrowPickupAmount: 2
     };
 
+    // =========================================================================
+    // ARQUITECTURA PREPARADA PARA SALTO A MODELOS 3D (THREE.JS / WEBGL)
+    // Toda la lógica del juego trabaja en coordenadas del mundo (x, y, z=0).
+    // En la fase 3D, el motor leerá MODEL_SPECS y getRenderSceneSnapshot()
+    // para sincronizar las mallas 3D sin cambiar la física ni la IA.
+    // =========================================================================
+    const RENDER_CONFIG = {
+      mode: "2.5d-canvas",         // Futuro: "3d-threejs"
+      cameraTiltDeg: 48,
+      unitScale: 0.05              // 20 px = 1 metro en escena 3D
+    };
+
+    const MODEL_SPECS = {
+      aragorn:     { heightM: 1.98, radiusM: 0.45, rig: "humanoid_ranger",   mountOffsetY: 1.15 },
+      brego:       { heightM: 1.65, radiusM: 0.85, rig: "quadruped_horse" },
+      legolas:     { heightM: 1.88, radiusM: 0.42, rig: "humanoid_elf_archer" },
+      gimli:       { heightM: 1.42, radiusM: 0.48, rig: "humanoid_dwarf_axe" },
+      boromir:     { heightM: 1.92, radiusM: 0.46, rig: "humanoid_gondor_shield" },
+      gandalf:     { heightM: 1.86, radiusM: 0.44, rig: "humanoid_wizard_staff" },
+      warrior:     { heightM: 1.72, radiusM: 0.45, rig: "orc_melee" },
+      archer:      { heightM: 1.68, radiusM: 0.42, rig: "orc_ranged" },
+      brute:       { heightM: 2.15, radiusM: 0.58, rig: "orc_heavy" },
+      warg:        { heightM: 1.35, radiusM: 0.72, rig: "quadruped_warg" },
+      nazgul:      { heightM: 2.10, radiusM: 0.52, rig: "wraith_floating" },
+      black_rider: { heightM: 2.55, radiusM: 0.88, rig: "wraith_mounted" },
+      mumakil:     { heightM: 6.20, radiusM: 1.90, rig: "colossus_oliphaunt" },
+      fell_beast:  { heightM: 4.40, radiusM: 1.35, rig: "winged_fell_beast" },
+      balrog:      { heightM: 5.50, radiusM: 1.60, rig: "demon_balrog_flame" }
+    };
+
+    function getEntityAnimState(entity) {
+      if (entity === aragorn) {
+        if (aragorn.dashTimer > 0) return aragorn.mounted ? "charge" : "dodge";
+        if (aragorn.swordTimer > 0) return "attack_sword";
+        if (aragorn.isChargingBow) return "charge_bow";
+        if (aragorn.isBlocking) return "block";
+        return Math.hypot(aragorn.vx, aragorn.vy) > 10 ? (aragorn.mounted ? "gallop" : "walk") : "idle";
+      }
+      if (entity === companion) {
+        if (companion.dodgeTimer > 0) return "dodge";
+        if (companion.isBlocking) return "block";
+        if (companion.swingTimer > 0) return "attack";
+        return Math.hypot(companion.vx, companion.vy) > 8 ? "walk" : "idle";
+      }
+      return entity.state || "idle";
+    }
+
     const LEVELS = [
       {
         id: 1,
@@ -928,6 +975,13 @@
         attackCooldown: 0.5,
         swingTimer: 0,
         healTimer: 7.5,
+        dodgeTimer: 0,
+        dodgeCooldown: 0,
+        dodgeDirX: 0,
+        dodgeDirY: 0,
+        isBlocking: false,
+        strafeDir: Math.random() < 0.5 ? 1 : -1,
+        strafeTimer: 1.2,
         levelsRemaining: 1
       };
     }
@@ -1525,17 +1579,32 @@
     function damageCompanion(amount, attackerOrc = null) {
       if (!companion || companion.invulnTimer > 0) return;
 
-      companion.hp = Math.max(0, companion.hp - amount);
-      companion.invulnTimer = 0.45;
-      spawnParticles(companion.x, companion.y - 12, 9, ["#ff857a", "#ffd166", "#ffffff"], 50, 150, 1.8, 3.4, 0.28);
-      addFloatingText(companion.x, companion.y - 42, `-${amount}`, "#ff9e7a", 13);
+      // Si está esquivando en el aire/dash, evita el daño por completo
+      if (companion.dodgeTimer > 0) {
+        addFloatingText(companion.x, companion.y - 42, "¡Esquiva!", "#8ce99a", 12);
+        return;
+      }
+
+      // Boromir bloquea gran parte del daño con su escudo de Gondor
+      let finalDmg = amount;
+      if (companion.id === "boromir" && companion.isBlocking) {
+        finalDmg = Math.max(2, Math.round(amount * 0.28));
+        spawnParticles(companion.x + companion.facing * 12, companion.y - 14, 10, ["#70cbff", "#ffe066", "#ffffff"], 60, 170, 1.8, 3.4, 0.28);
+        addFloatingText(companion.x, companion.y - 44, `Bloqueo (-${finalDmg})`, "#9ed8ff", 12);
+      } else {
+        spawnParticles(companion.x, companion.y - 12, 9, ["#ff857a", "#ffd166", "#ffffff"], 50, 150, 1.8, 3.4, 0.28);
+        addFloatingText(companion.x, companion.y - 42, `-${finalDmg}`, "#ff9e7a", 13);
+      }
+
+      companion.hp = Math.max(0, companion.hp - finalDmg);
+      companion.invulnTimer = 0.5;
 
       if (attackerOrc) {
         const dx = companion.x - attackerOrc.x;
         const dy = companion.y - attackerOrc.y;
         const d = Math.hypot(dx, dy) || 1;
-        companion.x += (dx / d) * 14;
-        companion.y += (dy / d) * 14;
+        companion.x += (dx / d) * 18;
+        companion.y += (dy / d) * 18;
       }
 
       if (companion.hp <= 0) {
@@ -2220,8 +2289,17 @@
     }
 
     // =========================================================================
-    // IA DEL ACOMPAÑANTE DE LA COMPAÑÍA DEL ANILLO (LEGOLAS, GIMLI, BOROMIR, GANDALF)
+    // IA TÁCTICA DEL ACOMPAÑANTE (ESQUIVA PROYECTILES, RETROCESO, BLOQUEO Y KITING)
     // =========================================================================
+    function triggerCompanionDodge(dirX, dirY) {
+      const len = Math.hypot(dirX, dirY) || 1;
+      companion.dodgeDirX = dirX / len;
+      companion.dodgeDirY = dirY / len;
+      companion.dodgeTimer = 0.20;
+      companion.dodgeCooldown = 1.05;
+      spawnParticles(companion.x, companion.y + 4, 7, ["#d8e3ed", "#8fa399"], 30, 110, 1.6, 3, 0.25);
+    }
+
     function updateCompanion(dt) {
       if (!companion) return;
       const room = getCurrentRoom();
@@ -2229,110 +2307,206 @@
       if (companion.invulnTimer > 0) companion.invulnTimer = Math.max(0, companion.invulnTimer - dt);
       if (companion.attackCooldown > 0) companion.attackCooldown = Math.max(0, companion.attackCooldown - dt);
       if (companion.swingTimer > 0) companion.swingTimer = Math.max(0, companion.swingTimer - dt);
+      if (companion.dodgeCooldown > 0) companion.dodgeCooldown = Math.max(0, companion.dodgeCooldown - dt);
+      companion.isBlocking = false;
 
-      // Gandalf cura periódicamente a Aragorn con luz blanca
+      companion.strafeTimer -= dt;
+      if (companion.strafeTimer <= 0) {
+        companion.strafeTimer = 1.1 + Math.random() * 1.1;
+        companion.strafeDir *= -1;
+      }
+
+      // Gandalf cura periódicamente a Aragorn (y un poco a sí mismo si está herido)
       if (companion.id === "gandalf") {
         companion.healTimer -= dt;
         if (companion.healTimer <= 0) {
-          companion.healTimer = 8.0;
+          companion.healTimer = 7.5;
           if (aragorn.hp < aragorn.maxHp) {
-            aragorn.hp = Math.min(aragorn.maxHp, aragorn.hp + 10);
+            aragorn.hp = Math.min(aragorn.maxHp, aragorn.hp + 12);
             spawnParticles(aragorn.x, aragorn.y - 14, 12, ["#ffffff", "#bfe6ff", "#ffe89e"], 40, 120, 2, 3.5, 0.35);
-            addFloatingText(aragorn.x, aragorn.y - 44, "+10 Luz de Gandalf", "#d8f0ff", 13);
+            addFloatingText(aragorn.x, aragorn.y - 44, "+12 Luz de Gandalf", "#d8f0ff", 13);
+          }
+          if (companion.hp < companion.maxHp) {
+            companion.hp = Math.min(companion.maxHp, companion.hp + 10);
           }
         }
       }
 
-      let nearestOrc = null;
-      let nearestDist = Infinity;
-      for (const orc of room.orcs) {
-        const d = Math.hypot(orc.x - companion.x, orc.y - companion.y);
-        if (d < nearestDist) {
-          nearestDist = d;
-          nearestOrc = orc;
-        }
-      }
-
-      const isRanged = companion.id === "legolas" || companion.id === "gandalf";
-      let targetX = aragorn.x - aragorn.facing * 52;
-      let targetY = aragorn.y + 18;
-      let speed = 235;
-
-      if (nearestOrc) {
-        companion.facing = nearestOrc.x >= companion.x ? 1 : -1;
-
-        if (isRanged) {
-          const distToAragorn = Math.hypot(aragorn.x - companion.x, aragorn.y - companion.y);
-          if (distToAragorn > 110) {
-            targetX = aragorn.x - aragorn.facing * 56;
-            targetY = aragorn.y + 20;
-          } else if (nearestDist < 150) {
-            targetX = companion.x - (nearestOrc.x - companion.x);
-            targetY = companion.y - (nearestOrc.y - companion.y);
-          } else {
-            targetX = companion.x;
-            targetY = companion.y;
-          }
-
-          if (companion.attackCooldown <= 0 && nearestDist < 560) {
-            const angle = Math.atan2(nearestOrc.y - companion.y, nearestOrc.x - companion.x);
-            if (companion.id === "legolas") {
-              companion.attackCooldown = 0.65;
-              allyProjectiles.push({
-                x: companion.x + Math.cos(angle) * 16,
-                y: companion.y - 12 + Math.sin(angle) * 16,
-                vx: Math.cos(angle) * 760,
-                vy: Math.sin(angle) * 760,
-                damage: 22 + (aragorn.level - 1) * 3,
-                style: "elf"
-              });
-            } else {
-              companion.attackCooldown = 1.05;
-              allyProjectiles.push({
-                x: companion.x + Math.cos(angle) * 18,
-                y: companion.y - 14 + Math.sin(angle) * 18,
-                vx: Math.cos(angle) * 560,
-                vy: Math.sin(angle) * 560,
-                damage: 34 + (aragorn.level - 1) * 4,
-                style: "gandalf"
-              });
-            }
-          }
-        } else {
-          speed = companion.id === "gimli" ? 255 : 240;
-          targetX = nearestOrc.x;
-          targetY = nearestOrc.y;
-
-          if (nearestDist <= 56 && companion.attackCooldown <= 0) {
-            companion.swingTimer = 0.2;
-            companion.attackCooldown = companion.id === "gimli" ? 0.72 : 0.62;
-            const dx = nearestOrc.x - companion.x;
-            const dy = nearestOrc.y - companion.y;
-            const d = Math.hypot(dx, dy) || 1;
-            const dmg = (companion.id === "gimli" ? 32 : 24) + (aragorn.level - 1) * 4;
-            const kb = companion.id === "gimli" ? 340 : 250;
-            const idx = room.orcs.indexOf(nearestOrc);
-            const defeated = damageOrc(nearestOrc, dmg, dx / d, dy / d, kb, nearestOrc.x, nearestOrc.y - 12, "sword", false);
-            if (defeated && idx >= 0) room.orcs.splice(idx, 1);
-          }
-        }
-      } else {
-        companion.facing = aragorn.facing;
-      }
-
-      const mdx = targetX - companion.x;
-      const mdy = targetY - companion.y;
-      const mdist = Math.hypot(mdx, mdy);
-
-      if (mdist > 14) {
-        companion.vx = (mdx / mdist) * speed;
-        companion.vy = (mdy / mdist) * speed;
+      // 1. Si está ejecutando una esquiva táctica (dash evasivo)
+      if (companion.dodgeTimer > 0) {
+        companion.dodgeTimer = Math.max(0, companion.dodgeTimer - dt);
+        companion.vx = companion.dodgeDirX * 520;
+        companion.vy = companion.dodgeDirY * 520;
         companion.x += companion.vx * dt;
         companion.y += companion.vy * dt;
-        companion.walkCycle += dt * 11;
+        companion.walkCycle += dt * 16;
       } else {
-        companion.vx = 0;
-        companion.vy = 0;
+        // 2. PRIORIDAD MÁXIMA: detectar y esquivar proyectiles enemigos entrantes
+        let dodgedThreat = false;
+        if (companion.dodgeCooldown <= 0) {
+          for (const ea of enemyArrows) {
+            const toCompX = companion.x - ea.x;
+            const toCompY = (companion.y - 8) - ea.y;
+            const distToArrow = Math.hypot(toCompX, toCompY);
+            if (distToArrow < 150) {
+              const aSpeed = Math.hypot(ea.vx, ea.vy) || 1;
+              const dot = (toCompX * ea.vx + toCompY * ea.vy) / (distToArrow * aSpeed);
+              // Si el proyectil viene directo hacia el compañero, esquiva perpendicularmente
+              if (dot > 0.72) {
+                const perpX = -ea.vy / aSpeed;
+                const perpY = ea.vx / aSpeed;
+                const side = (perpX * (CONFIG.width / 2 - companion.x) + perpY * (CONFIG.height / 2 - companion.y)) >= 0 ? 1 : -1;
+                triggerCompanionDodge(perpX * side, perpY * side);
+                dodgedThreat = true;
+                break;
+              }
+            }
+          }
+        }
+
+        // 3. Buscar enemigo más cercano y peligro inminente cuerpo a cuerpo
+        let nearestOrc = null;
+        let nearestDist = Infinity;
+        let immediateDangerOrc = null;
+        let dangerDist = Infinity;
+
+        for (const orc of room.orcs) {
+          const d = Math.hypot(orc.x - companion.x, orc.y - companion.y);
+          if (d < nearestDist) {
+            nearestDist = d;
+            nearestOrc = orc;
+          }
+          const threatRadius = orc.radius + 78;
+          if ((orc.state === "windup" || orc.state === "attack" || orc.role === "warg") && d < threatRadius && d < dangerDist) {
+            dangerDist = d;
+            immediateDangerOrc = orc;
+          }
+        }
+
+        // Esquivar golpe cuerpo a cuerpo inminente o levantar escudo (Boromir)
+        if (!dodgedThreat && immediateDangerOrc) {
+          const awayX = companion.x - immediateDangerOrc.x;
+          const awayY = companion.y - immediateDangerOrc.y;
+          if (companion.dodgeCooldown <= 0) {
+            triggerCompanionDodge(awayX, awayY);
+            dodgedThreat = true;
+          } else if (companion.id === "boromir") {
+            companion.isBlocking = true;
+          }
+        }
+
+        if (!dodgedThreat) {
+          const isRanged = companion.id === "legolas" || companion.id === "gandalf";
+          const lowHp = companion.hp < companion.maxHp * 0.4;
+          let moveX = 0;
+          let moveY = 0;
+          let speed = isRanged ? 265 : (companion.id === "gimli" ? 270 : 255);
+
+          if (nearestOrc) {
+            companion.facing = nearestOrc.x >= companion.x ? 1 : -1;
+            const dx = nearestOrc.x - companion.x;
+            const dy = nearestOrc.y - companion.y;
+            const dist = nearestDist || 1;
+            const nx = dx / dist;
+            const ny = dy / dist;
+
+            if (isRanged) {
+              // Legolas y Gandalf mantienen distancia segura (kiting inteligente)
+              const safeDist = lowHp ? 290 : 230;
+              if (dist < safeDist) {
+                // Retrocede en diagonal evitando esquinas
+                moveX = -nx + (-ny * companion.strafeDir * 0.45);
+                moveY = -ny + (nx * companion.strafeDir * 0.45);
+              } else if (dist > 420) {
+                moveX = nx;
+                moveY = ny;
+              } else {
+                // Se desplaza lateralmente para ser un blanco difícil
+                moveX = -ny * companion.strafeDir * 0.7;
+                moveY = nx * companion.strafeDir * 0.7;
+              }
+
+              if (companion.attackCooldown <= 0 && dist < 580) {
+                const angle = Math.atan2(dy, dx);
+                if (companion.id === "legolas") {
+                  companion.attackCooldown = 0.62;
+                  allyProjectiles.push({
+                    x: companion.x + Math.cos(angle) * 16,
+                    y: companion.y - 12 + Math.sin(angle) * 16,
+                    vx: Math.cos(angle) * 790,
+                    vy: Math.sin(angle) * 790,
+                    damage: 22 + (aragorn.level - 1) * 3,
+                    style: "elf"
+                  });
+                } else {
+                  companion.attackCooldown = 1.0;
+                  allyProjectiles.push({
+                    x: companion.x + Math.cos(angle) * 18,
+                    y: companion.y - 14 + Math.sin(angle) * 18,
+                    vx: Math.cos(angle) * 580,
+                    vy: Math.sin(angle) * 580,
+                    damage: 34 + (aragorn.level - 1) * 4,
+                    style: "gandalf"
+                  });
+                }
+              }
+            } else {
+              // Gimli y Boromir: táctica de entrar, golpear y rodear/retroceder mientras recargan
+              const strikeDist = nearestOrc.radius + 42;
+              if (companion.attackCooldown > 0.18 || lowHp && dist < strikeDist + 45) {
+                // Mientras recarga el golpe o está bajo de vida, rodea y guarda distancia táctica
+                moveX = -nx * 0.65 + (-ny * companion.strafeDir * 0.8);
+                moveY = -ny * 0.65 + (nx * companion.strafeDir * 0.8);
+                if (companion.id === "boromir" && dist < strikeDist + 35) companion.isBlocking = true;
+              } else if (dist > strikeDist - 4) {
+                // Entra ligeramente en ángulo para no ir de frente a lo loco
+                moveX = nx + (-ny * companion.strafeDir * 0.25);
+                moveY = ny + (nx * companion.strafeDir * 0.25);
+              }
+
+              if (dist <= strikeDist + 6 && companion.attackCooldown <= 0) {
+                companion.swingTimer = 0.2;
+                companion.attackCooldown = companion.id === "gimli" ? 0.72 : 0.62;
+                const dmg = (companion.id === "gimli" ? 32 : 24) + (aragorn.level - 1) * 4;
+                const kb = companion.id === "gimli" ? 340 : 260;
+                const idx = room.orcs.indexOf(nearestOrc);
+                const defeated = damageOrc(nearestOrc, dmg, nx, ny, kb, nearestOrc.x, nearestOrc.y - 12, "sword", false);
+                if (defeated && idx >= 0) room.orcs.splice(idx, 1);
+              }
+            }
+          } else {
+            // Sin enemigos: sigue a Aragorn en formación
+            companion.facing = aragorn.facing;
+            const followX = aragorn.x - aragorn.facing * 56;
+            const followY = aragorn.y + 18;
+            const fdx = followX - companion.x;
+            const fdy = followY - companion.y;
+            if (Math.hypot(fdx, fdy) > 18) {
+              moveX = fdx;
+              moveY = fdy;
+            }
+          }
+
+          // Fuerza suave para no quedarse acorralado contra las paredes
+          const wallPad = CONFIG.wallThickness + 65;
+          if (companion.x < wallPad) moveX += 0.9;
+          if (companion.x > CONFIG.width - wallPad) moveX -= 0.9;
+          if (companion.y < wallPad) moveY += 0.9;
+          if (companion.y > CONFIG.height - wallPad) moveY -= 0.9;
+
+          const mLen = Math.hypot(moveX, moveY);
+          if (mLen > 0.08) {
+            const actualSpeed = companion.isBlocking ? speed * 0.55 : speed;
+            companion.vx = (moveX / mLen) * actualSpeed;
+            companion.vy = (moveY / mLen) * actualSpeed;
+            companion.x += companion.vx * dt;
+            companion.y += companion.vy * dt;
+            companion.walkCycle += dt * 11.5;
+          } else {
+            companion.vx = 0;
+            companion.vy = 0;
+          }
+        }
       }
 
       const minX = CONFIG.wallThickness + companion.radius;
@@ -4250,10 +4424,10 @@
         ctx.fill();
         ctx.fillStyle = "#364559";
         ctx.beginPath();
-        ctx.arc(-5, -30 + bob, 8.5, 0, Math.PI * 2);
+        ctx.arc(companion.isBlocking ? 8 : -5, -30 + bob, 9, 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = "#d8e3f0";
-        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = companion.isBlocking ? "#80d4ff" : "#d8e3f0";
+        ctx.lineWidth = companion.isBlocking ? 2.4 : 1.5;
         ctx.stroke();
         ctx.save();
         ctx.translate(9, -32 + bob);
