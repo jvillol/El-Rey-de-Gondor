@@ -68,61 +68,66 @@
 
   <script>
     // =========================================================================
-    // 1. CONFIGURACIÓN GENERAL DEL JUEGO
+    // 1. CONFIGURACIÓN GENERAL DEL JUEGO Y DEL NIVEL
     // =========================================================================
     const canvas = document.getElementById("gameCanvas");
     const ctx = canvas.getContext("2d");
 
     const CONFIG = {
-      width: canvas.width,         // 800 px
+      width: canvas.width,         // 800 px (ventana visible)
       height: canvas.height,       // 450 px
-      groundHeight: 70,            // Altura del suelo desde abajo
-      gravity: 1500,               // Fuerza de la gravedad (píxeles/segundo²)
-      moveSpeed: 280,              // Velocidad horizontal normal de Aragorn
-      blockSpeedMultiplier: 0.45,  // Velocidad reducida al bloquear
-      jumpForce: 580,              // Impulso inicial del salto
+      worldWidth: 3200,            // Nivel largo de 3200 píxeles de ancho
+      groundHeight: 72,            // Altura base del suelo
+      gravity: 1520,               // Fuerza de la gravedad (px/s²)
+      moveSpeed: 285,              // Velocidad horizontal normal de Aragorn
+      blockSpeedMultiplier: 0.45,  // Velocidad reducida al cubrirse
+      jumpForce: 610,              // Impulso de salto (permite subir a plataformas)
 
       // Vida e invulnerabilidad de Aragorn
       maxHp: 100,
-      invulnDuration: 0.5,         // Medio segundo de invulnerabilidad al recibir daño
+      invulnDuration: 0.5,
 
-      // Combate: Espada
-      swordDuration: 0.16,         // Duración visible y activa del espadazo (segundos)
-      swordCooldown: 0.34,         // Tiempo de espera entre espadazos (segundos)
-      swordReach: 56,              // Alcance del espadazo hacia delante (px)
-      swordDamage: 25,             // Daño base (en Fase 4 subirá al subir de nivel)
-      swordKnockback: 260,         // Empuje hacia atrás al golpear un orco
+      // Combate: Espada (Andúril)
+      swordDuration: 0.17,
+      swordCooldown: 0.33,
+      swordReach: 64,
+      swordDamage: 25,
+      swordKnockback: 265,
 
       // Combate: Arco y flechas
-      startingArrows: 15,          // Flechas iniciales
-      bowMaxCharge: 1.0,           // Segundos para cargar el arco al 100%
-      arrowMinSpeed: 320,          // Velocidad mínima de la flecha
-      arrowMaxSpeed: 840,          // Velocidad máxima de la flecha
-      arrowGravity: 420,           // Caída suave por gravedad para las flechas
-      arrowUpwardBoost: 95,        // Ligero ángulo ascendente al disparar
+      startingArrows: 15,
+      bowMaxCharge: 1.0,
+      arrowMinSpeed: 340,
+      arrowMaxSpeed: 860,
+      arrowGravity: 410,
+      arrowUpwardBoost: 95,
 
       // Enemigos: Orcos
-      maxOrcs: 3,                  // Máximo de orcos simultáneos en pantalla
-      orcSpawnInterval: 2.8,       // Segundos entre apariciones de orcos
+      maxOrcs: 4,                  // Máximo de orcos activos a la vez
+      orcSpawnInterval: 2.6,
       orcMaxHp: 60,
       orcDamage: 15,
       orcAttackRange: 48,
-      orcWindupTime: 0.48,         // Aviso antes del golpe para poder bloquear o esquivar
+      orcWindupTime: 0.5,          // Pausa en la que levantan el arma antes de golpear
       orcAttackDuration: 0.18,
       orcAttackCooldown: 0.75,
       orcXpReward: 25,
-      arrowDropChance: 0.75,       // 75% de probabilidad de soltar carcaj de flechas
-      arrowPickupAmount: 4         // Flechas recuperadas al recoger un carcaj
+      arrowDropChance: 0.75,
+      arrowPickupAmount: 4
     };
 
     const GROUND_Y = CONFIG.height - CONFIG.groundHeight;
 
-    // Estado global de la partida
+    // Estado global y cámara
     let gameOver = false;
-    let orcSpawnTimer = 1.2;       // El primer orco aparece pronto para entrar en acción
+    let worldTime = 0;
+    let orcSpawnTimer = 1.1;
     let orcsDefeated = 0;
 
-    // Botón de reinicio dibujado en la pantalla de Game Over
+    const camera = {
+      x: 0
+    };
+
     const restartButton = {
       x: CONFIG.width / 2 - 95,
       y: CONFIG.height / 2 + 46,
@@ -131,19 +136,111 @@
     };
 
     // =========================================================================
-    // 2. PERSONAJE: ARAGORN, PROYECTILES, ENEMIGOS Y OBJETOS
+    // 2. DISEÑO DEL NIVEL: PLATAFORMAS, RELIEVE Y ELEMENTOS PARALLAX
+    // =========================================================================
+    // Plataformas repartidas a lo largo de los 3200 px ("ruin" = ruina de piedra, "rock" = roca elevada)
+    const platforms = [
+      { x: 310,  y: GROUND_Y - 82,  width: 135, height: 22, type: "rock" },
+      { x: 510,  y: GROUND_Y - 150, width: 155, height: 22, type: "ruin", pillars: true },
+      { x: 760,  y: GROUND_Y - 90,  width: 140, height: 22, type: "ruin", pillars: false },
+      { x: 1030, y: GROUND_Y - 84,  width: 125, height: 22, type: "rock" },
+      { x: 1210, y: GROUND_Y - 156, width: 170, height: 22, type: "ruin", pillars: true },
+      { x: 1430, y: GROUND_Y - 92,  width: 130, height: 22, type: "rock" },
+      { x: 1690, y: GROUND_Y - 86,  width: 150, height: 22, type: "ruin", pillars: false },
+      { x: 1890, y: GROUND_Y - 162, width: 165, height: 22, type: "ruin", pillars: true },
+      { x: 2110, y: GROUND_Y - 95,  width: 135, height: 22, type: "rock" },
+      { x: 2360, y: GROUND_Y - 84,  width: 140, height: 22, type: "rock" },
+      { x: 2550, y: GROUND_Y - 154, width: 180, height: 22, type: "ruin", pillars: true },
+      { x: 2800, y: GROUND_Y - 88,  width: 150, height: 22, type: "ruin", pillars: false }
+    ];
+
+    // Estrellas en el cielo
+    const stars = [];
+    for (let i = 0; i < 48; i++) {
+      stars.push({
+        x: (i * 173) % 900,
+        y: 18 + ((i * 97) % 185),
+        r: 0.9 + (i % 3) * 0.45,
+        phase: i * 0.7
+      });
+    }
+
+    // Montañas lejanas (capa parallax muy lenta)
+    const mountains = [
+      { x: -60,  w: 340, h: 195 },
+      { x: 210,  w: 400, h: 235 },
+      { x: 520,  w: 330, h: 180 },
+      { x: 770,  w: 420, h: 245 },
+      { x: 1100, w: 360, h: 205 },
+      { x: 1380, w: 390, h: 225 }
+    ];
+
+    // Árboles del bosque en dos capas parallax
+    const farTrees = [];
+    for (let x = -40; x < 2200; x += 88) {
+      farTrees.push({
+        x,
+        w: 62 + ((x * 13) % 28),
+        h: 135 + ((x * 29) % 65)
+      });
+    }
+
+    const midTrees = [];
+    for (let x = -30; x < 2600; x += 135) {
+      midTrees.push({
+        x: x + ((x * 7) % 25),
+        w: 70 + ((x * 17) % 24),
+        h: 125 + ((x * 23) % 55)
+      });
+    }
+
+    // Partículas ambientales flotando en el bosque (luciérnagas / motas de niebla)
+    const fireflies = [];
+    for (let i = 0; i < 36; i++) {
+      fireflies.push({
+        x: (i * 137) % CONFIG.worldWidth,
+        y: 90 + ((i * 83) % (GROUND_Y - 110)),
+        r: 1.2 + (i % 3) * 0.6,
+        speedX: 8 + (i % 5) * 4,
+        phase: i * 1.1
+      });
+    }
+
+    // Detalles precalculados del suelo con relieve (piedras, matas de hierba)
+    const groundStones = [];
+    for (let x = 15; x < CONFIG.worldWidth; x += 38) {
+      groundStones.push({
+        x: x + ((x * 11) % 16),
+        yOffset: 14 + ((x * 7) % 42),
+        w: 10 + ((x * 5) % 14),
+        h: 6 + ((x * 3) % 7),
+        shade: (x % 2 === 0) ? "#27221e" : "#151210"
+      });
+    }
+
+    const grassTufts = [];
+    for (let x = 6; x < CONFIG.worldWidth; x += 16) {
+      grassTufts.push({
+        x,
+        h: 5 + ((x * 13) % 8),
+        lean: ((x % 5) - 2) * 1.2
+      });
+    }
+
+    // =========================================================================
+    // 3. PERSONAJE: ARAGORN, PROYECTILES, ENEMIGOS, OBJETOS Y PARTÍCULAS
     // =========================================================================
     const aragorn = {
       x: 120,
       y: 180,
       width: 34,
-      height: 56,
+      height: 66,
       vx: 0,
       vy: 0,
       facing: 1,                   // 1 = derecha, -1 = izquierda
       onGround: false,
-      color: "#1b4d2e",            // Verde oscuro (capa de montaraz)
-      borderColor: "#357a4d",
+      walkCycle: 0,                // Fase de animación de piernas y capa
+      cloakSway: 0,
 
       // Salud y progresión (listo para la Fase 4)
       hp: CONFIG.maxHp,
@@ -153,27 +250,28 @@
       level: 1,
 
       // Estado de combate
-      weapon: "sword",             // "sword" (Espada) o "bow" (Arco)
+      weapon: "sword",             // "sword" o "bow"
       isBlocking: false,
       swordTimer: 0,
       swordCooldownTimer: 0,
-      swordSwingId: 0,             // Evita que un mismo espadazo golpee dos veces al mismo orco
+      swordSwingId: 0,
       arrows: CONFIG.startingArrows,
       isChargingBow: false,
       bowCharge: 0
     };
 
-    const arrows = [];             // Flechas disparadas
-    const orcs = [];               // Orcos activos
-    const pickups = [];            // Carcajes de flechas en el suelo
-    const effects = [];            // Destellos visuales (bloqueo, recogida, etc.)
+    const arrows = [];
+    const orcs = [];
+    const pickups = [];
+    const effects = [];            // Textos flotantes (daño, XP, flechas) y ondas de bloqueo
+    const particles = [];          // Chispas de espada, bloqueo, flechas y polvo
 
     // =========================================================================
-    // 3. REINICIAR PARTIDA
+    // 4. REINICIAR PARTIDA
     // =========================================================================
     function resetGame() {
       gameOver = false;
-      orcSpawnTimer = 1.2;
+      orcSpawnTimer = 1.1;
       orcsDefeated = 0;
 
       aragorn.x = 120;
@@ -182,6 +280,7 @@
       aragorn.vy = 0;
       aragorn.facing = 1;
       aragorn.onGround = false;
+      aragorn.walkCycle = 0;
       aragorn.hp = CONFIG.maxHp;
       aragorn.maxHp = CONFIG.maxHp;
       aragorn.invulnTimer = 0;
@@ -196,14 +295,17 @@
       aragorn.isChargingBow = false;
       aragorn.bowCharge = 0;
 
+      camera.x = 0;
+
       arrows.length = 0;
       orcs.length = 0;
       pickups.length = 0;
       effects.length = 0;
+      particles.length = 0;
     }
 
     // =========================================================================
-    // 4. CONTROLES (TECLADO Y RATÓN)
+    // 5. CONTROLES (TECLADO Y RATÓN)
     // =========================================================================
     const keys = {
       left: false,
@@ -236,16 +338,17 @@
         (CONFIG.arrowMaxSpeed - CONFIG.arrowMinSpeed) * chargeRatio;
 
       const spawnX = aragorn.facing === 1
-        ? aragorn.x + aragorn.width + 6
-        : aragorn.x - 6;
-      const spawnY = aragorn.y + 22;
+        ? aragorn.x + aragorn.width + 8
+        : aragorn.x - 8;
+      const spawnY = aragorn.y + 26;
 
       arrows.push({
         x: spawnX,
         y: spawnY,
         vx: aragorn.facing * speed,
-        vy: -CONFIG.arrowUpwardBoost * (0.4 + 0.6 * chargeRatio),
-        damage: Math.round(15 + 30 * chargeRatio), // Entre 15 y 45 de daño según la carga
+        vy: -CONFIG.arrowUpwardBoost * (0.35 + 0.65 * chargeRatio),
+        damage: Math.round(15 + 30 * chargeRatio),
+        isCrit: chargeRatio >= 0.92,
         active: true,
         stuckTimer: 0
       });
@@ -253,7 +356,6 @@
       aragorn.arrows -= 1;
     }
 
-    // Teclado
     window.addEventListener("keydown", (event) => {
       if (["Space", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.code)) {
         event.preventDefault();
@@ -278,14 +380,11 @@
       if (event.code === "Space" || event.code === "KeyW") keys.jump = false;
     });
 
-    // Desactivamos el menú contextual del clic derecho sobre el juego
     canvas.addEventListener("contextmenu", (event) => {
       event.preventDefault();
     });
 
-    // Ratón: presionar botón dentro del canvas
     canvas.addEventListener("mousedown", (event) => {
-      // Si estamos en Game Over, comprobamos si hizo clic en el botón de reiniciar
       if (gameOver) {
         if (event.button === 0) {
           const rect = canvas.getBoundingClientRect();
@@ -318,7 +417,6 @@
       }
     });
 
-    // Ratón: soltar botón (escuchamos en window por si suelta fuera del canvas)
     window.addEventListener("mouseup", (event) => {
       if (event.button === 0 && aragorn.isChargingBow) {
         fireArrow();
@@ -329,7 +427,6 @@
       }
     });
 
-    // Si el usuario cambia de pestaña, limpiamos teclas y acciones activas
     window.addEventListener("blur", () => {
       keys.left = false;
       keys.right = false;
@@ -340,28 +437,7 @@
     });
 
     // =========================================================================
-    // 5. ELEMENTOS DEL FONDO (BOSQUE NOCTURNO)
-    // =========================================================================
-    const stars = [
-      { x: 60, y: 45, r: 1.5 }, { x: 140, y: 80, r: 1.2 }, { x: 220, y: 35, r: 1.8 },
-      { x: 310, y: 70, r: 1.1 }, { x: 400, y: 40, r: 1.5 }, { x: 485, y: 90, r: 1.3 },
-      { x: 560, y: 50, r: 1.7 }, { x: 650, y: 30, r: 1.2 }, { x: 740, y: 75, r: 1.5 },
-      { x: 180, y: 120, r: 1.0 }, { x: 350, y: 115, r: 1.2 }, { x: 600, y: 110, r: 1.1 }
-    ];
-
-    const farTrees = [
-      { x: 30, h: 150, w: 70 }, { x: 110, h: 180, w: 80 }, { x: 200, h: 140, w: 65 },
-      { x: 280, h: 190, w: 85 }, { x: 380, h: 160, w: 75 }, { x: 470, h: 185, w: 80 },
-      { x: 560, h: 145, w: 70 }, { x: 650, h: 175, w: 80 }, { x: 750, h: 155, w: 75 }
-    ];
-
-    const nearTrees = [
-      { x: 70, h: 125, w: 60 }, { x: 240, h: 135, w: 65 }, { x: 430, h: 120, w: 58 },
-      { x: 610, h: 140, w: 68 }, { x: 770, h: 130, w: 60 }
-    ];
-
-    // =========================================================================
-    // 6. UTILIDADES DE COMBATE Y GENERACIÓN DE ENEMIGOS
+    // 6. UTILIDADES DE COLISIÓN, PARTÍCULAS Y COMBATE
     // =========================================================================
     function rectsOverlap(a, b) {
       return (
@@ -377,38 +453,92 @@
 
       return {
         x: aragorn.facing === 1
-          ? aragorn.x + aragorn.width
-          : aragorn.x - CONFIG.swordReach,
-        y: aragorn.y + 4,
+          ? aragorn.x + aragorn.width - 4
+          : aragorn.x - CONFIG.swordReach + 4,
+        y: aragorn.y + 2,
         width: CONFIG.swordReach,
-        height: aragorn.height - 8,
+        height: aragorn.height - 6,
         damage: CONFIG.swordDamage
       };
     }
 
-    function addEffect(type, x, y, text = "") {
+    function spawnParticles(x, y, count, colors, speedMin, speedMax, sizeMin, sizeMax, life = 0.35) {
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = speedMin + Math.random() * (speedMax - speedMin);
+        particles.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 40,
+          size: sizeMin + Math.random() * (sizeMax - sizeMin),
+          color: colors[Math.floor(Math.random() * colors.length)],
+          timer: life * (0.7 + Math.random() * 0.5),
+          maxTimer: life * 1.2
+        });
+      }
+    }
+
+    function addFloatingText(x, y, text, color = "#ffe89e", size = 14) {
       effects.push({
-        type,                      // "block" o "text"
+        type: "text",
         x,
         y,
+        vx: (Math.random() - 0.5) * 28,
+        vy: -48,
         text,
-        timer: type === "block" ? 0.22 : 0.85,
-        maxTimer: type === "block" ? 0.22 : 0.85
+        color,
+        size,
+        timer: 0.8,
+        maxTimer: 0.8
       });
+    }
+
+    function addBlockWave(x, y) {
+      effects.push({
+        type: "block",
+        x,
+        y,
+        timer: 0.24,
+        maxTimer: 0.24
+      });
+    }
+
+    // Busca el suelo o plataforma justo debajo de un punto para apoyar objetos
+    function findSurfaceBelow(x, y, width) {
+      let bestY = GROUND_Y;
+      for (const plat of platforms) {
+        if (x + width > plat.x + 4 && x < plat.x + plat.width - 4 && plat.y >= y) {
+          if (plat.y < bestY) {
+            bestY = plat.y;
+          }
+        }
+      }
+      return bestY;
     }
 
     function spawnOrc() {
       const width = 36;
       const height = 54;
+
+      // Aparecen justo fuera del borde derecho de la cámara (o por la izquierda si Aragorn llegó al final)
+      let spawnX = camera.x + CONFIG.width + 35 + Math.random() * 40;
+      if (spawnX > CONFIG.worldWidth - 50) {
+        spawnX = Math.max(40, camera.x - 60);
+      }
+
       orcs.push({
-        x: CONFIG.width + 12,
+        x: spawnX,
         y: GROUND_Y - height,
         width,
         height,
         vx: 0,
+        vy: 0,
         knockbackVx: 0,
-        speed: 90 + Math.random() * 35,
-        facing: -1,
+        speed: 92 + Math.random() * 38,
+        facing: spawnX >= aragorn.x ? -1 : 1,
+        walkCycle: Math.random() * Math.PI * 2,
+        weaponType: Math.random() < 0.55 ? "scimitar" : "axe",
         hp: CONFIG.orcMaxHp,
         maxHp: CONFIG.orcMaxHp,
         state: "walk",             // "walk", "windup", "attack", "cooldown"
@@ -419,29 +549,84 @@
       });
     }
 
-    function damageOrc(orc, amount, knockbackDir, knockbackForce) {
+    function damageOrc(orc, amount, knockbackDir, knockbackForce, hitX, hitY, source = "sword", isCrit = false) {
       orc.hp -= amount;
       orc.hitFlashTimer = 0.14;
       orc.knockbackVx = knockbackDir * knockbackForce;
 
+      // Partículas de impacto según arma
+      if (source === "sword") {
+        spawnParticles(
+          hitX,
+          hitY,
+          12,
+          ["#ffffff", "#d8ecff", "#ffe28a", "#9ec5e8"],
+          70,
+          210,
+          2,
+          4,
+          0.32
+        );
+      } else {
+        spawnParticles(
+          hitX,
+          hitY,
+          10,
+          ["#fff0b8", "#d9a441", "#e6eef8", "#8fa876"],
+          60,
+          185,
+          1.8,
+          3.6,
+          0.3
+        );
+      }
+
+      // Número flotante de daño
+      addFloatingText(
+        orc.x + orc.width / 2,
+        orc.y - 8,
+        `-${amount}`,
+        isCrit ? "#ffd166" : "#ff857a",
+        isCrit ? 16 : 14
+      );
+
       if (orc.hp <= 0) {
-        // Recompensa de experiencia
         aragorn.xp += CONFIG.orcXpReward;
         orcsDefeated += 1;
-        addEffect("text", orc.x + orc.width / 2, orc.y - 6, `+${CONFIG.orcXpReward} XP`);
 
-        // Alta probabilidad de soltar un carcaj de flechas (asegurado si tienes muy pocas)
+        spawnParticles(
+          orc.x + orc.width / 2,
+          orc.y + orc.height / 2,
+          14,
+          ["#6e7f59", "#3d423a", "#a34839"],
+          50,
+          170,
+          2.5,
+          4.5,
+          0.42
+        );
+
+        addFloatingText(
+          orc.x + orc.width / 2,
+          orc.y - 26,
+          `+${CONFIG.orcXpReward} XP`,
+          "#ffe89e",
+          13
+        );
+
         if (aragorn.arrows <= 3 || Math.random() < CONFIG.arrowDropChance) {
+          const dropX = Math.max(12, Math.min(CONFIG.worldWidth - 36, orc.x + orc.width / 2 - 11));
+          const surfaceY = findSurfaceBelow(dropX, orc.y + orc.height - 10, 22);
           pickups.push({
-            x: orc.x + orc.width / 2 - 11,
-            y: GROUND_Y - 22,
+            x: dropX,
+            y: surfaceY - 22,
             width: 22,
             height: 22,
             amount: CONFIG.arrowPickupAmount,
             bobTime: Math.random() * Math.PI * 2
           });
         }
-        return true; // Orco derrotado
+        return true;
       }
       return false;
     }
@@ -449,21 +634,45 @@
     function damageAragorn(amount, attackerOrc) {
       if (gameOver || aragorn.invulnTimer > 0) return;
 
-      // Si Aragorn se está cubriendo con la espada, bloquea el golpe
+      // Bloqueo con espada (clic derecho)
       if (aragorn.isBlocking && aragorn.weapon === "sword") {
         const sparkX = aragorn.facing === 1
           ? aragorn.x + aragorn.width + 10
           : aragorn.x - 10;
-        addEffect("block", sparkX, aragorn.y + 26);
+        const sparkY = aragorn.y + 24;
 
-        // Empujamos ligeramente al orco al bloquear su ataque
+        addBlockWave(sparkX, sparkY);
+        spawnParticles(
+          sparkX,
+          sparkY,
+          15,
+          ["#70cbff", "#ffe066", "#ffffff", "#4da6ff"],
+          90,
+          240,
+          2,
+          4.2,
+          0.36
+        );
+
         const pushDir = attackerOrc.x < aragorn.x ? -1 : 1;
-        attackerOrc.knockbackVx = pushDir * 170;
+        attackerOrc.knockbackVx = pushDir * 190;
         return;
       }
 
       aragorn.hp = Math.max(0, aragorn.hp - amount);
       aragorn.invulnTimer = CONFIG.invulnDuration;
+
+      spawnParticles(
+        aragorn.x + aragorn.width / 2,
+        aragorn.y + 26,
+        10,
+        ["#ff6b6b", "#ffd166", "#ffffff"],
+        60,
+        170,
+        2,
+        3.5,
+        0.3
+      );
 
       if (aragorn.hp <= 0) {
         gameOver = true;
@@ -474,9 +683,11 @@
     }
 
     // =========================================================================
-    // 7. ACTUALIZACIÓN DE FÍSICA Y COMBATE (UPDATE)
+    // 7. ACTUALIZACIÓN DE FÍSICA, PLATAFORMAS, CÁMARA Y COMBATE (UPDATE)
     // =========================================================================
     function updateAragorn(dt) {
+      const wasOnGround = aragorn.onGround;
+
       if (aragorn.invulnTimer > 0) {
         aragorn.invulnTimer = Math.max(0, aragorn.invulnTimer - dt);
       }
@@ -505,27 +716,96 @@
         aragorn.facing = 1;
       }
 
+      // Animación de caminar y ondeo de la capa
+      if (Math.abs(aragorn.vx) > 1 && aragorn.onGround) {
+        aragorn.walkCycle += dt * (aragorn.isBlocking ? 6.5 : 11.5);
+      } else {
+        aragorn.walkCycle += dt * 1.8;
+      }
+
+      const targetSway = Math.abs(aragorn.vx) > 1 ? 1 : 0.25;
+      aragorn.cloakSway += (targetSway - aragorn.cloakSway) * Math.min(1, 10 * dt);
+
+      // Salto
       if (keys.jump && aragorn.onGround) {
         aragorn.vy = -CONFIG.jumpForce;
         aragorn.onGround = false;
+        spawnParticles(
+          aragorn.x + aragorn.width / 2,
+          aragorn.y + aragorn.height,
+          5,
+          ["#5d7052", "#8b7d6b"],
+          25,
+          75,
+          1.8,
+          3,
+          0.25
+        );
       }
 
-      aragorn.vy += CONFIG.gravity * dt;
+      const prevBottom = aragorn.y + aragorn.height;
 
+      // Gravedad y movimiento
+      aragorn.vy += CONFIG.gravity * dt;
       aragorn.x += aragorn.vx * dt;
       aragorn.y += aragorn.vy * dt;
 
+      // Límites del mundo (0 .. 3200)
       if (aragorn.x < 0) {
         aragorn.x = 0;
-      } else if (aragorn.x + aragorn.width > CONFIG.width) {
-        aragorn.x = CONFIG.width - aragorn.width;
+      } else if (aragorn.x + aragorn.width > CONFIG.worldWidth) {
+        aragorn.x = CONFIG.worldWidth - aragorn.width;
       }
 
-      if (aragorn.y + aragorn.height >= GROUND_Y) {
+      aragorn.onGround = false;
+      const newBottom = aragorn.y + aragorn.height;
+
+      // Colisión superior con plataformas elevadas (atravesables desde abajo al saltar)
+      if (aragorn.vy >= 0) {
+        for (const plat of platforms) {
+          const horizontalOverlap =
+            aragorn.x + aragorn.width - 5 > plat.x &&
+            aragorn.x + 5 < plat.x + plat.width;
+
+          if (horizontalOverlap && prevBottom <= plat.y + 8 && newBottom >= plat.y) {
+            aragorn.y = plat.y - aragorn.height;
+            aragorn.vy = 0;
+            aragorn.onGround = true;
+            break;
+          }
+        }
+      }
+
+      // Colisión con el suelo principal
+      if (!aragorn.onGround && aragorn.y + aragorn.height >= GROUND_Y) {
         aragorn.y = GROUND_Y - aragorn.height;
         aragorn.vy = 0;
         aragorn.onGround = true;
       }
+
+      // Pequeña mota de polvo al aterrizar
+      if (!wasOnGround && aragorn.onGround) {
+        spawnParticles(
+          aragorn.x + aragorn.width / 2,
+          aragorn.y + aragorn.height,
+          6,
+          ["#6d6558", "#3d5e45"],
+          30,
+          90,
+          1.8,
+          3.2,
+          0.25
+        );
+      }
+    }
+
+    function updateCamera(dt) {
+      // La cámara sigue suavemente a Aragorn dejando un poco más de visión hacia donde mira
+      const lookAhead = aragorn.facing * 75;
+      const targetX = aragorn.x + aragorn.width / 2 + lookAhead - CONFIG.width * 0.42;
+      const clampedTarget = Math.max(0, Math.min(CONFIG.worldWidth - CONFIG.width, targetX));
+
+      camera.x += (clampedTarget - camera.x) * Math.min(1, 7.5 * dt);
     }
 
     function updateArrows(dt) {
@@ -533,19 +813,29 @@
         const arrow = arrows[i];
 
         if (arrow.active) {
+          const prevY = arrow.y;
           arrow.vy += CONFIG.arrowGravity * dt;
           arrow.x += arrow.vx * dt;
           arrow.y += arrow.vy * dt;
 
           // Comprobar impacto con orcos
-          const arrowBox = { x: arrow.x - 6, y: arrow.y - 4, width: 12, height: 8 };
+          const arrowBox = { x: arrow.x - 7, y: arrow.y - 4, width: 14, height: 8 };
           let hitOrc = false;
 
           for (let j = orcs.length - 1; j >= 0; j--) {
             const orc = orcs[j];
             if (rectsOverlap(arrowBox, orc)) {
               const dir = arrow.vx >= 0 ? 1 : -1;
-              const defeated = damageOrc(orc, arrow.damage, dir, 140);
+              const defeated = damageOrc(
+                orc,
+                arrow.damage,
+                dir,
+                145,
+                arrow.x,
+                arrow.y,
+                "arrow",
+                arrow.isCrit
+              );
               if (defeated) {
                 orcs.splice(j, 1);
               }
@@ -557,13 +847,37 @@
 
           if (hitOrc) continue;
 
+          // Comprobar si la flecha se clava en una plataforma de piedra
+          let hitPlatform = false;
+          for (const plat of platforms) {
+            if (
+              arrow.x >= plat.x &&
+              arrow.x <= plat.x + plat.width &&
+              arrow.y >= plat.y &&
+              prevY <= plat.y + plat.height
+            ) {
+              arrow.active = false;
+              arrow.stuckTimer = 1.3;
+              spawnParticles(arrow.x, arrow.y, 4, ["#adb8c4", "#e6eef8"], 30, 90, 1.5, 2.5, 0.22);
+              hitPlatform = true;
+              break;
+            }
+          }
+          if (hitPlatform) continue;
+
+          // Comprobar impacto con el suelo
           if (arrow.y >= GROUND_Y) {
             arrow.y = GROUND_Y;
             arrow.active = false;
-            arrow.stuckTimer = 1.2;
+            arrow.stuckTimer = 1.3;
           }
 
-          if (arrow.x < -40 || arrow.x > CONFIG.width + 40) {
+          // Eliminar si se aleja demasiado de la cámara o sale del nivel
+          if (
+            arrow.x < -60 ||
+            arrow.x > CONFIG.worldWidth + 60 ||
+            Math.abs(arrow.x - (camera.x + CONFIG.width / 2)) > 1100
+          ) {
             arrows.splice(i, 1);
           }
         } else {
@@ -576,7 +890,6 @@
     }
 
     function updateOrcs(dt) {
-      // Generación periódica de orcos por el borde derecho
       if (orcs.length < CONFIG.maxOrcs) {
         orcSpawnTimer -= dt;
         if (orcSpawnTimer <= 0) {
@@ -590,40 +903,63 @@
       for (let i = orcs.length - 1; i >= 0; i--) {
         const orc = orcs[i];
 
+        // Si un orco queda muy atrás respecto a la cámara, lo retiramos para que salgan nuevos delante
+        if (Math.abs(orc.x - aragorn.x) > 1050) {
+          orcs.splice(i, 1);
+          continue;
+        }
+
         if (orc.hitFlashTimer > 0) {
           orc.hitFlashTimer = Math.max(0, orc.hitFlashTimer - dt);
         }
 
-        // Comprobar si el espadazo de Aragorn golpea a este orco
+        // Impacto del espadazo de Aragorn
         if (
           swordHitbox &&
           orc.lastHitSwingId !== aragorn.swordSwingId &&
           rectsOverlap(swordHitbox, orc)
         ) {
           orc.lastHitSwingId = aragorn.swordSwingId;
-          const defeated = damageOrc(orc, swordHitbox.damage, aragorn.facing, CONFIG.swordKnockback);
+          const hitX = aragorn.facing === 1 ? orc.x + 4 : orc.x + orc.width - 4;
+          const hitY = orc.y + orc.height * 0.45;
+          const defeated = damageOrc(
+            orc,
+            swordHitbox.damage,
+            aragorn.facing,
+            CONFIG.swordKnockback,
+            hitX,
+            hitY,
+            "sword",
+            false
+          );
           if (defeated) {
             orcs.splice(i, 1);
             continue;
           }
         }
 
-        // Distancia horizontal hacia Aragorn
         const aragornCenter = aragorn.x + aragorn.width / 2;
         const orcCenter = orc.x + orc.width / 2;
         const dx = aragornCenter - orcCenter;
+        const dy = Math.abs((aragorn.y + aragorn.height) - (orc.y + orc.height));
         const dist = Math.abs(dx);
 
         // IA del orco
         if (orc.state === "walk") {
-          orc.facing = dx >= 0 ? 1 : -1;
+          if (dist > 6) {
+            orc.facing = dx >= 0 ? 1 : -1;
+          }
 
-          if (dist <= CONFIG.orcAttackRange) {
+          // Solo inicia ataque cuerpo a cuerpo si Aragorn está a una altura alcanzable
+          if (dist <= CONFIG.orcAttackRange && dy < 48) {
             orc.state = "windup";
             orc.stateTimer = CONFIG.orcWindupTime;
             orc.vx = 0;
-          } else {
+          } else if (dist > 14) {
             orc.vx = orc.facing * orc.speed;
+            orc.walkCycle += dt * 9.5;
+          } else {
+            orc.vx = 0;
           }
         } else if (orc.state === "windup") {
           orc.vx = 0;
@@ -637,13 +973,12 @@
           orc.vx = 0;
           orc.stateTimer -= dt;
 
-          // Comprobar golpe cuerpo a cuerpo contra Aragorn una sola vez
           if (!orc.hasDealtDamage) {
             const attackBox = {
-              x: orc.facing === 1 ? orc.x + orc.width - 4 : orc.x - 34,
-              y: orc.y + 8,
-              width: 38,
-              height: orc.height - 12
+              x: orc.facing === 1 ? orc.x + orc.width - 4 : orc.x - 36,
+              y: orc.y + 4,
+              width: 40,
+              height: orc.height - 8
             };
 
             if (rectsOverlap(attackBox, aragorn)) {
@@ -664,14 +999,22 @@
           }
         }
 
-        // Aplicar movimiento + retroceso (knockback)
+        // Movimiento horizontal + knockback + gravedad en el suelo
         orc.x += (orc.vx + orc.knockbackVx) * dt;
         orc.knockbackVx *= Math.max(0, 1 - 10 * dt);
         if (Math.abs(orc.knockbackVx) < 5) orc.knockbackVx = 0;
 
-        // Mantener al orco dentro de los límites razonables
+        orc.vy += CONFIG.gravity * dt;
+        orc.y += orc.vy * dt;
+        if (orc.y + orc.height >= GROUND_Y) {
+          orc.y = GROUND_Y - orc.height;
+          orc.vy = 0;
+        }
+
         if (orc.x < 0) orc.x = 0;
-        if (orc.x > CONFIG.width + 30) orc.x = CONFIG.width + 30;
+        if (orc.x + orc.width > CONFIG.worldWidth) {
+          orc.x = CONFIG.worldWidth - orc.width;
+        }
       }
     }
 
@@ -682,176 +1025,521 @@
 
         if (rectsOverlap(aragorn, item)) {
           aragorn.arrows += item.amount;
-          addEffect("text", item.x + item.width / 2, item.y - 6, `+${item.amount} flechas`);
+          spawnParticles(
+            item.x + item.width / 2,
+            item.y + item.height / 2,
+            8,
+            ["#ffe066", "#fff4c2", "#d9a441"],
+            40,
+            120,
+            1.8,
+            3.2,
+            0.3
+          );
+          addFloatingText(item.x + item.width / 2, item.y - 6, `+${item.amount} flechas`, "#ffe89e", 13);
           pickups.splice(i, 1);
         }
       }
     }
 
-    function updateEffects(dt) {
+    function updateParticlesAndEffects(dt) {
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.timer -= dt;
+        p.vy += 420 * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        if (p.timer <= 0) {
+          particles.splice(i, 1);
+        }
+      }
+
       for (let i = effects.length - 1; i >= 0; i--) {
         const fx = effects[i];
         fx.timer -= dt;
         if (fx.type === "text") {
-          fx.y -= 28 * dt;
+          fx.x += (fx.vx || 0) * dt;
+          fx.y += (fx.vy || -36) * dt;
+          fx.vy *= 0.94;
         }
         if (fx.timer <= 0) {
           effects.splice(i, 1);
         }
       }
+
+      for (const f of fireflies) {
+        f.x += Math.sin(worldTime * 0.7 + f.phase) * f.speedX * dt;
+        if (f.x < 0) f.x += CONFIG.worldWidth;
+        if (f.x > CONFIG.worldWidth) f.x -= CONFIG.worldWidth;
+      }
     }
 
     function update(dt) {
+      worldTime += dt;
       if (gameOver) return;
 
       updateAragorn(dt);
+      updateCamera(dt);
       updateArrows(dt);
       updateOrcs(dt);
       updatePickups(dt);
-      updateEffects(dt);
+      updateParticlesAndEffects(dt);
       // En la Fase 4 comprobaremos aquí la subida de nivel con aragorn.xp
     }
 
     // =========================================================================
-    // 8. DIBUJADO EN PANTALLA (DRAW)
+    // 8. DIBUJADO DEL MUNDO, PARALLAX, PERSONAJES ANIMADOS Y EFECTOS (DRAW)
     // =========================================================================
-    function drawTree(x, baseY, width, height, color) {
-      ctx.fillStyle = color;
+    function drawTree(x, baseY, width, height, trunkColor, foliageColor) {
+      if (x + width < -20 || x - width > CONFIG.width + 20) return;
 
-      const trunkW = width * 0.18;
-      const trunkH = height * 0.25;
+      const trunkW = width * 0.16;
+      const trunkH = height * 0.26;
+      ctx.fillStyle = trunkColor;
       ctx.fillRect(x - trunkW / 2, baseY - trunkH, trunkW, trunkH);
+
+      ctx.fillStyle = foliageColor;
+      // Copa en dos capas de pino para darle más silueta de bosque
+      ctx.beginPath();
+      ctx.moveTo(x, baseY - height * 0.72);
+      ctx.lineTo(x - width * 0.52, baseY - trunkH * 0.65);
+      ctx.lineTo(x + width * 0.52, baseY - trunkH * 0.65);
+      ctx.closePath();
+      ctx.fill();
 
       ctx.beginPath();
       ctx.moveTo(x, baseY - height);
-      ctx.lineTo(x - width / 2, baseY - trunkH * 0.7);
-      ctx.lineTo(x + width / 2, baseY - trunkH * 0.7);
+      ctx.lineTo(x - width * 0.38, baseY - height * 0.42);
+      ctx.lineTo(x + width * 0.38, baseY - height * 0.42);
       ctx.closePath();
       ctx.fill();
     }
 
-    function drawBackground() {
+    function drawBackgroundParallax() {
+      // 1. Cielo nocturno
       const skyGradient = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
-      skyGradient.addColorStop(0, "#08111f");
-      skyGradient.addColorStop(0.6, "#102036");
-      skyGradient.addColorStop(1, "#182d42");
+      skyGradient.addColorStop(0, "#060d18");
+      skyGradient.addColorStop(0.55, "#0e1d31");
+      skyGradient.addColorStop(1, "#182e44");
       ctx.fillStyle = skyGradient;
       ctx.fillRect(0, 0, CONFIG.width, GROUND_Y);
 
-      ctx.fillStyle = "rgba(235, 242, 255, 0.75)";
+      // 2. Estrellas con ligero parpadeo (parallax casi fijo: 0.04)
       for (const star of stars) {
+        const sx = ((star.x - camera.x * 0.04) % 900 + 900) % 900 - 50;
+        const twinkle = 0.55 + 0.45 * Math.sin(worldTime * 2.2 + star.phase);
+        ctx.fillStyle = `rgba(235, 244, 255, ${twinkle.toFixed(2)})`;
         ctx.beginPath();
-        ctx.arc(star.x, star.y, star.r, 0, Math.PI * 2);
+        ctx.arc(sx, star.y, star.r, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      const moonX = 670;
-      const moonY = 82;
-      const glow = ctx.createRadialGradient(moonX, moonY, 12, moonX, moonY, 75);
-      glow.addColorStop(0, "rgba(226, 238, 255, 0.35)");
-      glow.addColorStop(1, "rgba(226, 238, 255, 0)");
+      // 3. Luna llena (se desplaza muy despacio)
+      const moonX = 680 - camera.x * 0.03;
+      const moonY = 78;
+      const glow = ctx.createRadialGradient(moonX, moonY, 10, moonX, moonY, 85);
+      glow.addColorStop(0, "rgba(220, 236, 255, 0.34)");
+      glow.addColorStop(1, "rgba(220, 236, 255, 0)");
       ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.arc(moonX, moonY, 75, 0, Math.PI * 2);
+      ctx.arc(moonX, moonY, 85, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = "#e8f0fa";
+      ctx.fillStyle = "#eaf2fc";
       ctx.beginPath();
       ctx.arc(moonX, moonY, 24, 0, Math.PI * 2);
       ctx.fill();
 
-      for (const tree of farTrees) {
-        drawTree(tree.x, GROUND_Y, tree.w, tree.h, "#0d1b29");
+      // 4. Montañas lejanas (parallax lento: 0.15)
+      for (const m of mountains) {
+        const mx = m.x - camera.x * 0.15;
+        if (mx + m.w < -40 || mx > CONFIG.width + 40) continue;
+
+        ctx.fillStyle = "#0e1c2c";
+        ctx.beginPath();
+        ctx.moveTo(mx, GROUND_Y);
+        ctx.lineTo(mx + m.w * 0.46, GROUND_Y - m.h);
+        ctx.lineTo(mx + m.w * 0.62, GROUND_Y - m.h * 0.76);
+        ctx.lineTo(mx + m.w * 0.76, GROUND_Y - m.h * 0.88);
+        ctx.lineTo(mx + m.w, GROUND_Y);
+        ctx.closePath();
+        ctx.fill();
+
+        // Brillo lunar suave en la ladera de la cumbre
+        ctx.fillStyle = "rgba(180, 210, 240, 0.08)";
+        ctx.beginPath();
+        ctx.moveTo(mx + m.w * 0.46, GROUND_Y - m.h);
+        ctx.lineTo(mx + m.w * 0.62, GROUND_Y - m.h * 0.76);
+        ctx.lineTo(mx + m.w * 0.49, GROUND_Y - m.h * 0.52);
+        ctx.closePath();
+        ctx.fill();
       }
-      for (const tree of nearTrees) {
-        drawTree(tree.x, GROUND_Y, tree.w, tree.h, "#09131d");
+
+      // 5. Bosque de pinos lejano (parallax medio-lento: 0.32)
+      for (const tree of farTrees) {
+        const tx = tree.x - camera.x * 0.32;
+        drawTree(tx, GROUND_Y, tree.w, tree.h, "#0a141e", "#0c1a27");
+      }
+
+      // Neblina intermedia del bosque
+      const midFog = ctx.createLinearGradient(0, GROUND_Y - 120, 0, GROUND_Y);
+      midFog.addColorStop(0, "rgba(24, 46, 68, 0)");
+      midFog.addColorStop(1, "rgba(32, 58, 82, 0.32)");
+      ctx.fillStyle = midFog;
+      ctx.fillRect(0, GROUND_Y - 120, CONFIG.width, 120);
+
+      // 6. Bosque de pinos cercano (parallax medio: 0.56)
+      for (const tree of midTrees) {
+        const tx = tree.x - camera.x * 0.56;
+        drawTree(tx, GROUND_Y, tree.w, tree.h, "#070e15", "#09131d");
       }
     }
 
-    function drawGround() {
-      ctx.fillStyle = "#1c1815";
-      ctx.fillRect(0, GROUND_Y, CONFIG.width, CONFIG.groundHeight);
+    function drawAmbientMistAndFireflies() {
+      // Partículas luminosas flotando en el aire del bosque (coordenadas del mundo)
+      for (const f of fireflies) {
+        if (f.x < camera.x - 20 || f.x > camera.x + CONFIG.width + 20) continue;
+        const pulse = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(worldTime * 2.6 + f.phase));
+        const floatY = f.y + Math.cos(worldTime * 1.4 + f.phase) * 9;
 
-      ctx.fillStyle = "#1e3a28";
-      ctx.fillRect(0, GROUND_Y, CONFIG.width, 10);
+        ctx.fillStyle = `rgba(210, 238, 195, ${pulse.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(f.x, floatY, f.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
-      ctx.fillStyle = "#2d543b";
-      ctx.fillRect(0, GROUND_Y, CONFIG.width, 2);
+      // Capa ligera de niebla baja sobre el suelo
+      const lowMist = ctx.createLinearGradient(0, GROUND_Y - 52, 0, GROUND_Y + 6);
+      lowMist.addColorStop(0, "rgba(150, 185, 210, 0)");
+      lowMist.addColorStop(1, "rgba(140, 180, 205, 0.12)");
+      ctx.fillStyle = lowMist;
+      ctx.fillRect(camera.x, GROUND_Y - 52, CONFIG.width, 58);
+    }
+
+    function drawGroundAndPlatforms() {
+      // Columnas de ruinas bajo algunas plataformas
+      for (const plat of platforms) {
+        if (plat.x + plat.width < camera.x - 40 || plat.x > camera.x + CONFIG.width + 40) continue;
+
+        if (plat.type === "ruin" && plat.pillars) {
+          const pillarH = GROUND_Y - (plat.y + plat.height);
+          ctx.fillStyle = "#1a222b";
+          ctx.fillRect(plat.x + 14, plat.y + plat.height, 18, pillarH);
+          ctx.fillRect(plat.x + plat.width - 32, plat.y + plat.height, 18, pillarH);
+
+          // Grietas/bloques sutiles en las columnas
+          ctx.strokeStyle = "#293542";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(plat.x + 14, plat.y + plat.height, 18, pillarH);
+          ctx.strokeRect(plat.x + plat.width - 32, plat.y + plat.height, 18, pillarH);
+        }
+      }
+
+      // Plataformas elevadas (ruinas de Gondor y rocas musgosas)
+      for (const plat of platforms) {
+        if (plat.x + plat.width < camera.x - 40 || plat.x > camera.x + CONFIG.width + 40) continue;
+
+        if (plat.type === "ruin") {
+          // Losa de piedra antigua tallada
+          ctx.fillStyle = "#394452";
+          ctx.fillRect(plat.x, plat.y, plat.width, plat.height);
+
+          // Sombra inferior de la losa
+          ctx.fillStyle = "#242c36";
+          ctx.fillRect(plat.x + 3, plat.y + plat.height - 6, plat.width - 6, 6);
+
+          // Divisiones de bloques de sillería
+          ctx.strokeStyle = "#222a33";
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(plat.x, plat.y, plat.width, plat.height);
+          for (let bx = plat.x + 34; bx < plat.x + plat.width - 10; bx += 34) {
+            ctx.beginPath();
+            ctx.moveTo(bx, plat.y);
+            ctx.lineTo(bx, plat.y + plat.height);
+            ctx.stroke();
+          }
+
+          // Borde superior con musgo e iluminación lunar
+          ctx.fillStyle = "#627385";
+          ctx.fillRect(plat.x + 1, plat.y + 1, plat.width - 2, 3);
+          ctx.fillStyle = "#2a4f37";
+          ctx.fillRect(plat.x + 6, plat.y, 28, 3);
+          ctx.fillRect(plat.x + plat.width - 42, plat.y, 30, 3);
+        } else {
+          // Roca elevada natural con facetas
+          ctx.fillStyle = "#2d333b";
+          ctx.beginPath();
+          ctx.moveTo(plat.x + 4, plat.y);
+          ctx.lineTo(plat.x + plat.width - 4, plat.y);
+          ctx.lineTo(plat.x + plat.width, plat.y + 10);
+          ctx.lineTo(plat.x + plat.width - 12, plat.y + plat.height + 6);
+          ctx.lineTo(plat.x + 14, plat.y + plat.height + 8);
+          ctx.lineTo(plat.x, plat.y + 11);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.strokeStyle = "#48515c";
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+
+          // Manto de hierba y musgo sobre la roca
+          ctx.fillStyle = "#244730";
+          ctx.fillRect(plat.x + 4, plat.y, plat.width - 8, 5);
+          ctx.fillStyle = "#356646";
+          ctx.fillRect(plat.x + 6, plat.y, plat.width - 12, 2);
+        }
+      }
+
+      // Estatua / hito antiguo de Gondor cerca del final del recorrido (x = 3060)
+      const shrineX = 3060;
+      if (shrineX > camera.x - 100 && shrineX < camera.x + CONFIG.width + 100) {
+        ctx.fillStyle = "#2c3642";
+        ctx.fillRect(shrineX - 24, GROUND_Y - 22, 48, 22);
+        ctx.fillStyle = "#3a4756";
+        ctx.fillRect(shrineX - 14, GROUND_Y - 96, 28, 74);
+        ctx.strokeStyle = "#6c7f94";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(shrineX - 14, GROUND_Y - 96, 28, 74);
+        // Emblema blanco del Árbol / Estrella de Gondor
+        ctx.fillStyle = "#dce8f5";
+        ctx.beginPath();
+        ctx.arc(shrineX, GROUND_Y - 65, 5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Suelo principal con relieve
+      const viewLeft = camera.x;
+      ctx.fillStyle = "#191512";
+      ctx.fillRect(viewLeft, GROUND_Y, CONFIG.width, CONFIG.groundHeight);
+
+      // Piedras incrustadas en la tierra
+      for (const st of groundStones) {
+        if (st.x + st.w < camera.x || st.x > camera.x + CONFIG.width) continue;
+        ctx.fillStyle = st.shade;
+        ctx.beginPath();
+        ctx.roundRect(st.x, GROUND_Y + st.yOffset, st.w, st.h, 3);
+        ctx.fill();
+      }
+
+      // Franja irregular de musgo y tierra húmeda
+      ctx.fillStyle = "#1c3826";
+      ctx.fillRect(viewLeft, GROUND_Y, CONFIG.width, 11);
+
+      ctx.fillStyle = "#2d573c";
+      ctx.fillRect(viewLeft, GROUND_Y, CONFIG.width, 3);
+
+      // Briznas y matas de hierba irregular a lo largo del suelo
+      ctx.strokeStyle = "#376b4a";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (const tuft of grassTufts) {
+        if (tuft.x < camera.x - 10 || tuft.x > camera.x + CONFIG.width + 10) continue;
+        ctx.moveTo(tuft.x, GROUND_Y + 2);
+        ctx.lineTo(tuft.x + tuft.lean, GROUND_Y - tuft.h);
+        ctx.moveTo(tuft.x + 4, GROUND_Y + 2);
+        ctx.lineTo(tuft.x + 4 - tuft.lean * 0.7, GROUND_Y - tuft.h * 0.75);
+      }
+      ctx.stroke();
     }
 
     function drawPickups() {
       for (const item of pickups) {
+        if (item.x + item.width < camera.x - 20 || item.x > camera.x + CONFIG.width + 20) continue;
+
         const bobOffset = Math.sin(item.bobTime) * 3;
         const drawY = item.y + bobOffset;
 
-        // Resplandor dorado suave
         ctx.fillStyle = "rgba(255, 215, 90, 0.25)";
         ctx.beginPath();
         ctx.arc(item.x + item.width / 2, drawY + item.height / 2, 16, 0, Math.PI * 2);
         ctx.fill();
 
-        // Carcaj dorado
-        ctx.fillStyle = "#e0b341";
-        ctx.fillRect(item.x + 3, drawY + 4, item.width - 6, item.height - 4);
-        ctx.strokeStyle = "#fff1b8";
+        ctx.fillStyle = "#9c6b30";
+        ctx.fillRect(item.x + 4, drawY + 5, item.width - 8, item.height - 5);
+        ctx.strokeStyle = "#ffe699";
         ctx.lineWidth = 1.5;
-        ctx.strokeRect(item.x + 3, drawY + 4, item.width - 6, item.height - 4);
+        ctx.strokeRect(item.x + 4, drawY + 5, item.width - 8, item.height - 5);
 
-        // Pequeñas plumas de flechas asomando arriba
-        ctx.fillStyle = "#f4f8ff";
-        ctx.fillRect(item.x + 6, drawY, 3, 5);
-        ctx.fillRect(item.x + 12, drawY - 1, 3, 6);
+        // Plumas doradas/blancas de las flechas en el carcaj
+        ctx.fillStyle = "#fff4cc";
+        ctx.fillRect(item.x + 6, drawY, 3, 6);
+        ctx.fillRect(item.x + 10, drawY - 2, 3, 7);
+        ctx.fillRect(item.x + 14, drawY + 1, 3, 5);
       }
     }
 
+    // =========================================================================
+    // DIBUJO ANIMADO DE ORCOS (ENCORVADOS, ARMADURA OSCURA, OJOS ROJOS Y ARMA)
+    // =========================================================================
     function drawOrcs() {
       for (const orc of orcs) {
-        // Color según estado (destello al recibir daño o tono rojizo al preparar golpe)
-        let bodyColor = "#4b4a3f";
-        let borderColor = "#6f6d5c";
+        if (orc.x + orc.width < camera.x - 60 || orc.x > camera.x + CONFIG.width + 60) continue;
 
-        if (orc.hitFlashTimer > 0) {
-          bodyColor = "#d9534f";
-          borderColor = "#ffdede";
-        } else if (orc.state === "windup") {
-          bodyColor = "#8c3b2b";
-          borderColor = "#ff9b70";
-        } else if (orc.state === "attack") {
-          bodyColor = "#6b2b22";
-          borderColor = "#ff5c4d";
-        }
+        const cx = orc.x + orc.width / 2;
+        const bottomY = orc.y + orc.height;
+        const isMoving = Math.abs(orc.vx) > 5;
+        const stride = isMoving ? Math.sin(orc.walkCycle) * 7 : 0;
+        const bob = isMoving ? Math.abs(Math.cos(orc.walkCycle)) * 2 : 0;
 
-        // Cuerpo del orco
-        ctx.fillStyle = bodyColor;
-        ctx.fillRect(orc.x, orc.y, orc.width, orc.height);
-        ctx.strokeStyle = borderColor;
-        ctx.lineWidth = 2;
-        ctx.strokeRect(orc.x + 1, orc.y + 1, orc.width - 2, orc.height - 2);
+        const skinColor = orc.hitFlashTimer > 0 ? "#f28b82" : "#556947";
+        const darkSkin = orc.hitFlashTimer > 0 ? "#d9534f" : "#3f4f34";
+        const armorColor = orc.hitFlashTimer > 0 ? "#b84a45" : "#282b2e";
+        const armorTrim = orc.state === "windup" ? "#b8533c" : "#454a50";
 
-        // Ojo / indicador de dirección del orco
-        const eyeX = orc.facing === 1 ? orc.x + orc.width - 10 : orc.x + 5;
-        ctx.fillStyle = orc.state === "windup" ? "#ffe066" : "#e05252";
-        ctx.fillRect(eyeX, orc.y + 12, 5, 4);
+        ctx.save();
+        ctx.translate(cx, bottomY);
+        ctx.scale(orc.facing, 1);
 
-        // Aviso visual de brazo levantado antes del ataque
+        // 1. Pierna trasera y bota
+        ctx.strokeStyle = darkSkin;
+        ctx.lineWidth = 6;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(-3, -20 + bob);
+        ctx.lineTo(-4 - stride * 0.8, -8);
+        ctx.stroke();
+
+        ctx.fillStyle = "#1c1e21";
+        ctx.fillRect(-8 - stride * 0.8, -8, 9, 8);
+
+        // 2. Pierna delantera y bota pesada
+        ctx.strokeStyle = skinColor;
+        ctx.beginPath();
+        ctx.moveTo(3, -20 + bob);
+        ctx.lineTo(4 + stride * 0.8, -8);
+        ctx.stroke();
+
+        ctx.fillStyle = "#232629";
+        ctx.fillRect(0 + stride * 0.8, -8, 10, 8);
+
+        // 3. Torso encorvado con armadura oscura
+        ctx.fillStyle = armorColor;
+        ctx.beginPath();
+        ctx.moveTo(-12, -18 + bob);
+        ctx.lineTo(-10, -42 + bob);
+        ctx.lineTo(11, -40 + bob);
+        ctx.lineTo(13, -18 + bob);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = armorTrim;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        // Hombrera dentada de hierro
+        ctx.fillStyle = "#363b40";
+        ctx.beginPath();
+        ctx.arc(-4, -39 + bob, 8, Math.PI * 0.9, Math.PI * 2.1);
+        ctx.fill();
+
+        // Cinturón tosco
+        ctx.fillStyle = "#4a3321";
+        ctx.fillRect(-11, -23 + bob, 23, 4);
+
+        // 4. Cabeza adelantada (postura encorvada de orco)
+        const headX = 7;
+        const headY = -44 + bob;
+        ctx.fillStyle = skinColor;
+        ctx.beginPath();
+        ctx.arc(headX, headY, 8.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Casco oscuro / cresta
+        ctx.fillStyle = "#1f2326";
+        ctx.beginPath();
+        ctx.arc(headX - 1, headY - 2, 8.8, Math.PI, Math.PI * 2.05);
+        ctx.fill();
+
+        // Mandíbula / colmillo inferior
+        ctx.fillStyle = "#d8d0b8";
+        ctx.beginPath();
+        ctx.moveTo(headX + 5, headY + 5);
+        ctx.lineTo(headX + 7, headY + 1);
+        ctx.lineTo(headX + 8.5, headY + 5);
+        ctx.closePath();
+        ctx.fill();
+
+        // Ojos rojos brillantes (brillan aún más al preparar ataque)
+        ctx.fillStyle = orc.state === "windup" ? "#ffee55" : "#ff2a2a";
+        ctx.shadowColor = "#ff2a2a";
+        ctx.shadowBlur = orc.state === "windup" ? 10 : 6;
+        ctx.fillRect(headX + 2, headY - 2, 4.5, 2.8);
+        ctx.shadowBlur = 0;
+
+        // 5. Brazo y arma (hacha o cimitarra) animada según estado
+        let weaponAngle = 0.25 + Math.sin(orc.walkCycle) * 0.12;
+        let shoulderX = 3;
+        let shoulderY = -35 + bob;
+
         if (orc.state === "windup") {
-          const armX = orc.facing === 1 ? orc.x + orc.width - 2 : orc.x - 10;
-          ctx.fillStyle = "#c96f4b";
-          ctx.fillRect(armX, orc.y - 8, 12, 16);
+          // Levanta el arma por encima de la cabeza como aviso claro
+          weaponAngle = -1.95 + Math.sin(worldTime * 35) * 0.06;
+          shoulderX = -1;
+          shoulderY = -39 + bob;
+        } else if (orc.state === "attack") {
+          // Tajo violento hacia delante y abajo
+          weaponAngle = 1.05;
+          shoulderX = 7;
         }
 
-        // Destello del golpe del orco
+        ctx.save();
+        ctx.translate(shoulderX, shoulderY);
+        ctx.rotate(weaponAngle);
+
+        // Brazo musculoso verdoso
+        ctx.fillStyle = skinColor;
+        ctx.fillRect(-3, -3, 14, 6);
+
+        // Empuñadura en el extremo del brazo
+        ctx.translate(12, 0);
+
+        if (orc.weaponType === "scimitar") {
+          // Cimitarra orca dentada
+          ctx.fillStyle = "#3b281a";
+          ctx.fillRect(-2, -3, 3, 7);
+
+          ctx.fillStyle = orc.state === "windup" ? "#ffd0b0" : "#9aa5b1";
+          ctx.beginPath();
+          ctx.moveTo(0, -2);
+          ctx.lineTo(22, -6);
+          ctx.lineTo(26, 2);
+          ctx.lineTo(6, 3);
+          ctx.closePath();
+          ctx.fill();
+        } else {
+          // Hacha de guerra orca
+          ctx.fillStyle = "#4d331f";
+          ctx.fillRect(-1, -2, 22, 3.5);
+
+          ctx.fillStyle = orc.state === "windup" ? "#ffd0b0" : "#8f9aa6";
+          ctx.beginPath();
+          ctx.moveTo(13, -2);
+          ctx.lineTo(23, -10);
+          ctx.lineTo(25, 0);
+          ctx.lineTo(21, 10);
+          ctx.lineTo(12, 3);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        ctx.restore();
+
+        // Estela rojiza durante el golpe del orco
         if (orc.state === "attack") {
-          const slashX = orc.facing === 1 ? orc.x + orc.width : orc.x - 30;
-          ctx.fillStyle = "rgba(255, 110, 80, 0.7)";
-          ctx.fillRect(slashX, orc.y + 14, 30, 14);
+          ctx.strokeStyle = "rgba(255, 95, 65, 0.75)";
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.arc(8, -28, 30, -0.9, 0.85);
+          ctx.stroke();
         }
 
-        // Barra de vida encima de cada orco
+        ctx.restore();
+
+        // Barra de vida encima de la cabeza del orco
         const barW = 36;
         const barH = 5;
         const barX = orc.x + (orc.width - barW) / 2;
-        const barY = orc.y - 12;
+        const barY = orc.y - 13;
         const hpRatio = Math.max(0, orc.hp / orc.maxHp);
 
         ctx.fillStyle = "rgba(10, 14, 20, 0.85)";
@@ -862,6 +1550,87 @@
       }
     }
 
+    // =========================================================================
+    // DIBUJO DETALLADO Y ANIMADO DE ARAGORN (ESTILO ABISMO DE HELM / MONTARAZ)
+    // =========================================================================
+    function drawChainmailPattern(x, y, w, h) {
+      ctx.fillStyle = "#2b3138";
+      ctx.fillRect(x, y, w, h);
+
+      // Textura de anillas de cota de malla metálica
+      ctx.fillStyle = "#7a8491";
+      for (let row = 1; row < h - 1; row += 2.6) {
+        const offset = Math.floor(row) % 2 === 0 ? 0 : 1.4;
+        for (let col = 1 + offset; col < w - 1; col += 2.8) {
+          ctx.fillRect(x + col, y + row, 1.3, 1.3);
+        }
+      }
+    }
+
+    function drawAragornLongsword(isGuarding) {
+      // Pomo metálico en forma de lágrima (como la espada de la foto)
+      ctx.fillStyle = "#b8c6d4";
+      ctx.beginPath();
+      ctx.ellipse(-9, 0, 3.2, 2.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#edf5ff";
+      ctx.fillRect(-10, -1, 2, 1);
+
+      // Empuñadura envuelta en cuero oscuro
+      ctx.fillStyle = "#241b16";
+      ctx.fillRect(-6, -1.8, 7, 3.6);
+      ctx.strokeStyle = "#4d3a2f";
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(-4, -1.8);
+      ctx.lineTo(-3, 1.8);
+      ctx.moveTo(-1.5, -1.8);
+      ctx.lineTo(-0.5, 1.8);
+      ctx.stroke();
+
+      // Guarda cruzada ancha y recta de acero plateado
+      ctx.fillStyle = "#cfd9e4";
+      ctx.fillRect(0.5, -8.5, 2.8, 17);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(1.2, -7.5, 1, 15);
+
+      // Hoja larga, estilizada y afilada (con canal central oscuro y brillo metálico)
+      if (isGuarding) {
+        ctx.shadowColor = "#7ec8ff";
+        ctx.shadowBlur = 9;
+      }
+
+      ctx.fillStyle = "#dce7f2";
+      ctx.beginPath();
+      ctx.moveTo(3, -2.6);
+      ctx.lineTo(36, -1.1);
+      ctx.lineTo(41, 0);
+      ctx.lineTo(36, 1.1);
+      ctx.lineTo(3, 2.6);
+      ctx.closePath();
+      ctx.fill();
+
+      // Mitad superior iluminada de la hoja
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.moveTo(3, -2.6);
+      ctx.lineTo(36, -1.1);
+      ctx.lineTo(41, 0);
+      ctx.lineTo(3, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      // Canal central (fuller) característico de la espada
+      ctx.strokeStyle = "#798899";
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(4, 0);
+      ctx.lineTo(29, 0);
+      ctx.stroke();
+
+      ctx.shadowBlur = 0;
+    }
+
     function drawSwordSlash() {
       if (aragorn.swordTimer <= 0) return;
 
@@ -869,23 +1638,23 @@
       const centerX = aragorn.facing === 1
         ? aragorn.x + aragorn.width - 2
         : aragorn.x + 2;
-      const centerY = aragorn.y + aragorn.height * 0.48;
+      const centerY = aragorn.y + aragorn.height * 0.44;
 
       ctx.save();
       ctx.globalAlpha = progress;
 
-      ctx.strokeStyle = "#f0f6ff";
-      ctx.lineWidth = 7 * progress + 2;
+      ctx.strokeStyle = "#f2f8ff";
+      ctx.lineWidth = 8 * progress + 2;
       ctx.lineCap = "round";
       ctx.beginPath();
       if (aragorn.facing === 1) {
-        ctx.arc(centerX, centerY, CONFIG.swordReach - 6, -Math.PI * 0.38, Math.PI * 0.38);
+        ctx.arc(centerX, centerY, CONFIG.swordReach - 6, -Math.PI * 0.4, Math.PI * 0.4);
       } else {
-        ctx.arc(centerX, centerY, CONFIG.swordReach - 6, Math.PI * 0.62, Math.PI * 1.38);
+        ctx.arc(centerX, centerY, CONFIG.swordReach - 6, Math.PI * 0.6, Math.PI * 1.4);
       }
       ctx.stroke();
 
-      ctx.strokeStyle = "rgba(180, 215, 255, 0.55)";
+      ctx.strokeStyle = "rgba(170, 215, 255, 0.6)";
       ctx.lineWidth = 3;
       ctx.beginPath();
       if (aragorn.facing === 1) {
@@ -915,40 +1684,336 @@
     }
 
     function drawAragorn() {
-      // Parpadeo breve durante la invulnerabilidad tras recibir daño
       const isBlinking = aragorn.invulnTimer > 0 && Math.floor(aragorn.invulnTimer * 18) % 2 === 0;
+      const cx = aragorn.x + aragorn.width / 2;
+      const bottomY = aragorn.y + aragorn.height;
+      const isMoving = Math.abs(aragorn.vx) > 5;
+
+      // Animación de zancada o postura aérea
+      let stride = 0;
+      let bodyBob = 0;
+      if (!aragorn.onGround) {
+        stride = 5.5;
+        bodyBob = -1.5;
+      } else if (isMoving) {
+        stride = Math.sin(aragorn.walkCycle) * (aragorn.isBlocking ? 4.5 : 8.5);
+        bodyBob = Math.abs(Math.cos(aragorn.walkCycle)) * 2.2;
+      }
 
       ctx.save();
       if (isBlinking) {
-        ctx.globalAlpha = 0.4;
+        ctx.globalAlpha = 0.42;
       }
 
-      ctx.fillStyle = aragorn.isBlocking ? "#21465c" : aragorn.color;
-      ctx.fillRect(aragorn.x, aragorn.y, aragorn.width, aragorn.height);
+      ctx.translate(cx, bottomY);
+      ctx.scale(aragorn.facing, 1);
 
-      ctx.strokeStyle = aragorn.isBlocking ? "#7bb8e0" : aragorn.borderColor;
-      ctx.lineWidth = 2;
-      ctx.strokeRect(aragorn.x + 1, aragorn.y + 1, aragorn.width - 2, aragorn.height - 2);
+      // 1. Capa de montaraz verde muy oscura/carbón (ondea al moverse y saltar)
+      const airLift = !aragorn.onGround ? Math.max(-10, Math.min(12, aragorn.vy * 0.022)) : 0;
+      const wave = Math.sin(aragorn.walkCycle * 1.1) * 4.5 * aragorn.cloakSway;
+      const cloakBack = 14 + aragorn.cloakSway * 11 + (!aragorn.onGround ? 6 : 0);
 
-      // Indicador visual de dirección
-      const indicatorWidth = 12;
-      const indicatorHeight = 6;
-      const indicatorY = aragorn.y + 16;
-      const indicatorX = aragorn.facing === 1
-        ? aragorn.x + aragorn.width + 2
-        : aragorn.x - indicatorWidth - 2;
+      ctx.fillStyle = "#12291c";
+      ctx.beginPath();
+      ctx.moveTo(-6, -49 + bodyBob);
+      ctx.quadraticCurveTo(
+        -cloakBack * 0.65,
+        -29 + bodyBob,
+        -cloakBack - wave,
+        -8 - airLift
+      );
+      ctx.lineTo(-3 - wave * 0.4, -10 - airLift * 0.5);
+      ctx.lineTo(3, -46 + bodyBob);
+      ctx.closePath();
+      ctx.fill();
 
-      ctx.fillStyle = aragorn.weapon === "bow" ? "#e2cfa2" : "#d9e2ec";
-      ctx.fillRect(indicatorX, indicatorY, indicatorWidth, indicatorHeight);
+      // Pliegue con brillo tenue en la capa
+      ctx.strokeStyle = "#234a34";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-5, -47 + bodyBob);
+      ctx.quadraticCurveTo(-cloakBack * 0.5, -28 + bodyBob, -cloakBack * 0.85 - wave, -9 - airLift);
+      ctx.stroke();
 
-      // Postura de bloqueo / guardia
-      if (aragorn.isBlocking) {
-        const shieldX = aragorn.facing === 1
-          ? aragorn.x + aragorn.width + 5
-          : aragorn.x - 11;
+      // 2. Brazo trasero (cota de malla + brazalete de cuero)
+      ctx.save();
+      ctx.translate(4, -42 + bodyBob);
+      ctx.rotate(isMoving ? -stride * 0.04 : 0.15);
+      drawChainmailPattern(-2, 0, 5.5, 9);
+      ctx.fillStyle = "#222022";
+      ctx.fillRect(-2, 8, 5.5, 7);
+      ctx.restore();
 
-        ctx.fillStyle = "rgba(170, 215, 255, 0.85)";
-        ctx.fillRect(shieldX, aragorn.y + 6, 6, aragorn.height - 12);
+      // 3. Pierna trasera y bota alta de montaraz
+      ctx.strokeStyle = "#1b2026";
+      ctx.lineWidth = 6;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(-2.5, -25 + bodyBob);
+      ctx.lineTo(-3.5 - stride * 0.85, -12);
+      ctx.stroke();
+
+      ctx.fillStyle = "#291e18";
+      ctx.fillRect(-7.5 - stride * 0.85, -12, 8.5, 12);
+
+      // Faldón trasero del abrigo largo de cuero
+      ctx.fillStyle = "#262321";
+      ctx.beginPath();
+      ctx.moveTo(-9, -27 + bodyBob);
+      ctx.lineTo(-11 - aragorn.cloakSway * 3, -11 + bodyBob * 0.5);
+      ctx.lineTo(-1, -13 + bodyBob * 0.5);
+      ctx.lineTo(1, -27 + bodyBob);
+      ctx.closePath();
+      ctx.fill();
+
+      // 4. Pierna delantera y bota de cuero con vuelta y hebilla
+      ctx.strokeStyle = "#252c34";
+      ctx.beginPath();
+      ctx.moveTo(2.5, -25 + bodyBob);
+      ctx.lineTo(3.5 + stride * 0.85, -12);
+      ctx.stroke();
+
+      ctx.fillStyle = "#36271f";
+      ctx.fillRect(-1 + stride * 0.85, -12, 9.5, 12);
+      ctx.fillStyle = "#4d382c";
+      ctx.fillRect(-1.5 + stride * 0.85, -13, 10, 3);
+      ctx.fillStyle = "#1c1410";
+      ctx.fillRect(-1 + stride * 0.85, -2, 10, 2); // Suela
+
+      // 5. Torso: chaleco/jubón de cuero negro-carbón sobre cota de malla (como en la foto)
+      // Base de cota de malla en hombros y cuello
+      drawChainmailPattern(-9.5, -49 + bodyBob, 19, 9);
+
+      // Chaleco de cuero negro desgastado
+      ctx.fillStyle = "#1c1d1f";
+      ctx.beginPath();
+      ctx.roundRect(-9, -48 + bodyBob, 18, 25, 3);
+      ctx.fill();
+
+      // Costuras y textura sutil del chaleco de cuero
+      ctx.strokeStyle = "#33353a";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(-8.5, -47.5 + bodyBob, 17, 24);
+
+      // Escote en V con cordones y pequeño destello de la Estrella de la Tarde (Evenstar)
+      ctx.fillStyle = "#2b201b";
+      ctx.beginPath();
+      ctx.moveTo(-2, -48 + bodyBob);
+      ctx.lineTo(5, -48 + bodyBob);
+      ctx.lineTo(2, -41 + bodyBob);
+      ctx.closePath();
+      ctx.fill();
+
+      // Colgante Evenstar plateado en el cuello
+      ctx.fillStyle = "#e8f4ff";
+      ctx.fillRect(1.2, -45.5 + bodyBob, 1.8, 3);
+
+      // Broche élfico de hoja (sujeta la capa en el hombro)
+      ctx.fillStyle = "#4f8a64";
+      ctx.beginPath();
+      ctx.ellipse(-4.5, -46 + bodyBob, 2.5, 1.6, -0.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#d9e6f2";
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+
+      // Cinturón ancho de cuero con hebilla metálica y correa lateral
+      ctx.fillStyle = "#2b2018";
+      ctx.fillRect(-9.5, -27 + bodyBob, 19, 4.5);
+      ctx.fillStyle = "#c8b282";
+      ctx.fillRect(2, -26.8 + bodyBob, 4, 4);
+      ctx.fillStyle = "#1c1612";
+      ctx.fillRect(3, -25.8 + bodyBob, 2, 2);
+
+      // Faldón delantero corto del jubón
+      ctx.fillStyle = "#232120";
+      ctx.fillRect(-8, -22.5 + bodyBob, 15, 7);
+      ctx.strokeStyle = "#383432";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(-8, -22.5 + bodyBob, 15, 7);
+
+      // 6. Cuello, cabeza y rostro fiel a Aragorn
+      const headY = -57 + bodyBob;
+
+      // Cuello
+      ctx.fillStyle = "#bf8e6e";
+      ctx.fillRect(-2.5, -51 + bodyBob, 6, 5);
+
+      // Melena oscura ondulada cayendo hasta los hombros (parte trasera)
+      const hairSway = aragorn.cloakSway * 2.5;
+      ctx.fillStyle = "#181311";
+      ctx.beginPath();
+      ctx.moveTo(-7, headY - 4);
+      ctx.quadraticCurveTo(-11 - hairSway, headY + 4, -8 - hairSway, headY + 12);
+      ctx.lineTo(-2, headY + 11);
+      ctx.lineTo(1, headY - 3);
+      ctx.closePath();
+      ctx.fill();
+
+      // Cabeza y mandíbula marcada
+      ctx.fillStyle = "#d9aa89";
+      ctx.beginPath();
+      ctx.ellipse(1, headY, 6.8, 7.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Sombra de pómulo para dar carácter al rostro
+      ctx.fillStyle = "rgba(145, 92, 65, 0.3)";
+      ctx.fillRect(-2, headY, 4, 3);
+
+      // Barba corta y bigote característicos de Aragorn
+      ctx.fillStyle = "#2d221c";
+      ctx.beginPath();
+      ctx.arc(1.6, headY + 1.4, 6.2, 0.12, Math.PI * 0.92);
+      ctx.fill();
+
+      // Bigote definido
+      ctx.fillStyle = "#241b16";
+      ctx.fillRect(2.5, headY + 2.2, 4.5, 1.5);
+
+      // Ceja oscura intensa y ojo gris-azulado mirando al frente
+      ctx.fillStyle = "#1e1612";
+      ctx.fillRect(2.6, headY - 3.3, 4.2, 1.3);
+      ctx.fillStyle = "#dce8f2";
+      ctx.fillRect(3.6, headY - 1.7, 2.6, 1.7);
+      ctx.fillStyle = "#2c4257";
+      ctx.fillRect(4.8, headY - 1.7, 1.4, 1.7);
+
+      // Melena oscura ondulada superior y mechones cayendo junto al rostro
+      ctx.fillStyle = "#1f1815";
+      ctx.beginPath();
+      ctx.moveTo(-7.5, headY - 2);
+      ctx.quadraticCurveTo(-5, headY - 10, 2, headY - 9);
+      ctx.quadraticCurveTo(7.5, headY - 8.5, 7.2, headY - 3.5);
+      ctx.lineTo(4.2, headY - 4.2);
+      ctx.quadraticCurveTo(0, headY - 5, -2.5, headY + 2);
+      ctx.quadraticCurveTo(-4.5, headY + 7, -6.5 - hairSway * 0.6, headY + 10);
+      ctx.closePath();
+      ctx.fill();
+
+      // Brillos ondulados en el pelo oscuro
+      ctx.strokeStyle = "#362b25";
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(-4, headY - 7);
+      ctx.quadraticCurveTo(-6, headY, -5 - hairSway * 0.4, headY + 7);
+      ctx.stroke();
+
+      // 7. Brazo delantero (manga de cota de malla + brazalete de cuero + guante) y arma
+      if (aragorn.weapon === "sword") {
+        ctx.save();
+
+        if (aragorn.isBlocking) {
+          // Postura de bloqueo: levanta la espada en guardia delante del pecho (como en la foto)
+          ctx.translate(4, -41 + bodyBob);
+
+          // Manga de cota de malla hacia delante
+          ctx.save();
+          ctx.rotate(0.25);
+          drawChainmailPattern(-2, -3, 10, 6);
+          ctx.restore();
+
+          // Brazalete de cuero oscuro y guantelete sujetando la empuñadura
+          ctx.fillStyle = "#252325";
+          ctx.fillRect(4, -1, 8, 5.5);
+          ctx.strokeStyle = "#596069";
+          ctx.lineWidth = 0.8;
+          ctx.strokeRect(4, -1, 8, 5.5);
+
+          ctx.fillStyle = "#181718";
+          ctx.beginPath();
+          ctx.arc(12, 2, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Espada alzada en guardia defensiva
+          ctx.translate(12, 2);
+          ctx.rotate(-1.35);
+          drawAragornLongsword(true);
+        } else {
+          // Postura normal heroica (espada lista) o lanzando espadazo
+          let swordAngle = -0.35 + Math.sin(aragorn.walkCycle) * 0.05;
+          if (aragorn.swordTimer > 0) {
+            const slashProgress = 1 - aragorn.swordTimer / CONFIG.swordDuration;
+            swordAngle = -1.25 + slashProgress * 2.25;
+          }
+
+          ctx.translate(1, -41 + bodyBob);
+          ctx.rotate(swordAngle);
+
+          // Manga de cota de malla visible en el brazo superior
+          drawChainmailPattern(-2, -3, 10, 6);
+
+          // Brazalete oscuro de montaraz (como en la foto)
+          ctx.fillStyle = "#262427";
+          ctx.fillRect(7, -2.8, 7.5, 5.6);
+          ctx.strokeStyle = "#525861";
+          ctx.lineWidth = 0.8;
+          ctx.strokeRect(7, -2.8, 7.5, 5.6);
+
+          // Guante negro sujetando la empuñadura
+          ctx.fillStyle = "#171617";
+          ctx.beginPath();
+          ctx.arc(15.5, 0, 3, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Espada larga de Aragorn
+          ctx.translate(18, 0);
+          drawAragornLongsword(false);
+        }
+
+        ctx.restore();
+      } else {
+        // Modo Arco: brazo con cota de malla + brazalete sosteniendo el arco tensado
+        const chargeRatio = aragorn.isChargingBow
+          ? Math.min(aragorn.bowCharge / CONFIG.bowMaxCharge, 1)
+          : 0;
+        const pullBack = chargeRatio * 9.5;
+
+        ctx.save();
+        ctx.translate(5, -39 + bodyBob);
+
+        // Manga de cota de malla + brazalete de cuero extendido
+        drawChainmailPattern(-4, -2.8, 8, 5.6);
+        ctx.fillStyle = "#262427";
+        ctx.fillRect(3.5, -2.6, 6.5, 5.2);
+
+        // Madera curvada del arco
+        ctx.strokeStyle = "#9c6839";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(6, 0, 15, -Math.PI * 0.44, Math.PI * 0.44);
+        ctx.stroke();
+
+        // Cuerda del arco tensándose
+        const bowTipX = 6 + Math.cos(Math.PI * 0.44) * 15;
+        const bowTipY = Math.sin(Math.PI * 0.44) * 15;
+        ctx.strokeStyle = "#dce6f2";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(bowTipX, -bowTipY);
+        ctx.lineTo(bowTipX - pullBack, 0);
+        ctx.lineTo(bowTipX, bowTipY);
+        ctx.stroke();
+
+        // Flecha preparada en el arco
+        if (aragorn.isChargingBow || aragorn.arrows > 0) {
+          const arrowOffset = aragorn.isChargingBow ? -pullBack : 0;
+          ctx.strokeStyle = "#c89b63";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(bowTipX + arrowOffset, 0);
+          ctx.lineTo(bowTipX + 19 + arrowOffset, 0);
+          ctx.stroke();
+
+          ctx.fillStyle = "#eef5fc";
+          ctx.beginPath();
+          ctx.moveTo(bowTipX + 23 + arrowOffset, 0);
+          ctx.lineTo(bowTipX + 18 + arrowOffset, -2.5);
+          ctx.lineTo(bowTipX + 18 + arrowOffset, 2.5);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        ctx.restore();
       }
 
       ctx.restore();
@@ -959,8 +2024,10 @@
 
     function drawArrows() {
       for (const arrow of arrows) {
+        if (arrow.x < camera.x - 40 || arrow.x > camera.x + CONFIG.width + 40) continue;
+
         const angle = Math.atan2(arrow.vy, arrow.vx);
-        const alpha = arrow.active ? 1 : Math.max(0, arrow.stuckTimer / 1.2);
+        const alpha = arrow.active ? 1 : Math.max(0, arrow.stuckTimer / 1.3);
 
         ctx.save();
         ctx.globalAlpha = alpha;
@@ -976,7 +2043,7 @@
 
         ctx.fillStyle = "#e6eef8";
         ctx.beginPath();
-        ctx.moveTo(10, 0);
+        ctx.moveTo(11, 0);
         ctx.lineTo(4, -3);
         ctx.lineTo(4, 3);
         ctx.closePath();
@@ -995,7 +2062,19 @@
       }
     }
 
-    function drawEffects() {
+    function drawParticlesAndEffects() {
+      for (const p of particles) {
+        if (p.x < camera.x - 20 || p.x > camera.x + CONFIG.width + 20) continue;
+        const alpha = Math.max(0, Math.min(1, p.timer / p.maxTimer));
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
       for (const fx of effects) {
         const alpha = Math.max(0, fx.timer / fx.maxTimer);
 
@@ -1003,22 +2082,23 @@
         ctx.globalAlpha = alpha;
 
         if (fx.type === "block") {
-          // Destello azul/amarillo al bloquear un golpe
-          const radius = 14 + (1 - alpha) * 18;
+          const radius = 12 + (1 - alpha) * 20;
           ctx.strokeStyle = "#ffe066";
           ctx.lineWidth = 3;
           ctx.beginPath();
           ctx.arc(fx.x, fx.y, radius, 0, Math.PI * 2);
           ctx.stroke();
 
-          ctx.fillStyle = "rgba(130, 210, 255, 0.7)";
+          ctx.fillStyle = "rgba(115, 205, 255, 0.65)";
           ctx.beginPath();
-          ctx.arc(fx.x, fx.y, radius * 0.55, 0, Math.PI * 2);
+          ctx.arc(fx.x, fx.y, radius * 0.52, 0, Math.PI * 2);
           ctx.fill();
         } else if (fx.type === "text") {
-          ctx.font = "700 13px 'Segoe UI', sans-serif";
+          ctx.font = `700 ${fx.size || 13}px 'Segoe UI', sans-serif`;
           ctx.textAlign = "center";
-          ctx.fillStyle = "#ffe89e";
+          ctx.fillStyle = "rgba(0, 0, 0, 0.65)";
+          ctx.fillText(fx.text, fx.x + 1, fx.y + 1);
+          ctx.fillStyle = fx.color || "#ffe89e";
           ctx.fillText(fx.text, fx.x, fx.y);
         }
 
@@ -1032,8 +2112,7 @@
       const boxW = 225;
       const boxH = 104;
 
-      // Panel semitransparente
-      ctx.fillStyle = "rgba(8, 14, 24, 0.8)";
+      ctx.fillStyle = "rgba(8, 14, 24, 0.82)";
       ctx.fillRect(boxX, boxY, boxW, boxH);
 
       ctx.strokeStyle = "rgba(226, 207, 162, 0.45)";
@@ -1080,6 +2159,27 @@
       ctx.fillText("XP:", boxX + 12, boxY + 92);
       ctx.fillStyle = "#ffd97d";
       ctx.fillText(String(aragorn.xp), boxX + 42, boxY + 92);
+
+      // Pequeño indicador de avance por el bosque en la esquina superior derecha
+      const progressRatio = Math.min(1, aragorn.x / (CONFIG.worldWidth - 140));
+      const mapW = 130;
+      const mapX = CONFIG.width - mapW - 16;
+      const mapY = 20;
+
+      ctx.fillStyle = "rgba(8, 14, 24, 0.72)";
+      ctx.fillRect(mapX - 8, mapY - 6, mapW + 16, 26);
+      ctx.strokeStyle = "rgba(226, 207, 162, 0.35)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(mapX - 8, mapY - 6, mapW + 16, 26);
+
+      ctx.fillStyle = "#223042";
+      ctx.fillRect(mapX, mapY + 6, mapW, 4);
+      ctx.fillStyle = "#e2cfa2";
+      ctx.fillRect(mapX, mapY + 6, mapW * progressRatio, 4);
+
+      ctx.beginPath();
+      ctx.arc(mapX + mapW * progressRatio, mapY + 8, 4.5, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     function drawGameOver() {
@@ -1103,7 +2203,6 @@
         CONFIG.height / 2 + 12
       );
 
-      // Botón interactivo de reinicio
       ctx.fillStyle = "#1b4d2e";
       ctx.fillRect(restartButton.x, restartButton.y, restartButton.width, restartButton.height);
       ctx.strokeStyle = "#e2cfa2";
@@ -1123,13 +2222,25 @@
 
     function draw() {
       ctx.clearRect(0, 0, CONFIG.width, CONFIG.height);
-      drawBackground();
-      drawGround();
+
+      // 1. Fondo con efecto parallax (coordenadas de pantalla)
+      drawBackgroundParallax();
+
+      // 2. Mundo desplazado según la cámara
+      ctx.save();
+      ctx.translate(-camera.x, 0);
+
+      drawAmbientMistAndFireflies();
+      drawGroundAndPlatforms();
       drawPickups();
       drawOrcs();
       drawArrows();
       drawAragorn();
-      drawEffects();
+      drawParticlesAndEffects();
+
+      ctx.restore();
+
+      // 3. Interfaz fija en pantalla
       drawHUD();
       drawGameOver();
     }
@@ -1140,7 +2251,6 @@
     let lastTime = 0;
 
     function gameLoop(timestamp) {
-      // Calculamos el tiempo transcurrido entre fotogramas (en segundos)
       const dt = Math.min((timestamp - lastTime) / 1000, 0.05);
       lastTime = timestamp;
 
@@ -1150,7 +2260,6 @@
       requestAnimationFrame(gameLoop);
     }
 
-    // Arrancamos el juego
     requestAnimationFrame((timestamp) => {
       lastTime = timestamp;
       gameLoop(timestamp);
