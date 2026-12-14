@@ -321,11 +321,65 @@
       { id: "heal", name: "Hierba Athelas (+45 Vida)", cost: 18 }
     ];
 
+    // Catálogo de mejoras permanentes de Aragorn (al subir de nivel y en la Tienda)
+    const UPGRADE_POOL = [
+      {
+        id: "speed",
+        name: "Pasos de Montaraz",
+        stat: "Velocidad",
+        desc: "+14% velocidad (a pie y a caballo) y esquiva más rápida",
+        accent: "#63e6be",
+        baseCost: 20
+      },
+      {
+        id: "attack",
+        name: "Filo de Andúril",
+        stat: "Ataque",
+        desc: "+8 daño de espada y +6 daño de flechas",
+        accent: "#ff857a",
+        baseCost: 24
+      },
+      {
+        id: "defense",
+        name: "Cota de Mithril",
+        stat: "Defensa",
+        desc: "-14% daño recibido (máx. 60%) y +15 vida máxima",
+        accent: "#70cbff",
+        baseCost: 24
+      },
+      {
+        id: "bowCharge",
+        name: "Tensión Élfica",
+        stat: "Carga de Arco",
+        desc: "Carga el arco 22% más rápido y flechas más veloces",
+        accent: "#ffd166",
+        baseCost: 22
+      },
+      {
+        id: "swordSpeed",
+        name: "Maestría de Espada",
+        stat: "Espada Rápida",
+        desc: "Espadazos 14% más rápidos y +8 px de alcance",
+        accent: "#e2cfa2",
+        baseCost: 24
+      },
+      {
+        id: "vitality",
+        name: "Vigor Dúnedain",
+        stat: "Vitalidad",
+        desc: "+30 vida máxima y recupera +35 de vida al instante",
+        accent: "#8ce99a",
+        baseCost: 22
+      }
+    ];
+
+    let levelUpChoices = [];
+
     const shopContinueButton = {
       x: CONFIG.width / 2 - 155,
-      y: CONFIG.height - 96,
+      y: CONFIG.height - 76,
       width: 310,
-      height: 48
+      height: 46
     };
 
     const mouse = {
@@ -375,7 +429,17 @@
       dashDirY: 0,
 
       hasHorse: false,
-      mounted: false
+      mounted: false,
+
+      // Mejoras acumuladas de Aragorn
+      upgrades: {
+        speed: 0,
+        attack: 0,
+        defense: 0,
+        bowCharge: 0,
+        swordSpeed: 0,
+        vitality: 0
+      }
     };
 
     const arrows = [];             // Flechas de Aragorn
@@ -404,7 +468,61 @@
     }
 
     function getSwordDamage() {
-      return CONFIG.baseSwordDamage + (aragorn.level - 1) * 7;
+      return CONFIG.baseSwordDamage + (aragorn.level - 1) * 5 + aragorn.upgrades.attack * 8;
+    }
+
+    function getSwordCooldown() {
+      return Math.max(0.13, CONFIG.swordCooldown * Math.pow(0.86, aragorn.upgrades.swordSpeed));
+    }
+
+    function getSwordReach() {
+      return CONFIG.swordReach + aragorn.upgrades.swordSpeed * 8;
+    }
+
+    function getBowMaxCharge() {
+      return Math.max(0.22, CONFIG.bowMaxCharge * Math.pow(0.78, aragorn.upgrades.bowCharge));
+    }
+
+    function getMoveSpeed(isMounted) {
+      return isMounted
+        ? CONFIG.horseSpeed * (1 + aragorn.upgrades.speed * 0.12)
+        : CONFIG.walkSpeed * (1 + aragorn.upgrades.speed * 0.14);
+    }
+
+    function getDashCooldown() {
+      return Math.max(0.35, CONFIG.dashCooldown * Math.pow(0.88, aragorn.upgrades.speed));
+    }
+
+    function getDamageReduction() {
+      return Math.min(0.60, aragorn.upgrades.defense * 0.14);
+    }
+
+    function applyUpgrade(upgradeId) {
+      const up = UPGRADE_POOL.find((u) => u.id === upgradeId);
+      if (!up) return;
+
+      aragorn.upgrades[upgradeId] = (aragorn.upgrades[upgradeId] || 0) + 1;
+
+      if (upgradeId === "defense") {
+        aragorn.maxHp += 15;
+        aragorn.hp = Math.min(aragorn.maxHp, aragorn.hp + 15);
+      } else if (upgradeId === "vitality") {
+        aragorn.maxHp += 30;
+        aragorn.hp = Math.min(aragorn.maxHp, aragorn.hp + 35);
+      }
+
+      spawnParticles(aragorn.x, aragorn.y - 16, 18, [up.accent, "#ffffff", "#ffe066"], 55, 185, 2, 4.2, 0.45);
+      addFloatingText(aragorn.x, aragorn.y - 54, `¡Mejora: ${up.stat}!`, up.accent, 16);
+    }
+
+    function openLevelUpMenu() {
+      // Elegimos 3 mejoras aleatorias distintas
+      const shuffled = [...UPGRADE_POOL].sort(() => Math.random() - 0.5);
+      levelUpChoices = shuffled.slice(0, 3);
+      gameState = "levelup";
+      aragorn.isBlocking = false;
+      aragorn.isChargingBow = false;
+      aragorn.bowCharge = 0;
     }
 
     function triggerShake(amount) {
@@ -511,7 +629,7 @@
       else if (isArcher) hp = Math.round(levelData.orcHp * 0.85);
 
       let speed = levelData.orcSpeed * (0.96 + Math.random() * 0.22);
-      if (isWarg) speed = levelData.orcSpeed * 1.98;
+      if (isWarg) speed = levelData.orcSpeed * 3.96;
       else if (isBlackRider) speed = levelData.orcSpeed * 1.28;
       else if (isFellBeast) speed = levelData.orcSpeed * 1.16;
       else if (isMumakil) speed = levelData.orcSpeed * 0.68;
@@ -865,6 +983,15 @@
       aragorn.dashCooldownTimer = 0;
       aragorn.hasHorse = false;
       aragorn.mounted = false;
+      aragorn.upgrades = {
+        speed: 0,
+        attack: 0,
+        defense: 0,
+        bowCharge: 0,
+        swordSpeed: 0,
+        vitality: 0
+      };
+      levelUpChoices = [];
 
       generateDungeon(0);
     }
@@ -907,7 +1034,7 @@
       aragorn.dashDirX = dx;
       aragorn.dashDirY = dy;
       aragorn.dashTimer = aragorn.mounted ? CONFIG.horseChargeDuration : CONFIG.dashDuration;
-      aragorn.dashCooldownTimer = CONFIG.dashCooldown;
+      aragorn.dashCooldownTimer = getDashCooldown();
 
       if (aragorn.mounted) triggerShake(5);
 
@@ -927,7 +1054,7 @@
     function trySwordAttack() {
       if (gameState !== "playing" || aragorn.isBlocking || aragorn.swordCooldownTimer > 0) return;
       aragorn.swordTimer = CONFIG.swordDuration;
-      aragorn.swordCooldownTimer = CONFIG.swordCooldown;
+      aragorn.swordCooldownTimer = getSwordCooldown();
       aragorn.swordSwingId += 1;
       aragorn.swordAngle = aragorn.aimAngle;
     }
@@ -935,8 +1062,9 @@
     function fireArrow() {
       if (gameState !== "playing" || aragorn.arrows <= 0) return;
 
-      const chargeRatio = Math.min(aragorn.bowCharge / CONFIG.bowMaxCharge, 1);
-      const speed = CONFIG.arrowMinSpeed + (CONFIG.arrowMaxSpeed - CONFIG.arrowMinSpeed) * chargeRatio;
+      const chargeRatio = Math.min(aragorn.bowCharge / getBowMaxCharge(), 1);
+      const speedBonus = 1 + aragorn.upgrades.bowCharge * 0.12;
+      const speed = (CONFIG.arrowMinSpeed + (CONFIG.arrowMaxSpeed - CONFIG.arrowMinSpeed) * chargeRatio) * speedBonus;
       const angle = aragorn.aimAngle;
       const spawnDist = aragorn.mounted ? 24 : 18;
 
@@ -945,7 +1073,7 @@
         y: aragorn.y - (aragorn.mounted ? 14 : 6) + Math.sin(angle) * spawnDist,
         vx: Math.cos(angle) * speed,
         vy: Math.sin(angle) * speed,
-        damage: Math.round(18 + 34 * chargeRatio + (aragorn.level - 1) * 4),
+        damage: Math.round(18 + 34 * chargeRatio + (aragorn.level - 1) * 4 + aragorn.upgrades.attack * 6),
         isCrit: chargeRatio >= 0.88,
         active: true,
         stuckTimer: 0
@@ -963,6 +1091,12 @@
       if (event.code === "KeyS" || event.code === "ArrowDown") keys.down = true;
       if (event.code === "KeyA" || event.code === "ArrowLeft") keys.left = true;
       if (event.code === "KeyD" || event.code === "ArrowRight") keys.right = true;
+
+      if (gameState === "levelup" && !event.repeat) {
+        if (event.code === "Digit1" && levelUpChoices[0]) { applyUpgrade(levelUpChoices[0].id); gameState = "playing"; return; }
+        if (event.code === "Digit2" && levelUpChoices[1]) { applyUpgrade(levelUpChoices[1].id); gameState = "playing"; return; }
+        if (event.code === "Digit3" && levelUpChoices[2]) { applyUpgrade(levelUpChoices[2].id); gameState = "playing"; return; }
+      }
 
       if (event.code === "KeyQ" && !event.repeat) toggleWeapon();
       if (event.code === "KeyE" && !event.repeat) toggleMountHorse();
@@ -986,13 +1120,33 @@
 
     canvas.addEventListener("contextmenu", (event) => event.preventDefault());
 
+    function getLevelUpCardRects() {
+      const cards = [];
+      const cardW = 290;
+      const cardH = 220;
+      const gap = 28;
+      const startX = (CONFIG.width - (cardW * 3 + gap * 2)) / 2;
+      const startY = 250;
+      for (let i = 0; i < levelUpChoices.length; i++) {
+        cards.push({
+          item: levelUpChoices[i],
+          index: i,
+          x: startX + i * (cardW + gap),
+          y: startY,
+          w: cardW,
+          h: cardH
+        });
+      }
+      return cards;
+    }
+
     function getShopCardRects() {
       const compCards = [];
       const cardW = 260;
-      const cardH = 185;
+      const cardH = 166;
       const gap = 22;
       const startX = (CONFIG.width - (cardW * 4 + gap * 3)) / 2;
-      const startY = 175;
+      const startY = 148;
       for (let i = 0; i < SHOP_COMPANIONS.length; i++) {
         compCards.push({
           item: SHOP_COMPANIONS[i],
@@ -1003,11 +1157,32 @@
         });
       }
 
+      // 4 mejoras permanentes para Aragorn (Velocidad, Ataque, Defensa, Carga de Arco)
+      const upgradeIds = ["speed", "attack", "defense", "bowCharge"];
+      const upgradeCards = [];
+      const upW = 260;
+      const upH = 92;
+      const upStartY = 352;
+      for (let i = 0; i < upgradeIds.length; i++) {
+        const up = UPGRADE_POOL.find((u) => u.id === upgradeIds[i]);
+        const currentLvl = aragorn.upgrades[up.id] || 0;
+        const cost = up.baseCost + currentLvl * 10;
+        upgradeCards.push({
+          item: up,
+          cost,
+          level: currentLvl,
+          x: startX + i * (upW + gap),
+          y: upStartY,
+          w: upW,
+          h: upH
+        });
+      }
+
       const supplyCards = [];
       const supW = 310;
-      const supH = 62;
+      const supH = 54;
       const supStartX = CONFIG.width / 2 - supW - 16;
-      const supY = 408;
+      const supY = 472;
       for (let i = 0; i < SHOP_SUPPLIES.length; i++) {
         supplyCards.push({
           item: SHOP_SUPPLIES[i],
@@ -1017,11 +1192,27 @@
           h: supH
         });
       }
-      return { compCards, supplyCards };
+      return { compCards, upgradeCards, supplyCards };
     }
 
     function handleShopClick(mx, my) {
-      const { compCards, supplyCards } = getShopCardRects();
+      const { compCards, upgradeCards, supplyCards } = getShopCardRects();
+
+      // Comprar mejoras permanentes de Aragorn
+      for (const u of upgradeCards) {
+        if (mx >= u.x && mx <= u.x + u.w && my >= u.y && my <= u.y + u.h) {
+          if (aragorn.coins < u.cost) {
+            shopMessage = `Te faltan ${u.cost - aragorn.coins} monedas para mejorar ${u.item.stat}`;
+            shopMessageTimer = 2.2;
+            return;
+          }
+          aragorn.coins -= u.cost;
+          applyUpgrade(u.item.id);
+          shopMessage = `¡Mejora comprada: ${u.item.name} (Nv.${aragorn.upgrades[u.item.id]})!`;
+          shopMessageTimer = 2.6;
+          return;
+        }
+      }
 
       // Comprar héroe de la Compañía del Anillo (dura 1 nivel y tiene vida propia)
       for (const c of compCards) {
@@ -1084,6 +1275,22 @@
     }
 
     canvas.addEventListener("mousedown", (event) => {
+      if (gameState === "levelup") {
+        if (event.button === 0) {
+          const rect = canvas.getBoundingClientRect();
+          const mx = (event.clientX - rect.left) * (CONFIG.width / rect.width);
+          const my = (event.clientY - rect.top) * (CONFIG.height / rect.height);
+          for (const c of getLevelUpCardRects()) {
+            if (mx >= c.x && mx <= c.x + c.w && my >= c.y && my <= c.y + c.h) {
+              applyUpgrade(c.item.id);
+              gameState = "playing";
+              break;
+            }
+          }
+        }
+        return;
+      }
+
       if (gameState === "shop") {
         if (event.button === 0) {
           const rect = canvas.getBoundingClientRect();
@@ -1224,15 +1431,15 @@
 
     function grantXp(amount) {
       aragorn.xp += amount;
-      while (aragorn.xp >= aragorn.xpToNext) {
+      if (aragorn.xp >= aragorn.xpToNext) {
         aragorn.xp -= aragorn.xpToNext;
         aragorn.level += 1;
         aragorn.xpToNext = Math.round(aragorn.xpToNext * 1.35);
-        aragorn.maxHp += 15;
-        aragorn.hp = Math.min(aragorn.maxHp, aragorn.hp + 30);
+        aragorn.maxHp += 10;
+        aragorn.hp = Math.min(aragorn.maxHp, aragorn.hp + 20);
 
         spawnParticles(aragorn.x, aragorn.y - 16, 20, ["#ffe066", "#ffffff", "#80e5ff"], 60, 190, 2, 4.5, 0.5);
-        addFloatingText(aragorn.x, aragorn.y - 54, `¡SUBES A NIVEL ${aragorn.level}!`, "#ffd166", 17);
+        openLevelUpMenu();
       }
     }
 
@@ -1341,11 +1548,14 @@
         return;
       }
 
-      aragorn.hp = Math.max(0, aragorn.hp - amount);
+      // Aplicar reducción de daño por Defensa (Cota de Mithril)
+      const finalDamage = Math.max(1, Math.round(amount * (1 - getDamageReduction())));
+      aragorn.hp = Math.max(0, aragorn.hp - finalDamage);
       aragorn.invulnTimer = CONFIG.invulnDuration;
       triggerShake(6);
 
       spawnParticles(aragorn.x, aragorn.y - 12, 12, ["#ff6b6b", "#ffd166", "#ffffff"], 60, 175, 2, 3.5, 0.3);
+      addFloatingText(aragorn.x, aragorn.y - 36, `-${finalDamage}`, "#ff6b6b", 14);
 
       if (aragorn.hp <= 0) {
         gameState = "gameover";
@@ -1424,7 +1634,7 @@
       if (aragorn.dashCooldownTimer > 0) aragorn.dashCooldownTimer = Math.max(0, aragorn.dashCooldownTimer - dt);
 
       if (aragorn.isChargingBow) {
-        aragorn.bowCharge = Math.min(CONFIG.bowMaxCharge, aragorn.bowCharge + dt);
+        aragorn.bowCharge = Math.min(getBowMaxCharge(), aragorn.bowCharge + dt);
       }
 
       // Romper cajas cercanas con el espadazo
@@ -1433,7 +1643,7 @@
           const c = room.crates[i];
           const cx = c.x + c.w / 2;
           const cy = c.y + c.h / 2;
-          if (Math.hypot(cx - aragorn.x, cy - aragorn.y) < CONFIG.swordReach + 18) {
+          if (Math.hypot(cx - aragorn.x, cy - aragorn.y) < getSwordReach() + 18) {
             breakCrate(room, i);
           }
         }
@@ -1458,7 +1668,7 @@
           moveY *= inv;
         }
 
-        const baseSpeed = aragorn.mounted ? CONFIG.horseSpeed : CONFIG.walkSpeed;
+        const baseSpeed = getMoveSpeed(aragorn.mounted);
         const speed = aragorn.isBlocking ? baseSpeed * CONFIG.blockSpeedMultiplier : baseSpeed;
         aragorn.vx = moveX * speed;
         aragorn.vy = moveY * speed;
@@ -1658,7 +1868,7 @@
           const dx = orc.x - aragorn.x;
           const dy = orc.y - aragorn.y;
           const dist = Math.hypot(dx, dy);
-          const reach = CONFIG.swordReach + orc.radius + (aragorn.mounted ? 10 : 0);
+          const reach = getSwordReach() + orc.radius + (aragorn.mounted ? 10 : 0);
 
           if (dist <= reach) {
             const angleToOrc = Math.atan2(dy, dx);
@@ -1862,7 +2072,7 @@
             } else {
               orc.vx = (dx / dist) * orc.speed;
               orc.vy = (dy / dist) * orc.speed;
-              orc.walkCycle += dt * (orc.role === "warg" ? 14 : 10);
+              orc.walkCycle += dt * (orc.role === "warg" ? 22 : 10);
             }
           } else if (orc.state === "windup") {
             orc.vx = 0;
@@ -2754,7 +2964,7 @@
         }
         ctx.restore();
       } else {
-        const chargeRatio = aragorn.isChargingBow ? Math.min(aragorn.bowCharge / CONFIG.bowMaxCharge, 1) : 0;
+        const chargeRatio = aragorn.isChargingBow ? Math.min(aragorn.bowCharge / getBowMaxCharge(), 1) : 0;
         const pullBack = chargeRatio * 9.5;
 
         ctx.save();
@@ -2812,13 +3022,13 @@
         ctx.lineWidth = 8 * progress + 2;
         ctx.lineCap = "round";
         ctx.beginPath();
-        ctx.arc(aragorn.x, aragorn.y - 12, CONFIG.swordReach - 8, aragorn.swordAngle - 0.95, aragorn.swordAngle + 0.95);
+        ctx.arc(aragorn.x, aragorn.y - 12, getSwordReach() - 8, aragorn.swordAngle - 0.95, aragorn.swordAngle + 0.95);
         ctx.stroke();
         ctx.restore();
       }
 
       if (aragorn.isChargingBow) {
-        const ratio = Math.min(aragorn.bowCharge / CONFIG.bowMaxCharge, 1);
+        const ratio = Math.min(aragorn.bowCharge / getBowMaxCharge(), 1);
         const bw = 46;
         const bh = 6;
         const bx = aragorn.x - bw / 2;
@@ -4111,8 +4321,8 @@
     function drawHUD() {
       const boxX = 14;
       const boxY = 14;
-      const boxW = 264;
-      const boxH = companion ? 166 : 144;
+      const boxW = 282;
+      const boxH = companion ? 184 : 162;
 
       ctx.fillStyle = "rgba(8, 14, 24, 0.85)";
       ctx.fillRect(boxX, boxY, boxW, boxH);
@@ -4170,6 +4380,17 @@
         ctx.fillStyle = companion.hp / companion.maxHp > 0.35 ? "#8ce99a" : "#ff857a";
         ctx.fillText(`${companion.name} (${companion.hp}/${companion.maxHp})`, barX + 52, boxY + 122);
       }
+
+      // Resumen compacto de mejoras de Aragorn
+      const upY = companion ? boxY + 146 : boxY + 124;
+      const defPct = Math.round(getDamageReduction() * 100);
+      ctx.font = "600 11px 'Segoe UI', sans-serif";
+      ctx.fillStyle = "#9fb3c8";
+      ctx.fillText(
+        `Vel+${aragorn.upgrades.speed}  Atq+${aragorn.upgrades.attack}  Def:${defPct}%  Arco+${aragorn.upgrades.bowCharge}  Esp+${aragorn.upgrades.swordSpeed}`,
+        barX,
+        upY
+      );
 
       // Indicador discreto del nivel actual arriba a la derecha (SIN minimapa)
       const lvl = getCurrentLevel();
@@ -4242,35 +4463,90 @@
       }
     }
 
+    function drawLevelUpScreen() {
+      if (gameState !== "levelup") return;
+
+      const cards = getLevelUpCardRects();
+      ctx.save();
+      ctx.fillStyle = "rgba(6, 10, 18, 0.88)";
+      ctx.fillRect(0, 0, CONFIG.width, CONFIG.height);
+
+      ctx.textAlign = "center";
+      ctx.font = "700 38px 'Segoe UI', sans-serif";
+      ctx.fillStyle = "#ffd966";
+      ctx.fillText(`¡ARAGORN SUBE A NIVEL ${aragorn.level}!`, CONFIG.width / 2, 140);
+
+      ctx.font = "500 16px 'Segoe UI', sans-serif";
+      ctx.fillStyle = "#d0dbe8";
+      ctx.fillText("Elige una mejora permanente (haz clic o pulsa 1, 2 o 3):", CONFIG.width / 2, 186);
+
+      for (const c of cards) {
+        const isHover = mouse.x >= c.x && mouse.x <= c.x + c.w && mouse.y >= c.y && mouse.y <= c.y + c.h;
+        ctx.fillStyle = isHover ? "rgba(30, 46, 66, 0.96)" : "rgba(15, 23, 35, 0.94)";
+        ctx.fillRect(c.x, c.y, c.w, c.h);
+
+        ctx.strokeStyle = isHover ? "#ffe066" : c.item.accent;
+        ctx.lineWidth = isHover ? 3 : 1.8;
+        ctx.strokeRect(c.x, c.y, c.w, c.h);
+
+        // Número de tecla rápida (1, 2, 3)
+        ctx.fillStyle = c.item.accent;
+        ctx.beginPath();
+        ctx.arc(c.x + c.w / 2, c.y + 42, 18, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.font = "700 18px 'Segoe UI', sans-serif";
+        ctx.fillStyle = "#080d14";
+        ctx.fillText(String(c.index + 1), c.x + c.w / 2, c.y + 48);
+
+        ctx.font = "700 20px 'Segoe UI', sans-serif";
+        ctx.fillStyle = "#ffffff";
+        ctx.fillText(c.item.name, c.x + c.w / 2, c.y + 94);
+
+        ctx.font = "600 13px 'Segoe UI', sans-serif";
+        ctx.fillStyle = c.item.accent;
+        ctx.fillText(`${c.item.stat} (Actual: Nv.${aragorn.upgrades[c.item.id] || 0})`, c.x + c.w / 2, c.y + 120);
+
+        ctx.font = "500 12.5px 'Segoe UI', sans-serif";
+        ctx.fillStyle = "#c8d5e3";
+        ctx.fillText(c.item.desc, c.x + c.w / 2, c.y + 158);
+
+        ctx.font = "700 13px 'Segoe UI', sans-serif";
+        ctx.fillStyle = "#ffe89e";
+        ctx.fillText("ELEGIR MEJORA", c.x + c.w / 2, c.y + 196);
+      }
+
+      ctx.restore();
+    }
+
     function drawShop() {
       if (gameState !== "shop") return;
 
       const nextLvl = LEVELS[currentLevelIndex];
-      const { compCards, supplyCards } = getShopCardRects();
+      const { compCards, upgradeCards, supplyCards } = getShopCardRects();
 
       ctx.save();
       ctx.fillStyle = "rgba(6, 10, 17, 0.92)";
       ctx.fillRect(0, 0, CONFIG.width, CONFIG.height);
 
       ctx.textAlign = "center";
-      ctx.font = "700 34px 'Segoe UI', sans-serif";
+      ctx.font = "700 32px 'Segoe UI', sans-serif";
       ctx.fillStyle = "#e2cfa2";
-      ctx.fillText("Campamento de la Compañía del Anillo", CONFIG.width / 2, 68);
+      ctx.fillText("Campamento de la Compañía del Anillo", CONFIG.width / 2, 54);
 
-      ctx.font = "600 16px 'Segoe UI', sans-serif";
+      ctx.font = "600 15.5px 'Segoe UI', sans-serif";
       ctx.fillStyle = "#ffd700";
       ctx.fillText(
         `Tus monedas de oro: ${aragorn.coins}   ·   Vida: ${aragorn.hp}/${aragorn.maxHp}   ·   Flechas: ${aragorn.arrows}`,
         CONFIG.width / 2,
-        104
+        88
       );
 
-      ctx.font = "500 14px 'Segoe UI', sans-serif";
+      ctx.font = "500 13.5px 'Segoe UI', sans-serif";
       ctx.fillStyle = "#b8c7d9";
       ctx.fillText(
-        "Haz clic para contratar a un héroe (te acompaña 1 nivel y los enemigos pueden derrotarlo):",
+        "Recluta a un héroe (1 nivel, tiene vida propia) o compra mejoras permanentes para Aragorn:",
         CONFIG.width / 2,
-        142
+        122
       );
 
       // Tarjetas de los 4 héroes de la Compañía
@@ -4286,30 +4562,57 @@
         ctx.lineWidth = isHover || isOwned ? 2.5 : 1.5;
         ctx.strokeRect(c.x, c.y, c.w, c.h);
 
-        // Emblema circular del héroe
         ctx.fillStyle = c.item.accent;
         ctx.beginPath();
-        ctx.arc(c.x + c.w / 2, c.y + 38, 18, 0, Math.PI * 2);
+        ctx.arc(c.x + c.w / 2, c.y + 32, 16, 0, Math.PI * 2);
         ctx.fill();
-        ctx.font = "700 18px 'Segoe UI', sans-serif";
+        ctx.font = "700 16px 'Segoe UI', sans-serif";
         ctx.fillStyle = "#0b111a";
-        ctx.fillText(c.item.name[0], c.x + c.w / 2, c.y + 44);
+        ctx.fillText(c.item.name[0], c.x + c.w / 2, c.y + 38);
 
-        ctx.font = "700 18px 'Segoe UI', sans-serif";
+        ctx.font = "700 17px 'Segoe UI', sans-serif";
         ctx.fillStyle = "#f4f8ff";
-        ctx.fillText(c.item.name, c.x + c.w / 2, c.y + 82);
+        ctx.fillText(c.item.name, c.x + c.w / 2, c.y + 72);
 
-        ctx.font = "500 12px 'Segoe UI', sans-serif";
+        ctx.font = "500 11.5px 'Segoe UI', sans-serif";
         ctx.fillStyle = c.item.accent;
-        ctx.fillText(c.item.title, c.x + c.w / 2, c.y + 102);
+        ctx.fillText(c.item.title, c.x + c.w / 2, c.y + 90);
 
         ctx.font = "500 11.5px 'Segoe UI', sans-serif";
         ctx.fillStyle = "#c8d5e3";
-        ctx.fillText(c.item.desc, c.x + c.w / 2, c.y + 130);
+        ctx.fillText(c.item.desc, c.x + c.w / 2, c.y + 116);
+
+        ctx.font = "700 14.5px 'Segoe UI', sans-serif";
+        ctx.fillStyle = isOwned ? "#8ce99a" : (canAfford ? "#ffd700" : "#e06c75");
+        ctx.fillText(isOwned ? "CONTRATADO (1 nivel)" : `${c.item.cost} monedas`, c.x + c.w / 2, c.y + 148);
+      }
+
+      // Fila de 4 Mejoras permanentes para Aragorn
+      ctx.font = "600 13px 'Segoe UI', sans-serif";
+      ctx.fillStyle = "#e2cfa2";
+      ctx.fillText("Mejoras permanentes de Aragorn", CONFIG.width / 2, 338);
+
+      for (const u of upgradeCards) {
+        const canAfford = aragorn.coins >= u.cost;
+        const isHover = mouse.x >= u.x && mouse.x <= u.x + u.w && mouse.y >= u.y && mouse.y <= u.y + u.h;
+
+        ctx.fillStyle = isHover ? "rgba(30, 44, 62, 0.96)" : "rgba(15, 23, 35, 0.92)";
+        ctx.fillRect(u.x, u.y, u.w, u.h);
+        ctx.strokeStyle = isHover ? "#ffe066" : u.item.accent;
+        ctx.lineWidth = isHover ? 2.2 : 1.4;
+        ctx.strokeRect(u.x, u.y, u.w, u.h);
 
         ctx.font = "700 15px 'Segoe UI', sans-serif";
-        ctx.fillStyle = isOwned ? "#8ce99a" : (canAfford ? "#ffd700" : "#e06c75");
-        ctx.fillText(isOwned ? "CONTRATADO (1 nivel)" : `${c.item.cost} monedas`, c.x + c.w / 2, c.y + 164);
+        ctx.fillStyle = u.item.accent;
+        ctx.fillText(`${u.item.stat} (Nv.${u.level})`, u.x + u.w / 2, u.y + 26);
+
+        ctx.font = "500 11px 'Segoe UI', sans-serif";
+        ctx.fillStyle = "#c8d5e3";
+        ctx.fillText(u.item.name, u.x + u.w / 2, u.y + 48);
+
+        ctx.font = "700 14px 'Segoe UI', sans-serif";
+        ctx.fillStyle = canAfford ? "#ffd700" : "#e06c75";
+        ctx.fillText(`${u.cost} monedas`, u.x + u.w / 2, u.y + 74);
       }
 
       // Tarjetas de suministros
@@ -4323,20 +4626,20 @@
         ctx.lineWidth = isHover ? 2 : 1.4;
         ctx.strokeRect(s.x, s.y, s.w, s.h);
 
-        ctx.font = "600 15px 'Segoe UI', sans-serif";
+        ctx.font = "600 14px 'Segoe UI', sans-serif";
         ctx.fillStyle = "#f0f5fa";
-        ctx.fillText(s.item.name, s.x + s.w / 2, s.y + 27);
+        ctx.fillText(s.item.name, s.x + s.w / 2, s.y + 23);
 
-        ctx.font = "700 14px 'Segoe UI', sans-serif";
+        ctx.font = "700 13.5px 'Segoe UI', sans-serif";
         ctx.fillStyle = canAfford ? "#ffd700" : "#e06c75";
-        ctx.fillText(`${s.item.cost} monedas`, s.x + s.w / 2, s.y + 49);
+        ctx.fillText(`${s.item.cost} monedas`, s.x + s.w / 2, s.y + 44);
       }
 
       // Mensaje de estado de compra
       if (shopMessageTimer > 0 && shopMessage) {
-        ctx.font = "600 15px 'Segoe UI', sans-serif";
+        ctx.font = "600 14.5px 'Segoe UI', sans-serif";
         ctx.fillStyle = "#ffe89e";
-        ctx.fillText(shopMessage, CONFIG.width / 2, 535);
+        ctx.fillText(shopMessage, CONFIG.width / 2, 570);
       }
 
       // Botón Continuar al siguiente nivel
@@ -4357,7 +4660,7 @@
       ctx.fillText(
         `Continuar al Nivel ${nextLvl.id} → (Enter)`,
         CONFIG.width / 2,
-        shopContinueButton.y + 30
+        shopContinueButton.y + 29
       );
 
       ctx.restore();
@@ -4438,6 +4741,7 @@
       }
 
       drawHUD();
+      drawLevelUpScreen();
       drawShop();
       drawEndScreen();
     }
