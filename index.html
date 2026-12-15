@@ -88,31 +88,34 @@
     <canvas id="hudCanvas" width="1280" height="720"></canvas>
   </div>
   <p class="controls">
-    <span>W A S D</span> Moverse &nbsp;·&nbsp;
-    <span>Ratón</span> Cámara (clic para activar) &nbsp;·&nbsp;
-    <span>- / +</span> Sensibilidad &nbsp;·&nbsp;
-    <span>F / Tab</span> Fijar Objetivo &nbsp;·&nbsp;
-    <span>Clic Izq.</span> Combo / Arco &nbsp;·&nbsp;
-    <span>V / Shift+Clic</span> Ataque Fuerte &nbsp;·&nbsp;
-    <span>Clic Der.</span> Bloquear / Parry &nbsp;·&nbsp;
-    <span>Espacio</span> Saltar &nbsp;·&nbsp;
-    <span>Shift (toque) / C</span> Rodar &nbsp;·&nbsp;
-    <span>Shift (mantener)</span> Correr &nbsp;·&nbsp;
-    <span>R</span> Frasco Athelas &nbsp;·&nbsp;
-    <span>Q</span> Arma &nbsp;·&nbsp;
-    <span>E</span> Brego
+    <span>W A S D / Stick Izq.</span> Moverse &nbsp;·&nbsp;
+    <span>Ratón / Stick Der.</span> Cámara &nbsp;·&nbsp;
+    <span>Clic Izq. / X / RT</span> Espada / Arco &nbsp;·&nbsp;
+    <span>Clic Der. / LT / LB</span> Bloquear / Zoom &nbsp;·&nbsp;
+    <span>Espacio / A</span> Saltar &nbsp;·&nbsp;
+    <span>Q / Y / RB</span> Cambiar Arma &nbsp;·&nbsp;
+    <span>C / Shift / B</span> Rodar &nbsp;·&nbsp;
+    <span>F / R3</span> Fijar &nbsp;·&nbsp;
+    <span>E / View</span> Brego &nbsp;·&nbsp;
+    <span>R</span> Athelas
   </p>
 
   <script type="module">
     import * as THREE from "three";
     import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+    import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 
     // =========================================================================
-    // AJUSTE RÁPIDO DEL MODELO 3D DEL ÁRBOL (modelos/arbol.glb)
-    // Cambia ESCALA_ARBOL (ej: 0.5, 1.0, 1.5, 2.0) si el árbol se ve pequeño o gigante
+    // AJUSTE RÁPIDO DE LOS MODELOS 3D (modelos/arbol.glb y modelos/caballo.glb)
+    // Cambia ESCALA_ARBOL o ESCALA_CABALLO (ej: 0.7, 1.0, 1.4) para ajustar su tamaño
     // =========================================================================
     const ESCALA_ARBOL = 1.0;
     const RUTA_MODELO_ARBOL = "modelos/arbol.glb";
+
+    const ESCALA_CABALLO = 1.0;
+    const RUTA_MODELO_CABALLO = "modelos/caballo.glb";
+
+    const GAMEPAD_DEADZONE = 0.25; // Zona muerta del stick del mando de Xbox
 
     // =========================================================================
     // 1. CONFIGURACIÓN GENERAL Y NIVELES DE LA TIERRA MEDIA
@@ -1177,8 +1180,127 @@
       emissiveIntensity: 0.65
     });
 
-    // --- MODELO 3D ULTRA DETALLADO DE BREGO (CON SILLA TACHONADA FIEL A LA FOTO DE ARAGORN) ---
-    function createBrego3D() {
+    // --- MODELO 3D DE BREGO / CORCEL (USA modelos/caballo.glb CON ANIMACIONES REALES + RESPALDO PROCEDURAL) ---
+    const activeHorseContainers = new Set();
+    let modeloCaballoGLTF = null;
+
+    function buildHorseSaddle3D(isNazgul = false) {
+      const sGrp = new THREE.Group();
+      const saddleMat = isNazgul
+        ? makeMat(0x1a1e26, 0.42, 0.72)
+        : makeLeatherMaterial("#4a221b", "#240f0b", "#6b3328", 1, 1, true);
+      const trimGold = isNazgul ? makeMat(0xb8c6d4, 0.25, 0.92) : makeMat(0xd9b55f, 0.3, 0.85);
+      const bagLeather = isNazgul
+        ? makeMat(0x11141a, 0.6, 0.3)
+        : makeLeatherMaterial("#2e1c12", "#170d08", "#472d1e", 1, 1, false);
+
+      addBox(sGrp, 0.92, 0.16, 0.86, 0, 0, 0.04, saddleMat);
+      const pommel = addCyl(sGrp, 0.24, 0.32, 0.26, 0, 0.15, 0.38, saddleMat, 10);
+      pommel.rotation.x = 0.25;
+      addSphere(sGrp, 0.065, -0.17, 0.16, 0.44, trimGold, 8);
+      addSphere(sGrp, 0.065, 0.17, 0.16, 0.44, trimGold, 8);
+      addCapsule(sGrp, 0.13, 0.32, -0.50, -0.28, -0.24, bagLeather);
+      addCapsule(sGrp, 0.13, 0.32, 0.50, -0.28, -0.24, bagLeather);
+      return sGrp;
+    }
+
+    function aplicarGLBEnContenedorCaballo(container) {
+      if (!modeloCaballoGLTF || !container) return;
+      const opts = container.userData.horseOpts || {};
+      const isNazgul = Boolean(opts.isNazgul);
+      const initialAnim = opts.initialAnim || "Idle";
+
+      // Elimina el cuerpo provisional conservando hijos externos (como el anillo dorado de recogida)
+      if (container.userData.bodyRoot) {
+        container.remove(container.userData.bodyRoot);
+      }
+
+      const bodyRoot = new THREE.Group();
+      const clonGLB = SkeletonUtils.clone(modeloCaballoGLTF.scene);
+      const darkNazgulMat = isNazgul ? makeMat(0x12151c, 0.52, 0.42) : null;
+      const redEyeMat = isNazgul ? makeMat(0xff1e1e, 0.1, 0.1, 0xff0000, 2.2) : null;
+
+      clonGLB.traverse((nodo) => {
+        if (nodo.isMesh) {
+          nodo.castShadow = true;
+          nodo.receiveShadow = true;
+          nodo.frustumCulled = false;
+          if (isNazgul) {
+            const matName = (nodo.material && nodo.material.name) || "";
+            if (matName.includes("Eye")) {
+              nodo.material = redEyeMat;
+            } else {
+              nodo.material = darkNazgulMat;
+            }
+          } else if (nodo.material && nodo.material.clone) {
+            const m = nodo.material.clone();
+            m.shadowSide = THREE.FrontSide;
+            if (typeof m.roughness === "number") m.roughness = Math.min(0.86, m.roughness);
+            nodo.material = m;
+          }
+        }
+      });
+
+      const s = modeloCaballoGLTF.factorBase * ESCALA_CABALLO;
+      clonGLB.scale.setScalar(s);
+      clonGLB.position.set(
+        -modeloCaballoGLTF.centerX * s,
+        -modeloCaballoGLTF.minY * s,
+        -modeloCaballoGLTF.centerZ * s
+      );
+      bodyRoot.add(clonGLB);
+
+      // Silla de montar de Gondor / Nazgûl ajustada al lomo del modelo GLB
+      const saddle = buildHorseSaddle3D(isNazgul);
+      saddle.scale.setScalar(ESCALA_CABALLO);
+      saddle.position.set(0, modeloCaballoGLTF.backY * ESCALA_CABALLO - 0.04, 0.06 * ESCALA_CABALLO);
+      bodyRoot.add(saddle);
+
+      container.add(bodyRoot);
+      container.userData.bodyRoot = bodyRoot;
+      container.userData.legs = [];
+
+      // Configura AnimationMixer con las animaciones reales incluidas en modelos/caballo.glb
+      if (modeloCaballoGLTF.animations && modeloCaballoGLTF.animations.length > 0) {
+        const mixer = new THREE.AnimationMixer(clonGLB);
+        const actions = {};
+        for (const clip of modeloCaballoGLTF.animations) {
+          // Guarda tanto el nombre limpio ("Gallop") como el completo por si viene con prefijo ("AnimalArmature|Gallop")
+          const cleanName = clip.name.includes("|") ? clip.name.split("|").pop() : clip.name;
+          if (!actions[cleanName]) {
+            actions[cleanName] = mixer.clipAction(clip);
+          }
+        }
+        let currentName = null;
+        const playAnim = (desiredName, timeScale = 1.0) => {
+          const fallbackOrder = [desiredName, "Idle", "Walk", Object.keys(actions)[0]];
+          let targetName = null;
+          for (const candidate of fallbackOrder) {
+            if (candidate && actions[candidate]) { targetName = candidate; break; }
+          }
+          if (!targetName) return;
+          const nextAct = actions[targetName];
+          nextAct.timeScale = timeScale;
+          if (currentName === targetName) return;
+          if (currentName && actions[currentName]) {
+            nextAct.reset().play();
+            actions[currentName].crossFadeTo(nextAct, 0.18, false);
+          } else {
+            nextAct.reset().play();
+          }
+          currentName = targetName;
+        };
+        playAnim(initialAnim, 1.0);
+        // Desfase aleatorio sutil cuando está pastando en el prado
+        if (initialAnim === "Eating" || initialAnim === "Idle") {
+          mixer.update(Math.random() * 1.2);
+        }
+        container.userData.mixer = mixer;
+        container.userData.playAnim = playAnim;
+      }
+    }
+
+    function createProceduralBregoBody() {
       const g = new THREE.Group();
       const darkManeMat = makeHairMaterial("#17110d", "#0a0705", "#2e221b");
       const hoofMat = makeMat(0x110e0c, 0.45, 0.28);
@@ -1186,24 +1308,20 @@
       const goldMat = makeMat(0xd9b55f, 0.3, 0.85);
       const darkLeather = makeLeatherMaterial("#2e1c12", "#170d08", "#472d1e", 1, 1, false);
 
-      // Cuerpo anatómico redondeado (sin cajas cuadradas): pecho, tronco y grupa musculosa
       addCapsule(g, 0.62, 1.35, 0, 1.4, 0, horseCoatMat, Math.PI / 2, 0, 0);
       addSphere(g, 0.67, 0, 1.42, 0.88, horseCoatMat, 16);
       addSphere(g, 0.65, 0, 1.44, -0.88, horseCoatMat, 16);
 
-      // Silla de montar de Gondor/Rohan con pomo tachonado en oro y cuero rojizo (exacta a la esquina inferior de la foto)
       addBox(g, 1.32, 0.22, 1.05, 0, 1.92, 0.02, saddleLeather);
       const pommelArch = addCyl(g, 0.34, 0.42, 0.36, 0, 2.12, 0.48, saddleLeather, 12);
       pommelArch.rotation.x = 0.25;
-      addSphere(g, 0.09, -0.22, 2.14, 0.56, goldMat, 10); // Medallones dorados de la foto
+      addSphere(g, 0.09, -0.22, 2.14, 0.56, goldMat, 10);
       addSphere(g, 0.09, 0.22, 2.14, 0.56, goldMat, 10);
       addSphere(g, 0.08, -0.24, 1.96, 0.54, goldMat, 10);
       addSphere(g, 0.08, 0.24, 1.96, 0.54, goldMat, 10);
-      // Alforjas y estribos
       addCapsule(g, 0.18, 0.42, -0.72, 1.52, -0.34, darkLeather);
       addCapsule(g, 0.18, 0.42, 0.72, 1.52, -0.34, darkLeather);
 
-      // Cuello arqueado orgánico, cabeza esculpida, hocico, ojos vivos y crin en mechones
       addCapsule(g, 0.36, 0.85, 0, 2.08, 1.08, horseCoatMat, 0.52, 0, 0);
       addCapsule(g, 0.26, 0.48, 0, 2.52, 1.56, horseCoatMat, 1.15, 0, 0);
       addCapsule(g, 0.19, 0.38, 0, 2.38, 2.02, horseCoatMat, 1.22, 0, 0);
@@ -1215,16 +1333,13 @@
       for (let m = 0; m < 5; m++) {
         addCapsule(g, 0.11, 0.36, 0, 1.92 + m * 0.17, 0.68 + m * 0.14, darkManeMat, 0.45, 0, 0);
       }
-      // Bridas de cuero con hebillas doradas
       addCyl(g, 0.21, 0.21, 0.05, 0, 2.36, 2.04, goldMat, 12).rotation.x = 1.22;
 
-      // Cola tupida en mechones
       const tail = new THREE.Group();
       tail.position.set(0, 1.62, -1.36);
       addCapsule(tail, 0.14, 0.95, 0, -0.45, -0.18, darkManeMat, -0.34, 0, 0);
       g.add(tail);
 
-      // 4 patas articuladas en 2 segmentos con rodilla y cascos
       const legs = [];
       for (const [lx, lz] of [[-0.42, 0.82], [0.42, 0.82], [-0.42, -0.82], [0.42, -0.82]]) {
         const leg = new THREE.Group();
@@ -1237,6 +1352,27 @@
       }
       g.userData = { legs, tail };
       return g;
+    }
+
+    function createBrego3D(opts = {}) {
+      const container = new THREE.Group();
+      container.userData = { legs: [], tail: null, bodyRoot: null, horseOpts: opts, mixer: null, playAnim: null };
+      if (modeloCaballoGLTF) {
+        aplicarGLBEnContenedorCaballo(container);
+      } else {
+        activeHorseContainers.add(container);
+        const fallbackBody = createProceduralBregoBody();
+        if (opts.isNazgul) {
+          fallbackBody.traverse((child) => {
+            if (child.isMesh) child.material = makeMat(0x13161d, 0.55, 0.45);
+          });
+        }
+        container.add(fallbackBody);
+        container.userData.bodyRoot = fallbackBody;
+        container.userData.legs = fallbackBody.userData.legs;
+        container.userData.tail = fallbackBody.userData.tail;
+      }
+      return container;
     }
 
     // Utilidades de modelado 3D orgánico y realista de alta definición
@@ -2034,18 +2170,9 @@
         let horse = null;
         const rider = new THREE.Group();
         if (role === "black_rider") {
-          horse = createBrego3D();
-          horse.traverse((child) => {
-            if (child.isMesh) child.material = makeMat(0x13161d, 0.55, 0.45);
-          });
-          // Armadura de placas en la cabeza del corcel + grandes anillas metálicas en bridas + ojos rojos (foto)
-          addBox(horse, 0.62, 0.24, 1.05, 0, 2.74, 1.66, darkSteel);
-          addSphere(horse, 0.12, -0.32, 2.38, 1.98, silverRings, 8);
-          addSphere(horse, 0.12, 0.32, 2.38, 1.98, silverRings, 8);
-          addSphere(horse, 0.08, -0.22, 2.58, 1.96, makeMat(0xff2222, 0.1, 0.1, 0xff0000, 2.0), 8);
-          addSphere(horse, 0.08, 0.22, 2.58, 1.96, makeMat(0xff2222, 0.1, 0.1, 0xff0000, 2.0), 8);
+          horse = createBrego3D({ isNazgul: true, initialAnim: "Idle" });
           g.add(horse);
-          rider.position.y = 1.65;
+          rider.position.y = 1.56 * ESCALA_CABALLO;
         }
         g.add(rider);
 
@@ -2285,6 +2412,84 @@
       );
     }
     cargarModeloArbolUnico();
+
+    // =========================================================================
+    // CARGA ÚNICA DE modelos/caballo.glb CON ANIMACIONES Y SkeletonUtils.clone()
+    // =========================================================================
+    function cargarModeloCaballoUnico() {
+      let ultimoPorcentajeCaballo = 0;
+      const avisoCaballoLento = setTimeout(() => {
+        if (!modeloCaballoGLTF) {
+          console.warn(
+            `[El Rey de Gondor] El archivo "${RUTA_MODELO_CABALLO}" está tardando en cargar (${ultimoPorcentajeCaballo}% descargado). Esperando respuesta...`
+          );
+        }
+      }, 3500);
+
+      gltfLoader.load(
+        RUTA_MODELO_CABALLO,
+        (gltf) => {
+          clearTimeout(avisoCaballoLento);
+          const escenaCaballo = gltf.scene;
+          escenaCaballo.traverse((nodo) => {
+            if (nodo.isMesh) {
+              nodo.castShadow = true;
+              nodo.receiveShadow = true;
+              nodo.frustumCulled = false;
+            }
+          });
+
+          escenaCaballo.updateMatrixWorld(true);
+          const caja = new THREE.Box3().setFromObject(escenaCaballo);
+          const tamano = new THREE.Vector3();
+          const centro = new THREE.Vector3();
+          caja.getSize(tamano);
+          caja.getCenter(centro);
+
+          // Normalizamos a una alzada natural (~3.05 m hasta las orejas) para que ESCALA_CABALLO = 1.0 encaje perfecto con Aragorn
+          const alturaObjetivo = 3.05;
+          const factorBase = tamano.y > 0.001 ? alturaObjetivo / tamano.y : 1.0;
+          const backY = alturaObjetivo * 0.60;      // Altura exacta del lomo para apoyar la silla
+          const riderSeatY = backY - 0.36;          // Altura del asiento de Aragorn a horcajadas
+
+          modeloCaballoGLTF = {
+            scene: escenaCaballo,
+            animations: gltf.animations || [],
+            factorBase,
+            minY: caja.min.y,
+            centerX: centro.x,
+            centerZ: centro.z,
+            backY,
+            riderSeatY
+          };
+
+          console.log(
+            `[El Rey de Gondor] Modelo 3D "${RUTA_MODELO_CABALLO}" cargado correctamente con ${(gltf.animations || []).length} animaciones (ESCALA_CABALLO = ${ESCALA_CABALLO}).`
+          );
+
+          // Actualiza al instante a Brego (montura de Aragorn, Brego en el prado y corceles activos)
+          for (const container of activeHorseContainers) {
+            aplicarGLBEnContenedorCaballo(container);
+          }
+          activeHorseContainers.clear();
+        },
+        (progreso) => {
+          if (progreso.total > 0) {
+            ultimoPorcentajeCaballo = Math.round((progreso.loaded / progreso.total) * 100);
+          }
+        },
+        (error) => {
+          clearTimeout(avisoCaballoLento);
+          console.error(`[El Rey de Gondor] Error al cargar el modelo 3D "${RUTA_MODELO_CABALLO}":`, error);
+          if (window.location.protocol === "file:") {
+            console.error(
+              "[El Rey de Gondor] Nota: Al abrir index.html con doble clic (file://), el navegador bloquea la carga de archivos locales .glb por seguridad (CORS). Ábrelo desde GitHub Pages o un servidor local."
+            );
+          }
+        }
+      );
+    }
+    cargarModeloCaballoUnico();
 
     // Caché de texturas procedurales PBR para terreno de hierba, camino de tierra y piedra de ruinas
     const sharedGrassTexSet = makeGrassTextureSet(32, 32);
@@ -2805,11 +3010,11 @@
         roomGroup.add(roomShrineMesh);
       }
 
-      // Caballo Brego esperando justo al lado de Aragorn al comenzar
+      // Caballo Brego esperando justo al lado de Aragorn al comenzar (animación de pastar/reposo)
       if (room.horsePickup && !room.horsePickup.collected) {
         const hx = to3DX(room.horsePickup.x), hz = to3DZ(room.horsePickup.y);
         const hy = Math.max(WATER_Y - 0.12, getTerrainHeight3D(hx, hz));
-        roomHorseMesh = createBrego3D();
+        roomHorseMesh = createBrego3D({ initialAnim: "Eating" });
         roomHorseMesh.position.set(hx, hy, hz);
         roomHorseMesh.rotation.y = -0.5;
         const ring = new THREE.Mesh(
@@ -3379,8 +3584,207 @@
     const keys = { up: false, down: false, left: false, right: false, shift: false, shiftDownAt: 0, shiftUsed: false, camLeft: false, camRight: false };
     const SHIFT_TAP_MS = 230; // Toque corto de Shift = rodar · Mantener = correr
 
+    // =========================================================================
+    // SOPORTE NATIVO PARA MANDO DE XBOX (GAMEPAD API) + TECLADO Y RATÓN SIMULTÁNEOS
+    // =========================================================================
+    const gpState = {
+      connected: false,
+      label: "Mando conectado",
+      moveX: 0,
+      moveY: 0,
+      camX: 0,
+      camY: 0,
+      sprintHeld: false,
+      menuIndex: 0,
+      prevMenuNav: 0,
+      prevJump: false,
+      prevRoll: false,
+      prevAttack: false,
+      prevBlock: false,
+      prevSwap: false,
+      prevStart: false,
+      prevMount: false,
+      prevLockOn: false,
+      chargingBowWithPad: false,
+      blockingWithPad: false,
+      aimingWithPad: false
+    };
+
+    window.addEventListener("gamepadconnected", (e) => {
+      gpState.connected = true;
+      showBanner("Mando conectado", "Stick Izq/Cruceta: Mover · A: Saltar · X/RT: Atacar/Arco · LT/LB: Bloquear · Y/RB: Arma", 2.8);
+      console.log("[El Rey de Gondor] Mando conectado:", e.gamepad.id);
+    });
+
+    window.addEventListener("gamepaddisconnected", (e) => {
+      const pads = navigator.getGamepads ? Array.from(navigator.getGamepads()).filter(Boolean) : [];
+      gpState.connected = pads.length > 0;
+      gpState.moveX = 0; gpState.moveY = 0; gpState.camX = 0; gpState.camY = 0;
+      console.log("[El Rey de Gondor] Mando desconectado:", e.gamepad.id);
+    });
+
+    function applyDeadzone(val, dz = GAMEPAD_DEADZONE) {
+      if (Math.abs(val) < dz) return 0;
+      const sign = val > 0 ? 1 : -1;
+      return sign * Math.min(1, (Math.abs(val) - dz) / (1 - dz));
+    }
+
+    function pollXboxGamepad(dt) {
+      if (!navigator.getGamepads) return;
+      const pads = navigator.getGamepads();
+      let gp = null;
+      for (let i = 0; i < pads.length; i++) {
+        if (pads[i] && pads[i].connected) { gp = pads[i]; break; }
+      }
+      if (!gp) {
+        gpState.connected = false;
+        gpState.moveX = 0; gpState.moveY = 0; gpState.camX = 0; gpState.camY = 0;
+        gpState.sprintHeld = false;
+        return;
+      }
+      if (!gpState.connected) {
+        gpState.connected = true;
+      }
+
+      const btn = (idx) => Boolean(gp.buttons[idx] && gp.buttons[idx].pressed);
+      const trig = (idx, thr = 0.35) => Boolean(gp.buttons[idx] && (gp.buttons[idx].pressed || gp.buttons[idx].value > thr));
+
+      // 1. Stick izquierdo (con deadzone 0.25) + Cruceta (D-Pad: 12 Arriba, 13 Abajo, 14 Izquierda, 15 Derecha)
+      let lx = applyDeadzone(gp.axes[0] || 0, GAMEPAD_DEADZONE);
+      let ly = applyDeadzone(gp.axes[1] || 0, GAMEPAD_DEADZONE);
+      const dpadX = (btn(15) ? 1 : 0) - (btn(14) ? 1 : 0);
+      const dpadY = (btn(13) ? 1 : 0) - (btn(12) ? 1 : 0);
+      if (dpadX !== 0) lx = dpadX;
+      if (dpadY !== 0) ly = dpadY;
+      gpState.moveX = Math.max(-1, Math.min(1, lx));
+      gpState.moveY = Math.max(-1, Math.min(1, ly));
+
+      // Stick derecho para girar la cámara suavemente con deadzone 0.25
+      gpState.camX = applyDeadzone(gp.axes[2] || 0, GAMEPAD_DEADZONE);
+      gpState.camY = applyDeadzone(gp.axes[3] || 0, GAMEPAD_DEADZONE);
+      if (gameState === "playing") {
+        if (Math.abs(gpState.camX) > 0 && !lockedTarget) {
+          camState.targetYaw += gpState.camX * 2.35 * camState.sensitivity * dt;
+        }
+        if (Math.abs(gpState.camY) > 0) {
+          camState.targetPitch = Math.max(0.08, Math.min(0.60, camState.targetPitch + gpState.camY * 1.35 * camState.sensitivity * dt));
+        }
+      }
+
+      // L3 (pulsar stick izquierdo) mantiene carrera / galope
+      gpState.sprintHeld = btn(10);
+
+      // Estados actuales de botones estándar de Xbox
+      const jumpHeld = btn(0);                   // Botón A: Saltar
+      const rollHeld = btn(1);                   // Botón B: Rodar / Esquivar
+      const attackHeld = btn(2) || trig(7);      // Botón X o Gatillo derecho (RT): Espada / Cargar y soltar Arco
+      const blockHeld = btn(4) || trig(6);       // Botón LB o Gatillo izquierdo (LT): Cubrirse / Bloquear
+      const swapHeld = btn(3) || btn(5);         // Botón Y o Botón RB: Cambiar entre Espada y Arco (una vez por pulsación)
+      const mountHeld = btn(8);                  // Botón View (Back): Montar a Brego
+      const startHeld = btn(9);                  // Botón Start (Menu): Reiniciar en "Has caído"
+      const lockOnHeld = btn(11);                // R3 (pulsar stick derecho): Fijar objetivo
+
+      // Botón Start (Menu): Reiniciar cuando salga la pantalla de "Has caído" (o Victoria / avanzar en Tienda)
+      if (startHeld && !gpState.prevStart) {
+        if (gameState === "gameover" || gameState === "victory") {
+          resetGame();
+        } else if (gameState === "shop") {
+          enterNextDungeonLevel();
+        }
+      }
+
+      // Navegación cómoda con mando en pantalla de Subida de Nivel (Stick/Cruceta Izq-Der + Botón A)
+      if (gameState === "levelup") {
+        const navDir = gpState.moveX > 0.5 ? 1 : (gpState.moveX < -0.5 ? -1 : 0);
+        if (navDir !== 0 && gpState.prevMenuNav === 0 && levelUpChoices.length > 0) {
+          gpState.menuIndex = (gpState.menuIndex + navDir + levelUpChoices.length) % levelUpChoices.length;
+        }
+        gpState.prevMenuNav = navDir;
+        if (jumpHeld && !gpState.prevJump) {
+          chooseLevelUp(gpState.menuIndex);
+        }
+      } else if (gameState === "playing") {
+        // Botón A: Saltar
+        if (jumpHeld && !gpState.prevJump) {
+          tryJump();
+        }
+
+        // Botón B: Rodar / Esquivar
+        if (rollHeld && !gpState.prevRoll) {
+          tryDashOrCharge();
+        }
+
+        // Botón Y o RB: Cambiar entre Espada y Arco (solo en el flanco de subida para no repetir al mantener pulsado)
+        if (swapHeld && !gpState.prevSwap) {
+          gpState.chargingBowWithPad = false;
+          gpState.blockingWithPad = false;
+          gpState.aimingWithPad = false;
+          toggleWeapon();
+        }
+
+        // Botón X o Gatillo derecho (RT): Espadazo o Mantener y soltar para cargar y disparar el Arco
+        if (aragorn.weapon === "sword") {
+          if (attackHeld && !gpState.prevAttack) {
+            trySwordAttack(false);
+          }
+        } else if (aragorn.weapon === "bow") {
+          if (attackHeld && !gpState.prevAttack) {
+            if (aragorn.arrows > 0) {
+              aragorn.isChargingBow = true;
+              aragorn.bowCharge = 0;
+              gpState.chargingBowWithPad = true;
+            } else {
+              addFloatingText(aragorn.x, aragorn.y, "¡Sin flechas!", "#ff857a", 13);
+            }
+          } else if (!attackHeld && gpState.prevAttack && gpState.chargingBowWithPad) {
+            if (aragorn.isChargingBow) {
+              fireArrow();
+              aragorn.isChargingBow = false;
+              aragorn.bowCharge = 0;
+            }
+            gpState.chargingBowWithPad = false;
+          }
+        }
+
+        // Gatillo izquierdo (LT) o Botón LB: Cubrirse / Bloquear con la espada (o zoom suave con el arco)
+        if (aragorn.weapon === "sword") {
+          if (blockHeld) {
+            if (!gpState.prevBlock && !aragorn.isBlocking) {
+              aragorn.parryWindowTimer = 0.24;
+            }
+            aragorn.isBlocking = true;
+            gpState.blockingWithPad = true;
+          } else if (!blockHeld && gpState.prevBlock && gpState.blockingWithPad) {
+            aragorn.isBlocking = false;
+            gpState.blockingWithPad = false;
+          }
+        } else if (aragorn.weapon === "bow") {
+          if (blockHeld) {
+            aragorn.isAimingBow = true;
+            gpState.aimingWithPad = true;
+          } else if (!blockHeld && gpState.prevBlock && gpState.aimingWithPad) {
+            aragorn.isAimingBow = false;
+            gpState.aimingWithPad = false;
+          }
+        }
+
+        // Botón View (Back): Montar / llamar a Brego · R3: Fijar objetivo
+        if (mountHeld && !gpState.prevMount) toggleMountHorse();
+        if (lockOnHeld && !gpState.prevLockOn) toggleLockOn();
+      }
+
+      gpState.prevJump = jumpHeld;
+      gpState.prevRoll = rollHeld;
+      gpState.prevAttack = attackHeld;
+      gpState.prevBlock = blockHeld;
+      gpState.prevSwap = swapHeld;
+      gpState.prevStart = startHeld;
+      gpState.prevMount = mountHeld;
+      gpState.prevLockOn = lockOnHeld;
+    }
+
     function isSprintHeld() {
-      return keys.shift && (performance.now() - keys.shiftDownAt) >= SHIFT_TAP_MS;
+      return (keys.shift && (performance.now() - keys.shiftDownAt) >= SHIFT_TAP_MS) || gpState.sprintHeld;
     }
 
     // Dirección de ataque libre: hacia donde mira la cámara (ratón capturado) o hacia el cursor
@@ -3500,14 +3904,18 @@
     }
 
     function getCameraMoveInput() {
-      const inFwd = (keys.up ? 1 : 0) - (keys.down ? 1 : 0);
-      const inRight = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+      const kbFwd = (keys.up ? 1 : 0) - (keys.down ? 1 : 0);
+      const kbRight = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+      // Combina teclado (WASD / Flechas) y mando de Xbox (Stick izquierdo / Cruceta) al mismo tiempo
+      const inFwd = Math.max(-1, Math.min(1, kbFwd - gpState.moveY));
+      const inRight = Math.max(-1, Math.min(1, kbRight + gpState.moveX));
       const fwdX = Math.sin(camState.yaw), fwdY = -Math.cos(camState.yaw);
       const rgtX = Math.cos(camState.yaw), rgtY = Math.sin(camState.yaw);
       let dx = fwdX * inFwd + rgtX * inRight;
       let dy = fwdY * inFwd + rgtY * inRight;
       const l = Math.hypot(dx, dy);
-      if (l > 0.01) { dx /= l; dy /= l; }
+      const mag = Math.min(1, l);
+      if (l > 0.01) { dx = (dx / l) * mag; dy = (dy / l) * mag; }
       return { dx, dy, moving: l > 0.01 };
     }
 
@@ -5188,7 +5596,13 @@
       aragornMesh.rotation.z = aragorn.turnLean || 0;
       aragornMesh.visible = !(aragorn.invulnTimer > 0 && aragorn.dashTimer <= 0 && Math.floor(aragorn.invulnTimer * 18) % 2 === 0);
 
+      // Anima a Brego esperando en el prado si aún no ha sido reclamado
+      if (roomHorseMesh && roomHorseMesh.userData && roomHorseMesh.userData.mixer) {
+        roomHorseMesh.userData.mixer.update(dt);
+      }
+
       u.horse.visible = aragorn.mounted;
+      const seatY = modeloCaballoGLTF ? modeloCaballoGLTF.riderSeatY * ESCALA_CABALLO : 1.55;
       if (aragorn.dashTimer > 0 && !aragorn.mounted) {
         // Voltereta 3D real estilo Elden Ring
         const rollP = 1 - aragorn.dashTimer / Math.max(0.05, aragorn.dashDurationCur);
@@ -5196,15 +5610,30 @@
         u.rider.position.y = Math.sin(rollP * Math.PI) * 0.75 + 0.55;
       } else {
         u.rider.rotation.x = 0;
-        u.rider.position.y = aragorn.mounted ? 1.55 : 0;
+        u.rider.position.y = aragorn.mounted ? seatY : 0;
       }
 
-      const isMoving = Math.hypot(aragorn.vx, aragorn.vy) > 10;
+      const curMoveSpd = Math.hypot(aragorn.vx, aragorn.vy);
+      const isMoving = curMoveSpd > 10;
       const swing = isMoving ? Math.sin(aragorn.walkCycle) * 0.65 : 0;
 
       if (aragorn.mounted) {
-        const hAir = !aragorn.grounded ? 0.45 : swing;
-        u.horse.userData.legs.forEach((l, idx) => { l.rotation.x = !aragorn.grounded ? (idx < 2 ? -0.55 : 0.45) : (idx % 2 === 0 ? hAir : -hAir); });
+        if (u.horse.userData.mixer && u.horse.userData.playAnim) {
+          // Reproduce las animaciones esqueléticas reales de modelos/caballo.glb
+          if (!aragorn.grounded) {
+            u.horse.userData.playAnim("Gallop_Jump", 1.05);
+          } else if (aragorn.dashTimer > 0 || curMoveSpd > 330) {
+            u.horse.userData.playAnim("Gallop", 1.15);
+          } else if (isMoving) {
+            u.horse.userData.playAnim("Walk", 1.25);
+          } else {
+            u.horse.userData.playAnim("Idle", 1.0);
+          }
+          u.horse.userData.mixer.update(dt);
+        } else {
+          const hAir = !aragorn.grounded ? 0.45 : swing;
+          u.horse.userData.legs.forEach((l, idx) => { l.rotation.x = !aragorn.grounded ? (idx < 2 ? -0.55 : 0.45) : (idx % 2 === 0 ? hAir : -hAir); });
+        }
         u.leftLeg.rotation.x = 0.25; u.rightLeg.rotation.x = 0.25;
       } else if (!aragorn.grounded && aragorn.dashTimer <= 0) {
         u.leftLeg.rotation.x = 0.52;
@@ -5296,7 +5725,15 @@
 
         if (ou.leftLeg) { ou.leftLeg.rotation.x = os; ou.rightLeg.rotation.x = -os; }
         if (ou.legs) ou.legs.forEach((l, idx) => { l.rotation.x = idx % 2 === 0 ? os : -os; });
-        if (ou.horse) ou.horse.userData.legs.forEach((l, idx) => { l.rotation.x = idx % 2 === 0 ? os : -os; });
+        if (ou.horse) {
+          if (ou.horse.userData.mixer && ou.horse.userData.playAnim) {
+            const orcSpd = Math.hypot(orc.vx, orc.vy);
+            ou.horse.userData.playAnim(orcSpd > 135 ? "Gallop" : (orcSpd > 8 ? "Walk" : "Idle"), 1.05);
+            ou.horse.userData.mixer.update(dt);
+          } else {
+            ou.horse.userData.legs.forEach((l, idx) => { l.rotation.x = idx % 2 === 0 ? os : -os; });
+          }
+        }
         if (ou.leftWing && orc.role === "fell_beast") {
           const flap = Math.sin(worldTime * 5.2) * 0.55;
           ou.leftWing.rotation.z = flap;
@@ -5686,6 +6123,35 @@
       }
       ctx.restore();
 
+      // Indicador visual discreto cuando hay un Mando de Xbox activo
+      if (gpState.connected) {
+        const padX = 12;
+        const padY = 18 + (companion ? 98 : 78) + 2;
+        const padW = 148, padH = 24;
+        ctx.save();
+        ctx.fillStyle = "rgba(10, 18, 16, 0.82)";
+        ctx.fillRect(padX, padY, padW, padH);
+        ctx.strokeStyle = "rgba(110, 231, 160, 0.55)";
+        ctx.lineWidth = 1.1;
+        ctx.strokeRect(padX, padY, padW, padH);
+
+        // LED verde de conexión + mini icono de mando dibujado
+        ctx.fillStyle = "#51cf66";
+        ctx.beginPath(); ctx.arc(padX + 12, padY + 12, 3.6, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#d8f5e0";
+        ctx.lineWidth = 1.4;
+        ctx.strokeRect(padX + 22, padY + 7, 14, 9);
+        ctx.fillStyle = "#d8f5e0";
+        ctx.fillRect(padX + 25, padY + 10, 3, 3);
+        ctx.fillRect(padX + 31, padY + 10, 2, 2);
+
+        ctx.textAlign = "left";
+        ctx.font = "600 11px 'Segoe UI', sans-serif";
+        ctx.fillStyle = "#b8f2c9";
+        ctx.fillText("Mando conectado", padX + 42, padY + 16);
+        ctx.restore();
+      }
+
       // RANURAS RÁPIDAS ESTILO ELDEN RING (Abajo a la izquierda: Arma, Frasco de Athelas, Flechas, Brego)
       const slotY = CONFIG.height - 86;
       const drawSlot = (x, title, val, keyHint, accent, active = false) => {
@@ -5815,7 +6281,7 @@
       ctx.fillText("Elige una mejora permanente (haz clic o pulsa 1, 2 o 3):", CONFIG.width / 2, 186);
 
       for (const c of cards) {
-        const hover = mouse.screenX >= c.x && mouse.screenX <= c.x + c.w && mouse.screenY >= c.y && mouse.screenY <= c.y + c.h;
+        const hover = (mouse.screenX >= c.x && mouse.screenX <= c.x + c.w && mouse.screenY >= c.y && mouse.screenY <= c.y + c.h) || (gpState.connected && gpState.menuIndex === c.index);
         ctx.fillStyle = hover ? "rgba(30, 46, 66, 0.96)" : "rgba(15, 23, 35, 0.94)";
         ctx.fillRect(c.x, c.y, c.w, c.h);
         ctx.strokeStyle = hover ? "#ffe066" : c.item.accent;
@@ -5936,7 +6402,7 @@
       ctx.fillStyle = "#1b4d2e"; ctx.fillRect(restartButton.x, restartButton.y, restartButton.width, restartButton.height);
       ctx.strokeStyle = "#e2cfa2"; ctx.lineWidth = 2; ctx.strokeRect(restartButton.x, restartButton.y, restartButton.width, restartButton.height);
       ctx.font = "600 17px 'Segoe UI', sans-serif"; ctx.fillStyle = "#f4f8ff";
-      ctx.fillText("Jugar de nuevo (R)", CONFIG.width / 2, restartButton.y + 30);
+      ctx.fillText("Jugar de nuevo (R / Start)", CONFIG.width / 2, restartButton.y + 30);
       ctx.restore();
     }
 
@@ -5949,6 +6415,8 @@
       const dt = Math.min((ts - lastTime) / 1000, 0.05);
       lastTime = ts;
       worldTime += dt;
+
+      pollXboxGamepad(dt);
 
       if (gameState === "playing") {
         updateAragorn(dt);
