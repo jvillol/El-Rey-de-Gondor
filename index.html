@@ -368,21 +368,71 @@
     hemiLight.position.set(0, 50, 0);
     scene.add(hemiLight);
 
-    const dirLight = new THREE.DirectionalLight(0xffb866, 2.2);
-    dirLight.position.set(-34, 29, -40);
+    const dirLight = new THREE.DirectionalLight(0xffbe73, 2.25);
+    dirLight.position.set(-28, 40, -34);
     dirLight.castShadow = true;
-    dirLight.shadow.mapSize.set(2048, 2048);
-    dirLight.shadow.camera.left = -46;
-    dirLight.shadow.camera.right = 46;
-    dirLight.shadow.camera.top = 46;
-    dirLight.shadow.camera.bottom = -46;
-    dirLight.shadow.camera.near = 1;
-    dirLight.shadow.camera.far = 145;
-    dirLight.shadow.bias = -0.0004;
-    dirLight.shadow.normalBias = 0.025;
-    dirLight.shadow.radius = 2.4;
+    const maxShadowMapSize = Math.min(4096, (renderer.capabilities && renderer.capabilities.maxTextureSize) || 2048);
+    dirLight.shadow.mapSize.set(maxShadowMapSize, maxShadowMapSize);
+    dirLight.shadow.camera.left = -36;
+    dirLight.shadow.camera.right = 36;
+    dirLight.shadow.camera.top = 36;
+    dirLight.shadow.camera.bottom = -36;
+    dirLight.shadow.camera.near = 2;
+    dirLight.shadow.camera.far = 135;
+    dirLight.shadow.bias = -0.0005;
+    dirLight.shadow.normalBias = 0.042;
+    dirLight.shadow.radius = 2.1;
     scene.add(dirLight);
     scene.add(dirLight.target);
+
+    // Sombra suave de contacto (Ambient Occlusion bajo los pies) para que ningún personaje parezca flotar dentro de zonas de sombra
+    const contactShadowTex = (() => {
+      const c = document.createElement("canvas");
+      c.width = 64; c.height = 64;
+      const g = c.getContext("2d");
+      const rad = g.createRadialGradient(32, 32, 3, 32, 32, 30);
+      rad.addColorStop(0.0, "rgba(10, 12, 10, 0.58)");
+      rad.addColorStop(0.55, "rgba(10, 12, 10, 0.26)");
+      rad.addColorStop(1.0, "rgba(10, 12, 10, 0)");
+      g.fillStyle = rad;
+      g.fillRect(0, 0, 64, 64);
+      return new THREE.CanvasTexture(c);
+    })();
+    const contactShadowMat = new THREE.MeshBasicMaterial({
+      map: contactShadowTex,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2
+    });
+    function addContactShadow(parent, radius = 0.85) {
+      const disc = new THREE.Mesh(new THREE.PlaneGeometry(radius * 2, radius * 2), contactShadowMat);
+      disc.rotation.x = -Math.PI / 2;
+      disc.position.y = 0.035;
+      disc.renderOrder = 1;
+      parent.add(disc);
+      return disc;
+    }
+
+    // Textura procedural de ondas de agua que se desplaza suavemente con la corriente del río
+    const sharedWaterBumpTex = (() => {
+      const c = document.createElement("canvas");
+      c.width = 256; c.height = 256;
+      const g = c.getContext("2d");
+      g.fillStyle = "#808080";
+      g.fillRect(0, 0, 256, 256);
+      for (let y = 0; y < 256; y += 8) {
+        for (let x = 0; x < 256; x += 8) {
+          const v = Math.round(128 + Math.sin(x * 0.098 + Math.sin(y * 0.049) * 2.2) * 52 + Math.cos(y * 0.147 - x * 0.049) * 44);
+          g.fillStyle = `rgb(${v},${v},${v})`;
+          g.fillRect(x, y, 8, 8);
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(24, 24);
+      return tex;
+    })();
 
     // Luz de contorno cálida sutil sobre Aragorn
     const heroLight = new THREE.PointLight(0xffcf8c, 0.85, 14, 1.6);
@@ -1341,6 +1391,7 @@
     // --- MODELO 3D ULTRA DETALLADO DE ARAGORN (FIEL A LA FOTO DEL ABISMO DE HELM + VISTA CERCANA 3ª PERSONA) ---
     function createAragorn3D() {
       const root = new THREE.Group();
+      addContactShadow(root, 0.92);
       const horse = createBrego3D();
       horse.visible = false;
       root.add(horse);
@@ -1495,20 +1546,29 @@
       addBox(swordGroup, 0.048, 0.05, 1.65, 0, 0, 0.98, makeMat(0x52606e, 0.28, 0.9)); // Acanaladura en relieve
       addCyl(swordGroup, 0.008, 0.068, 0.34, 0, 0, 2.64, andurilBladeMat, 6).rotation.x = Math.PI / 2;
 
-      // Arco largo de montaraz de madera tallada con empuñadura de cuero
+      // Arco largo de montaraz orientado hacia delante (+Z), con cuerda elástica y flecha 3D colocada al tensar
       const bowGroup = new THREE.Group();
-      bowGroup.position.set(0, -0.2, 0.72);
+      bowGroup.position.set(0, -0.18, 0.56);
+      bowGroup.rotation.y = -Math.PI / 2; // Orienta la curva del arco hacia +Z (al frente de Aragorn)
       bowGroup.visible = false;
       armPivot.add(bowGroup);
       const bowCurve = new THREE.Mesh(new THREE.TorusGeometry(0.82, 0.052, 12, 24, Math.PI), beltLeather);
       bowCurve.rotation.z = -Math.PI / 2;
       bowGroup.add(bowCurve);
-      addCyl(bowGroup, 0.062, 0.062, 0.28, 0.82, 0, 0, aragornBracerMat, 10);
-      addBox(bowGroup, 0.018, 1.62, 0.018, 0, 0, 0, makeMat(0xe2ebf5));
+      addCyl(bowGroup, 0.064, 0.064, 0.28, 0.82, 0, 0, aragornBracerMat, 10);
+      const stringMat = makeMat(0xe6eef7, 0.5, 0.1);
+      const bowStringTop = addCyl(bowGroup, 0.01, 0.01, 0.82, 0, 0.41, 0, stringMat, 6);
+      const bowStringBot = addCyl(bowGroup, 0.01, 0.01, 0.82, 0, -0.41, 0, stringMat, 6);
+      // Flecha apoyada en el arco mientras Aragorn apunta / tensa la cuerda
+      const nockedArrow = new THREE.Group();
+      addCyl(nockedArrow, 0.016, 0.016, 1.15, 0.48, 0, 0, beltLeather, 6).rotation.z = Math.PI / 2;
+      addCyl(nockedArrow, 0.004, 0.042, 0.18, 1.12, 0, 0, steelMat, 6).rotation.z = -Math.PI / 2;
+      addBox(nockedArrow, 0.14, 0.075, 0.01, -0.02, 0, 0, makeMat(0xf4f8ff, 0.7));
+      bowGroup.add(nockedArrow);
 
       const blockAura = new THREE.Mesh(
         new THREE.RingGeometry(0.75, 1.12, 28),
-        new THREE.MeshBasicMaterial({ color: 0x70cbff, side: THREE.DoubleSide, transparent: true, opacity: 0.7 })
+        new THREE.MeshBasicMaterial({ color: 0x70cbff, side: THREE.DoubleSide, transparent: true, opacity: 0.7, depthWrite: false })
       );
       blockAura.position.set(0, 1.45, 0.95);
       blockAura.visible = false;
@@ -1516,20 +1576,21 @@
 
       const slashArc = new THREE.Mesh(
         new THREE.RingGeometry(1.45, 2.75, 28, 1, -1.08, 2.16),
-        new THREE.MeshBasicMaterial({ color: 0xe6f4ff, side: THREE.DoubleSide, transparent: true, opacity: 0.84 })
+        new THREE.MeshBasicMaterial({ color: 0xe6f4ff, side: THREE.DoubleSide, transparent: true, opacity: 0.84, depthWrite: false })
       );
       slashArc.rotation.x = -Math.PI / 2;
       slashArc.position.set(0, 1.35, 0.2);
       slashArc.visible = false;
       rider.add(slashArc);
 
-      root.userData = { horse, rider, leftLeg, rightLeg, cloak, armPivot, swordGroup, bowGroup, blockAura, slashArc, blade, sheathedHilt };
+      root.userData = { horse, rider, leftLeg, rightLeg, cloak, armPivot, swordGroup, bowGroup, bowStringTop, bowStringBot, nockedArrow, blockAura, slashArc, blade, sheathedHilt };
       return root;
     }
 
     // --- MODELOS 3D ULTRA DETALLADOS DE LA COMPAÑÍA DEL ANILLO (CON TEXTURAS PBR Y RELIEVE) ---
     function createCompanion3D(id) {
       const g = new THREE.Group();
+      addContactShadow(g, 0.82);
       const goldMat = makeMat(0xe0bd63, 0.3, 0.85);
       const steelMat = makeMat(0xe8f2fc, 0.18, 0.94);
       const silverMat = makeMat(0xf5faff, 0.14, 0.95);
@@ -2143,11 +2204,21 @@
           clearTimeout(avisoCargaLenta);
           const escenaArbol = gltf.scene;
 
-          // Configura todas las mallas internas del GLB para proyectar y recibir sombras
+          // Configura todas las mallas internas del GLB para proyectar/recibir sombras limpias (sin auto-sombreado rayado)
           escenaArbol.traverse((nodo) => {
             if (nodo.isMesh) {
               nodo.castShadow = true;
               nodo.receiveShadow = true;
+              if (nodo.material) {
+                nodo.material.shadowSide = THREE.FrontSide;
+                if (typeof nodo.material.roughness === "number") {
+                  nodo.material.roughness = Math.min(0.88, nodo.material.roughness);
+                }
+                // Oscurece el disco plano del corte inferior del tronco (mat19) para que en laderas nunca asome un corte claro
+                if (nodo.material.name === "mat19" && nodo.material.color) {
+                  nodo.material.color.setHex(0x2a170e);
+                }
+              }
             }
           });
 
@@ -2182,14 +2253,15 @@
           const alturaBaseNatural = 7.2;
           const factorBase = tamano.y > 0.001 ? alturaBaseNatural / tamano.y : 1.0;
 
-          // Pivote en la base del tronco (-caja.min.y) con un ligero hundimiento (-0.08m) para laderas inclinadas
+          // Pivote en la base del tronco (-caja.min.y) con hundimiento (-0.24m) para que las raíces asienten firmes incluso en colinas inclinadas
           const pivoteBase = new THREE.Group();
           escenaArbol.scale.setScalar(factorBase);
           escenaArbol.position.set(
             -baseX * factorBase,
-            -caja.min.y * factorBase - 0.08,
+            -caja.min.y * factorBase - 0.24,
             -baseZ * factorBase
           );
+          addContactShadow(pivoteBase, 1.55);
           pivoteBase.add(escenaArbol);
 
           modeloArbolBase = pivoteBase;
@@ -2272,14 +2344,15 @@
       const H3 = CONFIG.worldHeight * S;
       const isVolcanic = level.id === 4 || level.id === 6;
 
-      // 1. TERRENO 3D DE HIERBA CON RELIEVE PROCEDURAL (BUMPMAP + ROUGHNESSMAP) Y COLORES POR VÉRTICE
-      const terrGeo = new THREE.PlaneGeometry(W3 + 70, H3 + 70, 112, 112);
+      // 1. TERRENO 3D DE ALTA DENSIDAD (168x168) CON ORILLAS NATURALES Y RELIEVE PROCEDURAL (BUMPMAP + ROUGHNESSMAP)
+      const terrGeo = new THREE.PlaneGeometry(W3 + 70, H3 + 70, 168, 168);
       terrGeo.rotateX(-Math.PI / 2);
       const posArr = terrGeo.attributes.position;
       const colors = new Float32Array(posArr.count * 3);
-      const cGrass = new THREE.Color(isVolcanic ? level.floorHex : (level.id === 2 ? 0x3d5440 : 0x3e5e28));
-      const cGoldGrass = new THREE.Color(isVolcanic ? level.rockHex : 0x757832);
-      const cMud = new THREE.Color(isVolcanic ? 0x261510 : 0x4f3e2c);
+      const cGrass = new THREE.Color(isVolcanic ? level.floorHex : (level.id === 2 ? 0x3d5440 : 0x3c5d27));
+      const cGoldGrass = new THREE.Color(isVolcanic ? level.rockHex : 0x737832);
+      const cShoreSand = new THREE.Color(isVolcanic ? 0x2e1711 : 0x695941);
+      const cMud = new THREE.Color(isVolcanic ? 0x22120e : 0x3f3528);
       const cRock = new THREE.Color(level.rockHex);
       const tmpC = new THREE.Color();
 
@@ -2289,17 +2362,22 @@
         const vy = getTerrainHeight3D(vx, vz);
         posArr.setY(i, vy);
 
-        if (vy < WATER_Y + 0.14) {
+        if (vy < WATER_Y + 0.02) {
           tmpC.copy(cMud);
-        } else if (vy > 2.25) {
-          tmpC.copy(cRock);
+        } else if (vy < WATER_Y + 0.30) {
+          // Transición gradual de arena/grava húmeda en la orilla hacia la hierba
+          const shoreT = (vy - (WATER_Y + 0.02)) / 0.28;
+          tmpC.copy(cShoreSand).lerp(cGrass, shoreT);
+        } else if (vy > 2.45) {
+          const rockT = Math.min(1, (vy - 2.45) / 1.1);
+          tmpC.copy(cGoldGrass).lerp(cRock, 0.45 + rockT * 0.55);
         } else {
           const blend = (Math.sin(vx * 0.085 + vz * 0.07) + Math.cos(vx * 0.04 - vz * 0.05) + 2) * 0.25;
-          tmpC.copy(cGrass).lerp(cGoldGrass, blend * 0.72);
-          const roadDist = Math.abs(vx - Math.sin(vz * 0.04) * 5.0);
-          if (roadDist < 4.2) {
-            tmpC.lerp(cMud, (1 - roadDist / 4.2) * 0.55);
-          }
+          tmpC.copy(cGrass).lerp(cGoldGrass, blend * 0.70);
+        }
+        const roadDist = Math.abs(vx - Math.sin(vz * 0.04) * 5.0);
+        if (roadDist < 4.4 && vy >= WATER_Y - 0.05) {
+          tmpC.lerp(cShoreSand, (1 - roadDist / 4.4) * 0.52);
         }
         colors[i * 3] = tmpC.r;
         colors[i * 3 + 1] = tmpC.g;
@@ -2326,7 +2404,7 @@
           vertexColors: true,
           map: sharedGrassTexSet.map,
           bumpMap: sharedGrassTexSet.bumpMap,
-          bumpScale: 0.085,
+          bumpScale: 0.08,
           roughnessMap: sharedGrassTexSet.roughnessMap,
           roughness: 0.96,
           metalness: 0.02
@@ -2336,10 +2414,10 @@
       terrainMesh.receiveShadow = true;
       roomGroup.add(terrainMesh);
 
-      // 1B. CAMINO DE TIERRA SERPENTEANTE CON RELIEVE PROPIO (BUMPMAP + ROUGHNESSMAP + BORDES SUAVES)
+      // 1B. CAMINO DE TIERRA SERPENTEANTE SUBDIVIDIDO (18x176) SIN CORTES DE DEPTH BUFFER CON EL AGUA
       if (!isVolcanic) {
         const roadLen = H3 - 18;
-        const roadGeo = new THREE.PlaneGeometry(6.8, roadLen, 14, 100);
+        const roadGeo = new THREE.PlaneGeometry(6.8, roadLen, 18, 176);
         roadGeo.rotateX(-Math.PI / 2);
         const rPos = roadGeo.attributes.position;
         for (let i = 0; i < rPos.count; i++) {
@@ -2347,52 +2425,59 @@
           const lz = rPos.getZ(i);
           const centerOffset = Math.sin(lz * 0.04) * 5.0;
           const wx = lx + centerOffset;
-          const wy = getTerrainHeight3D(wx, lz) + 0.042;
+          const wy = getTerrainHeight3D(wx, lz) + 0.024;
           rPos.setXYZ(i, wx, wy, lz);
         }
         roadGeo.computeVertexNormals();
         const roadMat = new THREE.MeshStandardMaterial({
           map: sharedDirtRoadTexSet.map,
           bumpMap: sharedDirtRoadTexSet.bumpMap,
-          bumpScale: 0.095,
+          bumpScale: 0.09,
           roughnessMap: sharedDirtRoadTexSet.roughnessMap,
           alphaMap: sharedDirtRoadTexSet.alphaMap,
           transparent: true,
+          depthWrite: false,
           roughness: 0.96,
           metalness: 0.02,
           polygonOffset: true,
           polygonOffsetFactor: -1
         });
         const roadMesh = new THREE.Mesh(roadGeo, roadMat);
+        roadMesh.renderOrder = 1;
         roadMesh.receiveShadow = true;
         roomGroup.add(roadMesh);
       }
 
-      // 2. AGUA POCO PROFUNDA CON REFLEJOS CÁLIDOS DE ATARDECER (o río de magma en Mordor/Moria)
+      // 2. AGUA POCO PROFUNDA CON ONDAS ANIMADAS Y REFLEJOS NATURALES (SIN ARTEFACTOS DE TRANSPARENCIA)
       const isLavaWater = isVolcanic;
       const waterMat = new THREE.MeshStandardMaterial({
-        color: zoneAtmos.water,
-        roughness: isLavaWater ? 0.35 : 0.11,
-        metalness: isLavaWater ? 0.15 : 0.78,
+        color: isLavaWater ? zoneAtmos.water : (level.id === 5 ? 0x22665c : 0x4b7075),
+        bumpMap: sharedWaterBumpTex,
+        bumpScale: isLavaWater ? 0.045 : 0.028,
+        roughness: isLavaWater ? 0.34 : 0.15,
+        metalness: isLavaWater ? 0.12 : 0.14,
         transparent: true,
-        opacity: isLavaWater ? 0.92 : 0.76,
-        emissive: isLavaWater ? 0xff3b00 : (level.id === 5 ? 0x16594f : 0x242016),
-        emissiveIntensity: isLavaWater ? 0.85 : 0.18
+        depthWrite: false,
+        opacity: isLavaWater ? 0.92 : 0.74,
+        emissive: isLavaWater ? 0xff3b00 : (level.id === 5 ? 0x16594f : 0x2b362e),
+        emissiveIntensity: isLavaWater ? 0.85 : 0.22
       });
       const waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(W3 + 60, H3 + 60), waterMat);
       waterMesh.rotation.x = -Math.PI / 2;
       waterMesh.position.y = WATER_Y;
+      waterMesh.renderOrder = 2;
       waterMesh.receiveShadow = true;
       roomGroup.add(waterMesh);
 
-      // 3. PRADERA 3D CON 2.200 MATAS DE HIERBA EN 1 SOLO DRAW CALL (InstancedMesh a 60 FPS)
+      // 3. PRADERA 3D CON 2.200 MATAS DE HIERBA SUAVES (SIN CARAS TRASERAS NEGRAS)
       if (level.id <= 3 || level.id === 5) {
-        const bladeGeo = new THREE.ConeGeometry(0.11, 0.58, 4);
-        bladeGeo.translate(0, 0.29, 0);
+        const bladeGeo = new THREE.ConeGeometry(0.10, 0.54, 4);
+        bladeGeo.translate(0, 0.27, 0);
         const bladeMat = new THREE.MeshStandardMaterial({
-          color: level.id === 5 ? 0x2d5e54 : (level.id === 2 ? 0x4e6146 : 0x5c732e),
-          roughness: 0.86,
-          flatShading: true
+          color: level.id === 5 ? 0x2d5e54 : (level.id === 2 ? 0x4e6346 : 0x56702b),
+          roughness: 0.9,
+          metalness: 0.01,
+          side: THREE.DoubleSide
         });
         const grassInst = new THREE.InstancedMesh(bladeGeo, bladeMat, 2200);
         const dummy = new THREE.Object3D();
@@ -2402,14 +2487,14 @@
         for (let tries = 0; tries < 3600 && gIdx < 2200; tries++) {
           const gx = (grand() - 0.5) * (W3 - 10);
           const gz = (grand() - 0.5) * (H3 - 10);
-          // Deja despejado el centro del camino de tierra
-          if (Math.abs(gx - Math.sin(gz * 0.04) * 5.0) < 2.3) continue;
+          // Deja despejado el camino de tierra
+          if (Math.abs(gx - Math.sin(gz * 0.04) * 5.0) < 2.6) continue;
           const gy = getTerrainHeight3D(gx, gz);
-          if (gy < WATER_Y + 0.14 || gy > 2.6 || Math.hypot(gx, gz + 64) < 19) continue;
-          dummy.position.set(gx, gy - 0.03, gz);
-          dummy.rotation.set((grand() - 0.5) * 0.25, grand() * Math.PI, (grand() - 0.5) * 0.25);
-          const sc = 0.72 + grand() * 0.95;
-          dummy.scale.set(sc, sc * (0.8 + grand() * 0.65), sc);
+          if (gy < WATER_Y + 0.16 || gy > 2.55 || Math.hypot(gx, gz + 64) < 19) continue;
+          dummy.position.set(gx, gy - 0.04, gz);
+          dummy.rotation.set((grand() - 0.5) * 0.22, grand() * Math.PI, (grand() - 0.5) * 0.22);
+          const sc = 0.72 + grand() * 0.9;
+          dummy.scale.set(sc, sc * (0.8 + grand() * 0.6), sc);
           dummy.updateMatrix();
           grassInst.setMatrixAt(gIdx++, dummy.matrix);
         }
@@ -2497,7 +2582,26 @@
         }
       }
 
-      // Rocas low-poly decorativas junto a las riberas del río y colinas (sin estorbar caminos ni combates)
+      // Función auxiliar para evitar que árboles o rocas aparezcan atravesando plataformas, ruinas, el Sitio de Gracia o Brego
+      const structures3D = [];
+      for (const st of (room.platforms || []).concat(room.obstacles || [], room.crates || [])) {
+        structures3D.push({
+          x: to3DX(st.x + st.w / 2),
+          z: to3DZ(st.y + st.h / 2),
+          rx: (st.w * S) * 0.5 + 1.8,
+          rz: (st.h * S) * 0.5 + 1.8
+        });
+      }
+      const overlapsStructure3D = (wx, wz, extraPad = 0) => {
+        if (Math.hypot(wx + 12, wz + 26) < 4.5 + extraPad) return true; // Sitio de Gracia
+        if (Math.hypot(wx - 3.2, wz - 49.5) < 4.2 + extraPad) return true; // Claro de Brego
+        for (const s of structures3D) {
+          if (Math.abs(wx - s.x) < s.rx + extraPad && Math.abs(wz - s.z) < s.rz + extraPad) return true;
+        }
+        return false;
+      };
+
+      // Rocas low-poly decorativas junto a las riberas del río y colinas (sin estorbar caminos ni atravesar ruinas)
       let rs = level.id * 3571 + 97;
       const rrand = () => { rs = (rs * 9301 + 49297) % 233280; return rs / 233280; };
       for (let i = 0; i < 28; i++) {
@@ -2505,14 +2609,15 @@
         const bz = (rrand() - 0.5) * (H3 - 20);
         if (Math.abs(bx - Math.sin(bz * 0.04) * 5.0) < 5.5) continue;
         if (Math.hypot(bx, bz - 52) < 9 || Math.hypot(bx, bz + 64) < 22 || Math.hypot(bx - 4, bz - 20) < 9) continue;
+        if (overlapsStructure3D(bx, bz, 0.8)) continue;
         const by = getTerrainHeight3D(bx, bz);
         if (by < WATER_Y - 0.25) continue;
         const rSize = 0.65 + rrand() * 0.95;
-        const bMesh = addLowPolyIco(roomGroup, rSize, bx, by + rSize * 0.34, bz, i % 3 === 0 ? darkCliffMat : sceneryMat, i * 23 + 11, 1, 0.27, 1.2, 0.68, 0.95, true);
+        const bMesh = addLowPolyIco(roomGroup, rSize, bx, by + rSize * 0.26, bz, i % 3 === 0 ? darkCliffMat : sceneryMat, i * 23 + 11, 1, 0.27, 1.2, 0.68, 0.95, true);
         bMesh.rotation.set((rrand() - 0.5) * 0.25, rrand() * Math.PI * 2, (rrand() - 0.5) * 0.25);
       }
 
-      // 5. ÁRBOLES 3D DEL MAPA (CLONADOS DESDE modelos/arbol.glb EN LAS POSICIONES ACTUALES)
+      // 5. ÁRBOLES 3D DEL MAPA (CLONADOS DESDE modelos/arbol.glb SIN SOLAPARSE CON RUINAS NI FLOTAR EN LADERAS)
       roomTreesGroup = new THREE.Group();
       roomGroup.add(roomTreesGroup);
       currentTreePlacements = [];
@@ -2527,24 +2632,35 @@
         const tx = (trand() - 0.5) * (W3 - 14);
         const tz = (trand() - 0.5) * (H3 - 16);
         const ty = getTerrainHeight3D(tx, tz);
-        // Evita poner árboles en el cauce profundo, el camino de tierra, hogueras o la arena del jefe
-        if (ty < WATER_Y + 0.1 || Math.abs(tx - Math.sin(tz * 0.04) * 5.0) < 4.5) continue;
-        if (Math.hypot(tx - 4, tz - 20) < 9 || Math.hypot(tx, tz + 64) < 20 || Math.hypot(tx, tz - 52) < 8) continue;
+        // Evita poner árboles en el cauce profundo, el camino de tierra, hogueras, ruinas o la arena del jefe
+        if (ty < WATER_Y + 0.14 || Math.abs(tx - Math.sin(tz * 0.04) * 5.0) < 4.8) continue;
+        if (Math.hypot(tx - 4, tz - 20) < 9.5 || Math.hypot(tx, tz + 64) < 21 || Math.hypot(tx, tz - 52) < 8.5) continue;
+        if (overlapsStructure3D(tx, tz, 1.2)) continue;
+        if (currentTreePlacements.some((other) => Math.hypot(tx - other.tx, tz - other.tz) < 4.6)) continue;
+
+        // Toma la altura mínima alrededor de la base del tronco para que ningún costado quede flotando en colinas empinadas
+        const minTrunkY = Math.min(
+          ty,
+          getTerrainHeight3D(tx - 0.45, tz),
+          getTerrainHeight3D(tx + 0.45, tz),
+          getTerrainHeight3D(tx, tz - 0.45),
+          getTerrainHeight3D(tx, tz + 0.45)
+        );
 
         if (level.id === 6) {
-          // Columnas enanas subterráneas en Khazad-dûm (Moria)
-          addCyl(roomGroup, 0.85, 1.0, 18, tx, ty + 9, tz, trimMat, 8);
-          addBox(roomGroup, 2.2, 0.8, 2.2, tx, ty + 0.4, tz, wallMat);
+          // Columnas enanas subterráneas en Khazad-dûm (Moria) con cimiento profundo
+          addCyl(roomGroup, 0.85, 1.0, 19.5, tx, minTrunkY + 8.5, tz, trimMat, 8);
+          addBox(roomGroup, 2.2, 1.6, 2.2, tx, minTrunkY + 0.1, tz, wallMat);
         } else {
-          // Posiciones actuales de los árboles del mapa con ligera variación natural de giro y escala
+          // Posiciones de los árboles con ligera variación natural de giro y escala
           const tScale = 0.82 + trand() * 0.42;
-          const leanX = (trand() - 0.5) * 0.1;
-          const leanZ = (trand() - 0.5) * 0.1;
+          const leanX = (trand() - 0.5) * 0.08;
+          const leanZ = (trand() - 0.5) * 0.08;
           const rotY = trand() * Math.PI * 2;
-          currentTreePlacements.push({ tx, ty, tz, tScale, leanX, leanZ, rotY, idx: i });
+          currentTreePlacements.push({ tx, ty: minTrunkY, tz, tScale, leanX, leanZ, rotY, idx: i });
 
           if (level.id === 5 && i % 3 === 0) {
-            addLowPolyIco(roomGroup, 0.48 * tScale, tx + 0.7, ty + 0.55, tz, morgulCrystalMat, i * 13, 0, 0.22, 0.55, 1.9, 0.55);
+            addLowPolyIco(roomGroup, 0.48 * tScale, tx + 0.7, minTrunkY + 0.5, tz, morgulCrystalMat, i * 13, 0, 0.22, 0.55, 1.9, 0.55);
           }
         }
       }
@@ -2565,7 +2681,7 @@
         addCyl(roomGroup, 0.04, 0.36, 1.4, bp.x, by + 0.9, bp.z, innerFlameMat, 8);
       }
 
-      // Semicírculo de columnas de piedra tallada coronando la Ciudadela Norte del Jefe (0, -64)
+      // Semicírculo de columnas de piedra tallada coronando la Ciudadela Norte del Jefe (0, -64) con cimiento profundo
       for (let k = -4; k <= 4; k++) {
         if (k === 0) continue;
         const ang = Math.PI + k * 0.32;
@@ -2573,12 +2689,13 @@
         const cz = -64 + Math.cos(ang) * 18;
         const cy = getTerrainHeight3D(cx, cz);
         const ch = 5.5 + (Math.abs(k) % 3) * 1.8;
-        addCyl(roomGroup, 0.68, 0.78, ch, cx, cy + ch / 2, cz, trimMat, 10);
+        addCyl(roomGroup, 0.68, 0.82, ch + 1.4, cx, cy + (ch - 1.4) / 2, cz, trimMat, 10);
         addBox(roomGroup, 1.7, 0.5, 1.7, cx, cy + ch + 0.2, cz, wallMat);
       }
 
-      // 7. PLATAFORMAS, RUINAS DE PIEDRA CON RELIEVE, PEÑASCOS LOW-POLY Y ATALAYAS ESCALABLES
+      // 7. PLATAFORMAS, RUINAS, PEÑASCOS Y ATALAYAS CON CIMIENTOS PROFUNDOS (NUNCA FLOTAN EN LADERAS)
       const obsMat = wallMat;
+      const foundDepth = 1.9; // Cimiento enterrado bajo la cota base para salvar cualquier desnivel de colina
       let rockPlatSeed = 501;
       for (const plat of (room.platforms || [])) {
         const px = to3DX(plat.x + plat.w / 2), pz = to3DZ(plat.y + plat.h / 2);
@@ -2589,24 +2706,24 @@
           for (let s = 1; s <= 3; s++) {
             const sh = (ph * s) / 3;
             const frac = 1 - (s - 1) * 0.24;
-            addBox(roomGroup, pw * frac, sh + 0.4, pd * frac, px, by + sh / 2 - 0.2, pz, s === 3 ? trimMat : obsMat);
+            const totalH = sh + foundDepth;
+            addBox(roomGroup, pw * frac, totalH, pd * frac, px, by + sh - totalH / 2, pz, s === 3 ? trimMat : obsMat);
           }
         } else if (plat.style === "rock") {
-          // Peñasco escalable low-poly (icosaedro deformado facetado + losa superior musgosa a la altura exacta ph)
           rockPlatSeed += 17;
           addLowPolyIco(
             roomGroup,
             1.0,
             px,
-            by + ph * 0.42,
+            by + ph * 0.24,
             pz,
             sceneryMat,
             rockPlatSeed,
             1,
             0.22,
-            pw * 0.54,
-            ph * 0.62 + 0.25,
-            pd * 0.54,
+            pw * 0.55,
+            ph * 0.85 + 0.65,
+            pd * 0.55,
             true
           );
           addLowPolyIco(
@@ -2625,12 +2742,14 @@
             true
           );
         } else if (plat.style === "wood" || level.id === 3) {
+          const postH = ph + foundDepth;
           for (const [cx, cz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-            addCyl(roomGroup, 0.18, 0.22, ph + 0.5, px + cx * pw * 0.42, by + ph / 2 - 0.25, pz + cz * pd * 0.42, woodPlankMat, 8);
+            addCyl(roomGroup, 0.18, 0.24, postH, px + cx * pw * 0.42, by + ph - postH / 2, pz + cz * pd * 0.42, woodPlankMat, 8);
           }
           addBox(roomGroup, pw + 0.14, 0.26, pd + 0.14, px, by + ph - 0.13, pz, woodPlankMat);
         } else {
-          addBox(roomGroup, pw, ph + 0.4, pd, px, by + ph / 2 - 0.2, pz, obsMat);
+          const totalH = ph + foundDepth;
+          addBox(roomGroup, pw, totalH, pd, px, by + ph - totalH / 2, pz, obsMat);
           addBox(roomGroup, pw + 0.22, 0.18, pd + 0.22, px, by + ph - 0.09, pz, level.id === 1 ? mossMat : trimMat);
           if (ph >= 1.4) {
             for (const [cx, cz] of [[-1, -1], [1, -1]]) {
@@ -2644,31 +2763,38 @@
         const ox = to3DX(obs.x + obs.w / 2), oz = to3DZ(obs.y + obs.h / 2);
         const ow = obs.w * S, od = obs.h * S, oh = obs.h3D || 1.65;
         const by = obs.baseY || 0;
-        addBox(roomGroup, ow, oh + 0.4, od, ox, by + oh / 2 - 0.2, oz, obsMat);
+        const totalH = oh + foundDepth;
+        addBox(roomGroup, ow, totalH, od, ox, by + oh - totalH / 2, oz, obsMat);
         addBox(roomGroup, ow + 0.18, 0.22, od + 0.18, ox, by + oh - 0.11, oz, trimMat);
       }
 
-      // Cajas rompibles 3D en los campamentos
+      // Cajas rompibles 3D asentadas sobre la cota mínima de sus esquinas para no flotar en cuestas
       const crateMat = new THREE.MeshStandardMaterial({ map: woodCrateTex, roughness: 0.85, metalness: 0.05 });
       for (const c of room.crates) {
         const cx3 = to3DX(c.x + c.w / 2), cz3 = to3DZ(c.y + c.h / 2);
-        const by = c.baseY || 0;
-        const cm = addBox(roomGroup, c.w * S, 1.25, c.h * S, cx3, by + 0.62, cz3, crateMat);
+        const hw = (c.w * S) * 0.45, hd = (c.h * S) * 0.45;
+        const minCornerY = Math.min(
+          c.baseY || 0,
+          getTerrainHeight3D(cx3 - hw, cz3 - hd),
+          getTerrainHeight3D(cx3 + hw, cz3 + hd)
+        );
+        const crateH = (c.baseY || 0) + 1.25 - minCornerY;
+        const cm = addBox(roomGroup, c.w * S, crateH, c.h * S, cx3, minCornerY + crateH / 2, cz3, crateMat);
         c.mesh = cm;
         roomCrateMeshes.push(cm);
       }
 
-      // Sitio de Gracia 3D en mundo abierto
+      // Sitio de Gracia 3D en mundo abierto (con base hundida en el terreno)
       if (room.shrinePos) {
         const sx = to3DX(room.shrinePos.x), sz = to3DZ(room.shrinePos.y);
         const sy = getTerrainHeight3D(sx, sz);
         roomShrineMesh = new THREE.Group();
         roomShrineMesh.position.set(sx, sy, sz);
-        addCyl(roomShrineMesh, 1.35, 1.55, 0.45, 0, 0.22, 0, makeMat(0x3a4756));
+        addCyl(roomShrineMesh, 1.35, 1.65, 0.85, 0, 0.04, 0, trimMat);
         const water = addCyl(roomShrineMesh, 1.0, 1.0, 0.52, 0, 0.26, 0, makeMat(0xffd966, 0.15, 0.2, 0xffcc44, 1.5));
         const graceBeam = new THREE.Mesh(
           new THREE.CylinderGeometry(0.16, 0.58, 12, 12, 1, true),
-          new THREE.MeshBasicMaterial({ color: 0xffe07d, transparent: true, opacity: 0.36, side: THREE.DoubleSide })
+          new THREE.MeshBasicMaterial({ color: 0xffe07d, transparent: true, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false })
         );
         graceBeam.position.y = 6.2;
         roomShrineMesh.add(graceBeam);
@@ -2679,7 +2805,7 @@
         roomGroup.add(roomShrineMesh);
       }
 
-      // Caballo Brego esperando justo al lado de Aragorn al comenzar para cabalgar por el mundo abierto
+      // Caballo Brego esperando justo al lado de Aragorn al comenzar
       if (room.horsePickup && !room.horsePickup.collected) {
         const hx = to3DX(room.horsePickup.x), hz = to3DZ(room.horsePickup.y);
         const hy = Math.max(WATER_Y - 0.12, getTerrainHeight3D(hx, hz));
@@ -2687,11 +2813,12 @@
         roomHorseMesh.position.set(hx, hy, hz);
         roomHorseMesh.rotation.y = -0.5;
         const ring = new THREE.Mesh(
-          new THREE.RingGeometry(1.5, 1.85, 24),
-          new THREE.MeshBasicMaterial({ color: 0xffd95a, side: THREE.DoubleSide })
+          new THREE.RingGeometry(1.5, 1.85, 28),
+          new THREE.MeshBasicMaterial({ color: 0xffd95a, side: THREE.DoubleSide, transparent: true, opacity: 0.85, depthWrite: false })
         );
         ring.rotation.x = -Math.PI / 2;
-        ring.position.y = 0.18;
+        ring.position.y = Math.max(0.16, WATER_Y - hy + 0.05);
+        ring.renderOrder = 3;
         roomHorseMesh.add(ring);
         roomGroup.add(roomHorseMesh);
       }
@@ -2856,6 +2983,7 @@
       gameState = "levelup";
       aragorn.isBlocking = false;
       aragorn.isChargingBow = false;
+      aragorn.isAimingBow = false;
       aragorn.bowCharge = 0;
       if (document.pointerLockElement === stage) document.exitPointerLock();
     }
@@ -2992,6 +3120,7 @@
       const room = getCurrentRoom();
       for (const orc of room.orcs) {
         orc.mesh = createEnemy3D(orc);
+        addContactShadow(orc.mesh, orc.role === "mumakil" ? 2.4 : orc.role === "balrog" ? 1.85 : orc.isBoss ? 1.25 : 0.82);
         const oy = Math.max(WATER_Y - 0.14, getTerrainHeight2D(orc.x, orc.y));
         orc.mesh.position.set(to3DX(orc.x), oy, to3DZ(orc.y));
         entityGroup.add(orc.mesh);
@@ -3189,6 +3318,7 @@
         shopMessageTimer = 5;
         aragorn.isBlocking = false;
         aragorn.isChargingBow = false;
+        aragorn.isAimingBow = false;
         aragorn.bowCharge = 0;
         return;
       }
@@ -3227,6 +3357,7 @@
       aragorn.isHeavyAttack = false;
       aragorn.arrows = CONFIG.startingArrows;
       aragorn.isChargingBow = false;
+      aragorn.isAimingBow = false;
       aragorn.bowCharge = 0;
       aragorn.dashTimer = 0;
       aragorn.z = 0; aragorn.vz = 0; aragorn.grounded = true; aragorn.groundZ = 0;
@@ -3266,10 +3397,11 @@
     function spawnWaterOrAirRing(x, y, worldY, colorHex = 0xdbeeff, maxScale = 2.4) {
       const m = new THREE.Mesh(
         new THREE.RingGeometry(0.42, 0.62, 20),
-        new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.72 })
+        new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.72, depthWrite: false })
       );
       m.rotation.x = -Math.PI / 2;
       m.position.set(to3DX(x), worldY, to3DZ(y));
+      m.renderOrder = 3;
       fxGroup.add(m);
       waterRipples.push({ mesh: m, timer: 0.55, maxTimer: 0.55, maxScale });
     }
@@ -3341,6 +3473,7 @@
       aragorn.weapon = aragorn.weapon === "sword" ? "bow" : "sword";
       aragorn.isBlocking = false;
       aragorn.isChargingBow = false;
+      aragorn.isAimingBow = false;
       aragorn.bowCharge = 0;
     }
 
@@ -3449,18 +3582,206 @@
       return m;
     }
 
+    // Modelo 3D detallado de flecha élfica/montaraz (astil de madera, punta de acero, plumas blancas y estela dorada si es crítico)
+    function createArrow3DMesh(isCrit) {
+      const grp = new THREE.Group();
+      const shaftMat = makeMat(isCrit ? 0xffe89e : 0x7c5836, 0.6, 0.1, isCrit ? 0xffb703 : 0x000000, isCrit ? 0.55 : 0);
+      const tipMat = makeMat(0xf0f6fc, 0.18, 0.92, isCrit ? 0xffe066 : 0x9ec5fe, isCrit ? 0.8 : 0.25);
+      const featherMat = makeMat(isCrit ? 0xfff3bf : 0xe9f2fa, 0.6, 0.05, isCrit ? 0xffd166 : 0xffffff, isCrit ? 0.45 : 0.15);
+
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 1.32, 6), shaftMat);
+      shaft.rotation.x = Math.PI / 2;
+      grp.add(shaft);
+
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.058, 0.24, 6), tipMat);
+      tip.rotation.x = Math.PI / 2;
+      tip.position.z = 0.74;
+      grp.add(tip);
+
+      const f1 = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.13, 0.24), featherMat);
+      f1.position.z = -0.54;
+      grp.add(f1);
+      const f2 = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.014, 0.24), featherMat);
+      f2.position.z = -0.54;
+      grp.add(f2);
+
+      fxGroup.add(grp);
+      return grp;
+    }
+
+    function getEnemyChestHeight3D(orc) {
+      if (orc.role === "mumakil") return 3.0;
+      if (orc.role === "balrog") return 2.8;
+      if (orc.role === "fell_beast") return 2.9;
+      if (orc.role === "black_rider") return 2.1;
+      if (orc.role === "warg") return 0.95;
+      return 1.38;
+    }
+
+    // Calcula el punto 3D exacto bajo la cruceta central (con convergencia desde el arco de Aragorn y asistencia magnética suave a enemigos)
+    const bowRayPt = new THREE.Vector3();
+    const bowEnemyPt = new THREE.Vector3();
+    const bowClosestPt = new THREE.Vector3();
+    let currentBowAimInfo = null;
+
+    function computeBowAim3D(chargeRatio = 1) {
+      const room = getCurrentRoom();
+      const ndc = camState.pointerLocked
+        ? { x: 0, y: 0 }
+        : {
+            x: ((mouse.screenX || CONFIG.width / 2) / CONFIG.width) * 2 - 1,
+            y: -((mouse.screenY || CONFIG.height / 2) / CONFIG.height) * 2 + 1
+          };
+      raycaster.setFromCamera(ndc, camera);
+      const ray = raycaster.ray;
+
+      const startX = to3DX(aragorn.x);
+      const startZ = to3DZ(aragorn.y);
+      const startY = aragorn.z + (aragorn.mounted ? 2.95 : 1.54);
+
+      const arrowSpeed2D = (520 + (1080 - 520) * chargeRatio) * (1 + aragorn.upgrades.bowCharge * 0.12);
+      const speed3D = arrowSpeed2D * S;
+      const grav3D = 5.2 * (1 - chargeRatio * 0.58);
+
+      let targetOrc = null;
+      let target3D = null;
+
+      // 1. Si el jugador fijó objetivo con F / Tab, apunta directo a su torso con ligera predicción de movimiento
+      if (lockedTarget && room && room.orcs.includes(lockedTarget) && lockedTarget.hp > 0) {
+        targetOrc = lockedTarget;
+      } else if (room) {
+        // 2. Asistencia magnética suave sobre la cruceta: detecta enemigos cercanos al rayo central de la mira
+        let bestScore = Infinity;
+        for (const orc of room.orcs) {
+          if (orc.hp <= 0) continue;
+          const ox = to3DX(orc.x), oz = to3DZ(orc.y);
+          const oy = Math.max(WATER_Y - 0.14, getTerrainHeight3D(ox, oz)) + getEnemyChestHeight3D(orc);
+          bowEnemyPt.set(ox, oy, oz);
+          const tAlong = bowEnemyPt.clone().sub(ray.origin).dot(ray.direction);
+          if (tAlong < 1.2 || tAlong > 72) continue;
+          ray.closestPointToPoint(bowEnemyPt, bowClosestPt);
+          const perpDist = bowClosestPt.distanceTo(bowEnemyPt);
+          const hitConeR = (orc.radius * S) * 1.45 + 0.56 + tAlong * 0.016;
+          if (perpDist <= hitConeR) {
+            const score = (perpDist / hitConeR) * 18 + tAlong * 0.18;
+            if (score < bestScore) {
+              bestScore = score;
+              targetOrc = orc;
+            }
+          }
+        }
+      }
+
+      if (targetOrc) {
+        const ox = to3DX(targetOrc.x), oz = to3DZ(targetOrc.y);
+        const oy = Math.max(WATER_Y - 0.14, getTerrainHeight3D(ox, oz)) + getEnemyChestHeight3D(targetOrc);
+        const estDist = Math.hypot(ox - startX, oy - startY, oz - startZ);
+        const leadT = Math.min(0.65, estDist / Math.max(12, speed3D)) * 0.42;
+        target3D = new THREE.Vector3(
+          ox + (targetOrc.vx || 0) * S * leadT,
+          oy,
+          oz + (targetOrc.vy || 0) * S * leadT
+        );
+      } else {
+        // 3. Revisa cajas rompibles cercanas al rayo o intersecta el terreno 3D real bajo la cruceta
+        if (room) {
+          for (const c of room.crates) {
+            const cx3 = to3DX(c.x + c.w / 2), cz3 = to3DZ(c.y + c.h / 2);
+            const cy3 = (c.baseY || 0) + 0.65;
+            bowEnemyPt.set(cx3, cy3, cz3);
+            const tAlong = bowEnemyPt.clone().sub(ray.origin).dot(ray.direction);
+            if (tAlong > 1.2 && tAlong < 55) {
+              ray.closestPointToPoint(bowEnemyPt, bowClosestPt);
+              if (bowClosestPt.distanceTo(bowEnemyPt) < 1.05) {
+                target3D = bowEnemyPt.clone();
+                break;
+              }
+            }
+          }
+        }
+        if (!target3D) {
+          // Marcha a lo largo del rayo 3D para hallar el punto exacto donde la cruceta toca colinas, suelo o agua
+          let hitD = null;
+          for (let d = 2.5; d <= 68; d += 0.65) {
+            ray.at(d, bowRayPt);
+            const terrH = Math.max(WATER_Y, getTerrainHeight3D(bowRayPt.x, bowRayPt.z));
+            if (bowRayPt.y <= terrH + 0.05) {
+              // Refinamiento fino entre d - 0.65 y d
+              let lo = d - 0.65, hi = d;
+              for (let k = 0; k < 5; k++) {
+                const mid = (lo + hi) * 0.5;
+                ray.at(mid, bowRayPt);
+                if (bowRayPt.y <= Math.max(WATER_Y, getTerrainHeight3D(bowRayPt.x, bowRayPt.z)) + 0.02) hi = mid;
+                else lo = mid;
+              }
+              hitD = (lo + hi) * 0.5;
+              break;
+            }
+          }
+          target3D = new THREE.Vector3();
+          ray.at(hitD !== null ? hitD : 54, target3D);
+          if (hitD !== null) {
+            target3D.y = Math.max(WATER_Y + 0.06, getTerrainHeight3D(target3D.x, target3D.z) + 0.08);
+          }
+        }
+      }
+
+      // Vector 3D convergido desde la mano de Aragorn hasta el objetivo exacto de la cruceta (compensa caída por gravedad)
+      let dx3 = target3D.x - startX;
+      let dy3 = target3D.y - startY;
+      let dz3 = target3D.z - startZ;
+      const horiz3 = Math.hypot(dx3, dz3);
+      if (horiz3 < 0.8) {
+        const fwdX = Math.sin(camState.yaw), fwdZ = -Math.cos(camState.yaw);
+        dx3 = fwdX * 12;
+        dz3 = fwdZ * 12;
+      }
+      const dist3D = Math.max(1.0, Math.hypot(dx3, dy3, dz3));
+      const flightT = dist3D / speed3D;
+      const vx3 = dx3 / flightT;
+      const vz3 = dz3 / flightT;
+      const vy3 = dy3 / flightT + 0.5 * grav3D * flightT;
+
+      const aimAngle2D = Math.atan2(to2DY(startZ + dz3) - aragorn.y, to2DX(startX + dx3) - aragorn.x);
+      const muzzleX = startX + (dx3 / dist3D) * 0.85;
+      const muzzleY = startY;
+      const muzzleZ = startZ + (dz3 / dist3D) * 0.85;
+
+      return {
+        muzzleX, muzzleY, muzzleZ,
+        target3D, targetOrc,
+        vx3, vy3, vz3, grav3D, flightT,
+        aimAngle2D, arrowSpeed2D
+      };
+    }
+
     function fireArrow() {
       if (gameState !== "playing" || aragorn.arrows <= 0) return;
       const ratio = Math.min(aragorn.bowCharge / getBowMaxCharge(), 1);
-      const speed = (CONFIG.arrowMinSpeed + (CONFIG.arrowMaxSpeed - CONFIG.arrowMinSpeed) * ratio) * (1 + aragorn.upgrades.bowCharge * 0.12);
-      const a = aragorn.aimAngle;
-      const sx = aragorn.x + Math.cos(a) * 20;
-      const sy = aragorn.y + Math.sin(a) * 20;
+      const aim = computeBowAim3D(ratio);
+      aragorn.aimAngle = aim.aimAngle2D;
+      const isCrit = ratio >= 0.88;
+      const mesh = createArrow3DMesh(isCrit);
+      mesh.position.set(aim.muzzleX, aim.muzzleY, aim.muzzleZ);
+      mesh.lookAt(aim.muzzleX + aim.vx3, aim.muzzleY + aim.vy3, aim.muzzleZ + aim.vz3);
+
       arrows.push({
-        x: sx, y: sy, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed,
-        damage: Math.round(18 + 34 * ratio + (aragorn.level - 1) * 4 + aragorn.upgrades.attack * 6),
-        isCrit: ratio >= 0.88, active: true, h: aragorn.z,
-        mesh: createProjectileMesh(ratio >= 0.88 ? 0xffe066 : 0xe6eef8, 1.3)
+        x: to2DX(aim.muzzleX),
+        y: to2DY(aim.muzzleZ),
+        x3: aim.muzzleX,
+        y3: aim.muzzleY,
+        z3: aim.muzzleZ,
+        vx: aim.vx3 / S,
+        vy: aim.vz3 / S,
+        vx3: aim.vx3,
+        vy3: aim.vy3,
+        vz3: aim.vz3,
+        grav3D: aim.grav3D,
+        age: 0,
+        damage: Math.round(20 + 36 * ratio + (aragorn.level - 1) * 4 + aragorn.upgrades.attack * 6),
+        isCrit,
+        active: true,
+        mesh
       });
       aragorn.arrows -= 1;
     }
@@ -3617,7 +3938,7 @@
         if (!lockedTarget) {
           camState.targetYaw += mx * MOUSE_YAW_SENS * camState.sensitivity;
         }
-        camState.targetPitch = Math.max(0.18, Math.min(0.56, camState.targetPitch + my * MOUSE_PITCH_SENS * camState.sensitivity));
+        camState.targetPitch = Math.max(0.08, Math.min(0.60, camState.targetPitch + my * MOUSE_PITCH_SENS * camState.sensitivity));
       } else if (gameState === "playing") {
         const ndcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
         const ndcY = -((e.clientY - rect.top) / rect.height) * 2 + 1;
@@ -3668,24 +3989,33 @@
         if (aragorn.weapon === "sword") {
           if (keys.shift) keys.shiftUsed = true;
           trySwordAttack(keys.shift);
-        } else if (aragorn.weapon === "bow" && aragorn.arrows > 0) {
-          aragorn.isChargingBow = true;
-          aragorn.bowCharge = 0;
+        } else if (aragorn.weapon === "bow") {
+          if (aragorn.arrows > 0) {
+            aragorn.isChargingBow = true;
+            aragorn.bowCharge = 0;
+          } else {
+            addFloatingText(aragorn.x, aragorn.y, "¡Sin flechas!", "#ff857a", 13);
+          }
         }
-      } else if (e.button === 2 && aragorn.weapon === "sword") {
-        if (!aragorn.isBlocking) aragorn.parryWindowTimer = 0.24; // Ventana de Parry Perfecto
-        aragorn.isBlocking = true;
+      } else if (e.button === 2) {
+        if (aragorn.weapon === "sword") {
+          if (!aragorn.isBlocking) aragorn.parryWindowTimer = 0.24; // Ventana de Parry Perfecto
+          aragorn.isBlocking = true;
+        } else if (aragorn.weapon === "bow") {
+          // Clic derecho con Arco: zoom de puntería fina sobre el hombro
+          aragorn.isAimingBow = true;
+        }
       }
     });
 
     window.addEventListener("mouseup", (e) => {
       if (e.button === 0 && aragorn.isChargingBow) { fireArrow(); aragorn.isChargingBow = false; aragorn.bowCharge = 0; }
-      else if (e.button === 2) aragorn.isBlocking = false;
+      else if (e.button === 2) { aragorn.isBlocking = false; aragorn.isAimingBow = false; }
     });
 
     window.addEventListener("blur", () => {
       keys.up = keys.down = keys.left = keys.right = keys.shift = keys.camLeft = keys.camRight = false;
-      aragorn.isBlocking = false; aragorn.isChargingBow = false; aragorn.bowCharge = 0;
+      aragorn.isBlocking = false; aragorn.isChargingBow = false; aragorn.isAimingBow = false; aragorn.bowCharge = 0;
     });
 
     // =========================================================================
@@ -3874,10 +4204,10 @@
       const gy = Math.max(WATER_Y + 0.04, getTerrainHeight2D(x, y));
       group.position.set(to3DX(x), gy + 0.1, to3DZ(y));
 
-      // Borde exterior que marca el alcance exacto del ataque
+      // Borde exterior que marca el alcance exacto del ataque (sin parpadeo de z-fighting)
       const ring = new THREE.Mesh(
         new THREE.RingGeometry(r3 - 0.16, r3, 32),
-        new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+        new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthWrite: false })
       );
       ring.rotation.x = -Math.PI / 2;
       group.add(ring);
@@ -3885,7 +4215,7 @@
       // Disco interior que se llena progresivamente hasta detonar
       const fill = new THREE.Mesh(
         new THREE.CircleGeometry(r3, 32),
-        new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.28 })
+        new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.28, depthWrite: false })
       );
       fill.rotation.x = -Math.PI / 2;
       fill.scale.set(0.05, 0.05, 1);
@@ -4081,11 +4411,20 @@
         aragorn.vy += (targetVy - aragorn.vy) * accel;
       }
 
-      // Orientación suave e inclinación natural al girar (turnLean)
+      // Orientación suave e inclinación natural al girar (con convergencia exacta 3D cuando usa el Arco)
       let turnDiff = 0;
-      if (lockedTarget) {
+      if (aragorn.weapon === "bow" && (aragorn.isChargingBow || aragorn.isAimingBow || !inp.moving)) {
+        const ratio = aragorn.isChargingBow ? Math.min(aragorn.bowCharge / getBowMaxCharge(), 1) : 0.75;
+        currentBowAimInfo = computeBowAim3D(ratio);
+        let diff = currentBowAimInfo.aimAngle2D - aragorn.aimAngle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        aragorn.aimAngle = (aragorn.isChargingBow || aragorn.isAimingBow)
+          ? currentBowAimInfo.aimAngle2D
+          : aragorn.aimAngle + diff * Math.min(1, dt * 16);
+      } else if (lockedTarget) {
         aragorn.aimAngle = Math.atan2(lockedTarget.y - aragorn.y, lockedTarget.x - aragorn.x);
-      } else if (aragorn.isChargingBow || aragorn.isBlocking) {
+      } else if (aragorn.isBlocking) {
         aragorn.aimAngle = getFreeAimAngle();
       } else if (inp.moving && aragorn.swordTimer <= 0 && aragorn.dashTimer <= 0) {
         const targetAng = Math.atan2(inp.dy, inp.dx);
@@ -4094,6 +4433,11 @@
         while (diff < -Math.PI) diff += Math.PI * 2;
         turnDiff = diff;
         aragorn.aimAngle += diff * Math.min(1, dt * (aragorn.mounted ? 10 : 14));
+      }
+      if (aragorn.weapon === "bow" && inp.moving && !aragorn.isChargingBow && !aragorn.isAimingBow) {
+        currentBowAimInfo = computeBowAim3D(0.75);
+      } else if (aragorn.weapon !== "bow") {
+        currentBowAimInfo = null;
       }
       const targetLean = Math.max(-0.22, Math.min(0.22, -turnDiff * (aragorn.mounted ? 0.28 : 0.16)));
       aragorn.turnLean = (aragorn.turnLean || 0) + (targetLean - (aragorn.turnLean || 0)) * Math.min(1, dt * 10);
@@ -4349,28 +4693,72 @@
         return false;
       };
 
-      // Flechas de Aragorn
+      // Flechas 3D reales de Aragorn (trayectoria balística 3D con altura, orientación pitch/yaw e impacto en terreno)
       for (let i = arrows.length - 1; i >= 0; i--) {
         const a = arrows[i];
-        a.x += a.vx * dt; a.y += a.vy * dt;
-        a.mesh.position.set(to3DX(a.x), 1.4 + (a.h || 0), to3DZ(a.y));
-        a.mesh.rotation.y = Math.atan2(a.vx, a.vy);
+        a.age = (a.age || 0) + dt;
+        a.vy3 -= (a.grav3D || 3.2) * dt;
+        a.x3 += a.vx3 * dt;
+        a.y3 += a.vy3 * dt;
+        a.z3 += a.vz3 * dt;
+        a.x = to2DX(a.x3);
+        a.y = to2DY(a.z3);
+
+        a.mesh.position.set(a.x3, a.y3, a.z3);
+        a.mesh.lookAt(a.x3 + a.vx3, a.y3 + a.vy3, a.z3 + a.vz3);
 
         let remove = false;
         for (let j = room.orcs.length - 1; j >= 0; j--) {
           const orc = room.orcs[j];
-          if (Math.hypot(a.x - orc.x, a.y - orc.y) < orc.radius + 12) {
-            const l = Math.hypot(a.vx, a.vy) || 1;
-            if (damageOrc(orc, a.damage, a.vx / l, a.vy / l, 175, "arrow", a.isCrit)) room.orcs.splice(j, 1);
-            remove = true; break;
+          if (Math.hypot(a.x - orc.x, a.y - orc.y) < orc.radius + 15) {
+            const oy = Math.max(WATER_Y - 0.14, getTerrainHeight2D(orc.x, orc.y));
+            const enemyTop = oy + (orc.role === "mumakil" ? 6.2 : orc.role === "balrog" ? 5.6 : orc.role === "fell_beast" ? 5.2 : orc.role === "black_rider" ? 4.0 : 2.65);
+            if (a.y3 >= oy - 0.45 && a.y3 <= enemyTop + 0.65) {
+              const l = Math.hypot(a.vx, a.vy) || 1;
+              if (damageOrc(orc, a.damage, a.vx / l, a.vy / l, 185, "arrow", a.isCrit, a.isCrit ? 28 : 16)) room.orcs.splice(j, 1);
+              remove = true;
+              break;
+            }
           }
         }
         if (!remove) {
           for (let c = room.crates.length - 1; c >= 0; c--) {
-            if (circleRectCollision(a.x, a.y, 5, room.crates[c])) { breakCrate(room, c); remove = true; break; }
+            const cr = room.crates[c];
+            if (circleRectCollision(a.x, a.y, 7, cr) && a.y3 <= (cr.baseY || 0) + 1.55) {
+              breakCrate(room, c);
+              remove = true;
+              break;
+            }
           }
         }
-        if (!remove && hitWalls(a.x, a.y, a.h || 0)) remove = true;
+        // Colisión 3D real contra muros/plataformas y contra la superficie de las colinas
+        if (!remove) {
+          const terrH = Math.max(WATER_Y - 0.05, getTerrainHeight3D(a.x3, a.z3));
+          if (a.y3 <= terrH + 0.04 || a.age > 3.4) {
+            spawnParticles(a.x, a.y, 5, a.y3 <= WATER_Y + 0.05 ? ["#dbeeff", "#ffffff"] : ["#c8b898", "#8f7e63"]);
+            remove = true;
+          } else if (
+            a.x < CONFIG.wallThickness || a.x > CONFIG.worldWidth - CONFIG.wallThickness ||
+            a.y < CONFIG.wallThickness || a.y > CONFIG.worldHeight - CONFIG.wallThickness
+          ) {
+            remove = true;
+          } else {
+            for (const o of room.obstacles) {
+              if (a.y3 < (o.baseY || 0) + (o.h3D || 1.65) && circleRectCollision(a.x, a.y, 4, o)) {
+                spawnParticles(a.x, a.y, 5, ["#d8e2ec", "#9aa5b1"]);
+                remove = true; break;
+              }
+            }
+            if (!remove) {
+              for (const p of (room.platforms || [])) {
+                if (a.y3 < (p.baseY || 0) + p.h3D && circleRectCollision(a.x, a.y, 4, p)) {
+                  spawnParticles(a.x, a.y, 5, ["#d8e2ec", "#9aa5b1"]);
+                  remove = true; break;
+                }
+              }
+            }
+          }
+        }
         if (remove) { fxGroup.remove(a.mesh); arrows.splice(i, 1); }
       }
 
@@ -4713,13 +5101,18 @@
       }
       posAttr.needsUpdate = true;
 
-      // Posición 3D de Aragorn, sombras solares doradas de atardecer y bóveda celeste infinita
+      // Corriente suave del agua y posición estabilizada de la cámara de sombras (evita el parpadeo/shimmering al caminar o saltar)
+      sharedWaterBumpTex.offset.x = (sharedWaterBumpTex.offset.x + dt * 0.022) % 1;
+      sharedWaterBumpTex.offset.y = (sharedWaterBumpTex.offset.y + dt * 0.015) % 1;
+
       const ax = to3DX(aragorn.x), az = to3DZ(aragorn.y);
       heroLight.position.set(ax, 3.6 + aragorn.z, az);
       skyGroup.position.set(ax, 0, az);
       ambParticles.position.set(ax, Math.max(0, aragorn.z * 0.5), az);
-      dirLight.position.set(ax - 34, 29, az - 40);
-      dirLight.target.position.set(ax, aragorn.z, az);
+      const snapX = Math.round(ax / 1.5) * 1.5;
+      const snapZ = Math.round(az / 1.5) * 1.5;
+      dirLight.position.set(snapX - 28, 40, snapZ - 34);
+      dirLight.target.position.set(snapX, 0, snapZ);
       dirLight.target.updateMatrixWorld();
 
       camState.zSmooth += (aragorn.z - camState.zSmooth) * Math.min(1, dt * 6.5);
@@ -4741,20 +5134,20 @@
       camState.pitch += (camState.targetPitch - camState.pitch) * Math.min(1, dt * 10.0);
 
       const isMovingNow = Math.hypot(aragorn.vx, aragorn.vy) > 30;
-      const isBowAim = aragorn.weapon === "bow" && aragorn.isChargingBow;
-      // FOV dinámico de velocidad al galopar con Brego o esprintar por el valle abierto
-      const targetFov = isBowAim ? 46 : (aragorn.mounted && isMovingNow ? 60 : (isSprintHeld() && isMovingNow ? 57.5 : 54));
+      const isBowAim = aragorn.weapon === "bow" && (aragorn.isChargingBow || aragorn.isAimingBow);
+      // FOV dinámico: zoom cómodo al apuntar con el arco, amplitud al galopar con Brego
+      const targetFov = isBowAim ? 43.5 : (aragorn.mounted && isMovingNow ? 60 : (isSprintHeld() && isMovingNow ? 57.5 : 54));
       if (Math.abs(camera.fov - targetFov) > 0.05) {
-        camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 5.5);
+        camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 6.5);
         camera.updateProjectionMatrix();
       }
 
       const fwdX = Math.sin(camState.yaw), fwdZ = -Math.cos(camState.yaw);
       const rgtX = Math.cos(camState.yaw), rgtZ = Math.sin(camState.yaw);
-      const targetDist = isBowAim ? 7.0 : (aragorn.mounted ? 11.4 : camState.dist);
+      const targetDist = isBowAim ? 6.4 : (aragorn.mounted ? 11.4 : camState.dist);
       const horizDist = targetDist * Math.cos(camState.pitch);
-      const camY = (aragorn.mounted ? 3.1 : 2.35) + camState.zSmooth * 0.92 + targetDist * Math.sin(camState.pitch);
-      const shoulderOffset = isBowAim ? 1.25 : 0.36;
+      const camY = (aragorn.mounted ? 3.1 : 2.32) + camState.zSmooth * 0.92 + targetDist * Math.sin(camState.pitch);
+      const shoulderOffset = isBowAim ? 1.05 : 0.36;
 
       const desiredPos = new THREE.Vector3(
         ax - fwdX * horizDist + rgtX * shoulderOffset,
@@ -4769,9 +5162,11 @@
       const terrUnderCam = Math.max(WATER_Y, getTerrainHeight3D(desiredPos.x, desiredPos.z));
       desiredPos.y = Math.max(terrUnderCam + 1.35, desiredPos.y);
 
-      let lookX = ax + fwdX * (isBowAim ? 14 : 6.2) + rgtX * (isBowAim ? 0.8 : 0);
-      let lookY = (aragorn.mounted ? 2.55 : 1.95) + camState.zSmooth * 0.92;
-      let lookZ = az + fwdZ * (isBowAim ? 14 : 6.2) + rgtZ * (isBowAim ? 0.8 : 0);
+      const lookDist = isBowAim ? 18.0 : 6.8;
+      const pitchLookOffset = (0.30 - camState.pitch) * (isBowAim ? 19.5 : 6.2);
+      let lookX = ax + fwdX * lookDist + rgtX * (isBowAim ? 0.98 : 0);
+      let lookY = (aragorn.mounted ? 2.55 : 1.88) + camState.zSmooth * 0.92 + pitchLookOffset;
+      let lookZ = az + fwdZ * lookDist + rgtZ * (isBowAim ? 0.98 : 0);
       if (lockedTarget && lockedTarget.hp > 0) {
         const tx = to3DX(lockedTarget.x), tz = to3DZ(lockedTarget.y);
         const ty = Math.max(WATER_Y, getTerrainHeight3D(tx, tz));
@@ -4848,6 +5243,24 @@
       } else if (aragorn.isBlocking) {
         u.armPivot.rotation.y = -0.85;
         u.armPivot.rotation.x = -0.25;
+      } else if (aragorn.weapon === "bow") {
+        // Anima la postura del brazo del arco, la cuerda tensándose y la flecha colocada
+        const drawRatio = aragorn.isChargingBow ? Math.min(aragorn.bowCharge / getBowMaxCharge(), 1) : 0;
+        u.armPivot.rotation.y = 0;
+        u.armPivot.rotation.x = (aragorn.isChargingBow || aragorn.isAimingBow) ? -(0.30 - camState.pitch) * 0.75 : 0.08;
+        if (u.nockedArrow) {
+          u.nockedArrow.visible = aragorn.arrows > 0 && (aragorn.isChargingBow || aragorn.isAimingBow);
+          const pullX = -drawRatio * 0.46;
+          u.nockedArrow.position.x = pullX;
+          const ang = Math.atan2(-pullX, 0.81);
+          const lenScale = Math.hypot(0.81, pullX) / 0.81;
+          u.bowStringTop.position.set(pullX * 0.5, 0.41, 0);
+          u.bowStringTop.rotation.z = ang;
+          u.bowStringTop.scale.y = lenScale;
+          u.bowStringBot.position.set(pullX * 0.5, -0.41, 0);
+          u.bowStringBot.rotation.z = -ang;
+          u.bowStringBot.scale.y = lenScale;
+        }
       } else {
         u.armPivot.rotation.y = 0;
         u.armPivot.rotation.x = 0;
@@ -4986,19 +5399,105 @@
         }
       }
 
-      // Mira de 3ª persona al apuntar con el Arco
+      // Mira de precisión 3D para el Arco: punto central exacto, asistencia sobre objetivo, anillo de carga y arco de trayectoria
       if (aragorn.weapon === "bow" && gameState === "playing") {
-        const cx = CONFIG.width / 2, cy = CONFIG.height / 2;
-        const spread = aragorn.isChargingBow ? Math.max(4, 16 - (aragorn.bowCharge / getBowMaxCharge()) * 12) : 14;
+        const chargeRatio = aragorn.isChargingBow ? Math.min(aragorn.bowCharge / getBowMaxCharge(), 1) : 0;
+        const aimInfo = computeBowAim3D(aragorn.isChargingBow ? chargeRatio : 0.75);
+        const cx = camState.pointerLocked ? CONFIG.width / 2 : (mouse.screenX || CONFIG.width / 2);
+        const cy = camState.pointerLocked ? CONFIG.height / 2 : (mouse.screenY || CONFIG.height / 2);
+        const hasTarget = Boolean(aimInfo.targetOrc);
+        const isCritReady = aragorn.isChargingBow && chargeRatio >= 0.88;
+
         ctx.save();
-        ctx.strokeStyle = aragorn.isChargingBow ? "#ffe066" : "rgba(235, 242, 250, 0.72)";
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        ctx.moveTo(cx - spread - 7, cy); ctx.lineTo(cx - spread, cy);
-        ctx.moveTo(cx + spread, cy); ctx.lineTo(cx + spread + 7, cy);
-        ctx.moveTo(cx, cy - spread - 7); ctx.lineTo(cx, cy - spread);
-        ctx.moveTo(cx, cy + spread); ctx.lineTo(cx, cy + spread + 7);
-        ctx.stroke();
+
+        // Guía de trayectoria balística 3D proyectada cuando estás tensando el arco o haciendo zoom con clic derecho
+        if ((aragorn.isChargingBow || aragorn.isAimingBow) && aragorn.arrows > 0) {
+          const steps = 14;
+          const pts = [];
+          for (let s = 1; s <= steps; s++) {
+            const t = (aimInfo.flightT * s) / steps;
+            const px3 = aimInfo.muzzleX + aimInfo.vx3 * t;
+            const py3 = aimInfo.muzzleY + aimInfo.vy3 * t - 0.5 * aimInfo.grav3D * t * t;
+            const pz3 = aimInfo.muzzleZ + aimInfo.vz3 * t;
+            const sp = project3DToScreen(px3, py3, pz3);
+            if (sp.visible) pts.push(sp);
+          }
+          if (pts.length >= 2) {
+            ctx.strokeStyle = isCritReady ? "rgba(255, 232, 120, 0.72)" : (hasTarget ? "rgba(255, 130, 110, 0.62)" : "rgba(235, 242, 250, 0.45)");
+            ctx.lineWidth = isCritReady ? 2.2 : 1.6;
+            ctx.setLineDash([5, 5]);
+            ctx.beginPath();
+            ctx.moveTo(pts[0].x, pts[0].y);
+            for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k].x, pts[k].y);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Anillo de impacto en el punto 3D exacto donde caerá la flecha
+            const endSp = pts[pts.length - 1];
+            ctx.strokeStyle = hasTarget ? "#ff6b5b" : (isCritReady ? "#ffe066" : "rgba(255, 240, 195, 0.75)");
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.arc(endSp.x, endSp.y, hasTarget ? 8 : 5, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+
+        // Punto central de puntería + cruceta dinámica que se cierra al tensar
+        const spread = aragorn.isChargingBow ? Math.max(5, 18 - chargeRatio * 13) : (aragorn.isAimingBow ? 9 : 14);
+        const mainCol = hasTarget ? "#ff7666" : (isCritReady ? "#ffe680" : (aragorn.isChargingBow ? "#ffd166" : "rgba(238, 244, 252, 0.85)"));
+
+        // Anillo circular de carga alrededor de la mira
+        if (aragorn.isChargingBow) {
+          ctx.strokeStyle = "rgba(12, 16, 22, 0.65)";
+          ctx.lineWidth = 3.6;
+          ctx.beginPath(); ctx.arc(cx, cy, 17, 0, Math.PI * 2); ctx.stroke();
+
+          ctx.strokeStyle = isCritReady ? "#fff0a6" : (hasTarget ? "#ff7b6b" : "#e6b84c");
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.arc(cx, cy, 17, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * chargeRatio);
+          ctx.stroke();
+        }
+
+        // Brazos de la cruceta con sombra oscura para verse nítidos tanto sobre cielo claro como bosque oscuro
+        for (const [col, lw] of [["rgba(0, 0, 0, 0.65)", 3.4], [mainCol, 1.8]]) {
+          ctx.strokeStyle = col;
+          ctx.lineWidth = lw;
+          ctx.beginPath();
+          ctx.moveTo(cx - spread - 8, cy); ctx.lineTo(cx - spread, cy);
+          ctx.moveTo(cx + spread, cy); ctx.lineTo(cx + spread + 8, cy);
+          ctx.moveTo(cx, cy - spread - 8); ctx.lineTo(cx, cy - spread);
+          ctx.moveTo(cx, cy + spread); ctx.lineTo(cx, cy + spread + 8);
+          ctx.stroke();
+        }
+
+        // Punto central milimétrico
+        ctx.fillStyle = "rgba(0, 0, 0, 0.75)";
+        ctx.beginPath(); ctx.arc(cx, cy, 3.2, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = hasTarget ? "#ff5c4d" : "#fff7d6";
+        ctx.beginPath(); ctx.arc(cx, cy, 2.1, 0, Math.PI * 2); ctx.fill();
+
+        // Corchetes de fijación cuando un enemigo entra en la mira
+        if (hasTarget) {
+          const b = 11;
+          ctx.strokeStyle = "#ff7666";
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(cx - b, cy - b + 4); ctx.lineTo(cx - b, cy - b); ctx.lineTo(cx - b + 4, cy - b);
+          ctx.moveTo(cx + b - 4, cy - b); ctx.lineTo(cx + b, cy - b); ctx.lineTo(cx + b, cy - b + 4);
+          ctx.moveTo(cx - b, cy + b - 4); ctx.lineTo(cx - b, cy + b); ctx.lineTo(cx - b + 4, cy + b);
+          ctx.moveTo(cx + b - 4, cy + b); ctx.lineTo(cx + b, cy + b); ctx.lineTo(cx + b, cy + b - 4);
+          ctx.stroke();
+        }
+
+        if (isCritReady) {
+          ctx.font = "700 11px 'Segoe UI', sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillStyle = "rgba(0,0,0,0.75)";
+          ctx.fillText("CRÍTICO", cx + 1, cy + 31);
+          ctx.fillStyle = "#ffe680";
+          ctx.fillText("CRÍTICO", cx, cy + 30);
+        }
         ctx.restore();
       }
 
@@ -5018,13 +5517,7 @@
         }
       }
 
-      if (aragorn.isChargingBow) {
-        const ratio = Math.min(aragorn.bowCharge / getBowMaxCharge(), 1);
-        ctx.fillStyle = "rgba(10, 16, 26, 0.85)";
-        ctx.fillRect(CONFIG.width / 2 - 34, CONFIG.height / 2 + 24, 68, 7);
-        ctx.fillStyle = ratio >= 1 ? "#fff1b8" : "#d9a441";
-        ctx.fillRect(CONFIG.width / 2 - 33, CONFIG.height / 2 + 25, 66 * ratio, 5);
-      }
+      // La barra de carga del arco ahora está integrada como anillo circular limpio alrededor de la cruceta
 
       for (const fx of effects) {
         const sp = project3DToScreen(to3DX(fx.x), fx.offsetY, to3DZ(fx.y));
