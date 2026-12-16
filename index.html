@@ -303,74 +303,76 @@
     }
 
     function getTerrainHeight3D(wx, wz) {
+      // Factor de explanada plana para Zona 1 (Entrada / Gracia: wz > 33) y Zona 3 (Arena del Jefe: wz < -27)
       if (activeBiomeType === "moria") {
-        // Gran sala subterránea de Khazad-dûm: nave central de losas casi planas, estrados laterales y altar elevado al Norte
-        let h = Math.sin(wx * 0.08) * Math.cos(wz * 0.08) * 0.07;
-        if (Math.abs(wx) > 33) {
-          const c = Math.min(1, (Math.abs(wx) - 33) / 26);
-          h += c * c * 2.8;
+        // Minas de Moria: suelo subterráneo de grandes losas oscuras en 3 salas conectadas
+        let h = Math.sin(wx * 0.08) * Math.cos(wz * 0.08) * 0.06;
+        if (wz < -26) {
+          // Zona 3: Gran Salón Rectangular del Jefe ligeramente elevado sobre escalinata enana
+          const f = Math.min(1, (-26 - wz) / 4.5);
+          h = h * (1 - f) + 0.65 * f;
+        } else if (wz > 33) {
+          // Zona 1: Vestíbulo seguro de la Gracia en Moria
+          const f = Math.min(1, (wz - 33) / 4.0);
+          h = h * (1 - f) + 0.22 * f;
         }
-        const dBossMoria = Math.hypot(wx, wz + 64);
-        if (dBossMoria < 24) {
-          const f = Math.min(1, Math.max(0, (24 - dBossMoria) / 9));
-          h = h * (1 - f) + 1.25 * f;
+        if (Math.abs(wx) > 29) {
+          const c = Math.min(1, (Math.abs(wx) - 29) / 22);
+          h += c * c * 3.2;
         }
         return h;
       }
 
       if (activeBiomeType === "ruinas" || activeBiomeType === "pelennor") {
-        // Terreno rocoso seco sin río de agua: colinas pedregosas, terrazas antiguas y colina de la Atalaya de Amon Sûl al Norte
-        let h = 0.18 + Math.sin(wx * 0.05) * Math.cos(wz * 0.048) * 0.72 + Math.sin(wx * 0.11 + wz * 0.08) * 0.22;
-        if (wx < -25) {
-          const c = Math.min(1, (-25 - wx) / 28);
+        // Nivel 2 Ruinas de Amon Sûl / Osgiliath: suelo seco de piedra y tierra oscura dividido en 3 salas
+        let h = 0.20 + Math.sin(wx * 0.055) * Math.cos(wz * 0.052) * 0.58 + Math.sin(wx * 0.11 + wz * 0.08) * 0.18;
+        const roadD = Math.abs(wx - Math.sin(wz * 0.04) * 3.2);
+        if (roadD < 5.2) {
+          const rf = 1 - roadD / 5.2;
+          h = h * (1 - rf * 0.65) + 0.24 * (rf * 0.65);
+        }
+        if (wz > 33) {
+          // Zona 1: Atrio tranquilo de entrada con el Punto de Gracia nivelado
+          const f = Math.min(1, (wz - 33) / 5.0);
+          h = h * (1 - f * 0.82) + 0.30 * (f * 0.82);
+        } else if (wz < -26) {
+          // Zona 3: Explanada circular elevada de la Atalaya del Jefe tras la Puerta de Niebla
+          const f = Math.min(1, (-26 - wz) / 5.5);
+          h = h * (1 - f * 0.90) + 1.10 * (f * 0.90);
+        }
+        if (Math.abs(wx) > 28) {
+          const c = Math.min(1, (Math.abs(wx) - 28) / 24);
           h += c * c * 3.8;
-        } else if (wx > 34) {
-          const c = Math.min(1, (wx - 34) / 30);
-          h += c * c * 2.8;
         }
-        // Calzada central ligeramente nivelada entre ruinas
-        const roadD = Math.abs(wx - Math.sin(wz * 0.04) * 5.0);
-        if (roadD < 5.5) {
-          const rf = 1 - roadD / 5.5;
-          h = h * (1 - rf * 0.55) + 0.25 * (rf * 0.55);
-        }
-        const dCampR = Math.hypot(wx - 4, wz - 20);
-        if (dCampR < 12) {
-          const f = 1 - dCampR / 12;
-          h = h * (1 - f * 0.7) + 0.42 * (f * 0.7);
-        }
-        const dBossR = Math.hypot(wx, wz + 64);
-        if (dBossR < 25) {
-          const f = Math.min(1, Math.max(0, (25 - dBossR) / 10));
-          h = h * (1 - f) + 1.65 * f;
-        }
-        return Math.max(0.04, h);
+        return Math.max(0.05, h);
       }
 
-      // Bioma Bosque (y Morgul / Mordor con río): colinas suaves + cauce serpenteante
-      let h = Math.sin(wx * 0.055) * Math.cos(wz * 0.052) * 0.95 + Math.sin(wx * 0.12 + wz * 0.09) * 0.32;
-      const riverCenter = 45 + Math.sin(wx * 0.055) * 6.5;
+      // Nivel 1 Bosque de los Montaraces (y niveles con río):
+      // Zona 1 (wz > 33) prado seco y seguro con Gracia; Zona 2 (wz entre -25 y 31) vado del río y bosque de emboscada; Zona 3 (wz < -27) claro circular del Jefe
+      let h = 0.28 + Math.sin(wx * 0.058) * Math.cos(wz * 0.054) * 0.68 + Math.sin(wx * 0.12 + wz * 0.09) * 0.22;
+      const riverCenter = 20.5 + Math.sin(wx * 0.07) * 2.4;
       const distRiver = Math.abs(wz - riverCenter);
-      if (distRiver < 16) {
-        const t = 1 - distRiver / 16;
-        h = h * (1 - t * 0.85) - t * t * 0.42;
+      if (distRiver < 8.5 && wz < 30.5 && wz > 9.5) {
+        const t = 1 - distRiver / 8.5;
+        h = h * (1 - t * 0.88) - t * t * 0.42;
       }
-      if (wx < -24) {
-        const c = Math.min(1, (-24 - wx) / 28);
+      const roadD = Math.abs(wx - Math.sin(wz * 0.04) * 3.2);
+      if (roadD < 4.8 && distRiver >= 6.5) {
+        const rf = 1 - roadD / 4.8;
+        h = h * (1 - rf * 0.55) + 0.32 * (rf * 0.55);
+      }
+      if (wz > 32.5) {
+        // Zona 1 siempre firme y seca por encima del río para descansar en la Gracia y montar a Brego
+        const f = Math.min(1, (wz - 32.5) / 5.0);
+        h = Math.max(0.24, h * (1 - f * 0.82) + 0.42 * (f * 0.82));
+      } else if (wz < -25.5) {
+        // Zona 3: Arena circular del Jefe amplia, seca y despejada
+        const f = Math.min(1, (-25.5 - wz) / 5.0);
+        h = Math.max(0.35, h * (1 - f * 0.90) + 0.95 * (f * 0.90));
+      }
+      if (Math.abs(wx) > 28) {
+        const c = Math.min(1, (Math.abs(wx) - 28) / 24);
         h += c * c * 4.2;
-      } else if (wx > 34) {
-        const c = Math.min(1, (wx - 34) / 32);
-        h += c * c * 3.0;
-      }
-      const dCamp = Math.hypot(wx - 4, wz - 20);
-      if (dCamp < 12) {
-        const f = 1 - dCamp / 12;
-        h = h * (1 - f * 0.7) + 0.45 * (f * 0.7);
-      }
-      const dBoss = Math.hypot(wx, wz + 64);
-      if (dBoss < 24) {
-        const f = Math.min(1, Math.max(0, (24 - dBoss) / 10));
-        h = h * (1 - f) + 1.45 * f;
       }
       return h;
     }
@@ -1068,12 +1070,36 @@
     // Luces puntuales dinámicas del bioma actual (hogueras, antorchas y braseros; viven dentro de grupoEscenario)
     const torchLights = [];
     const campBonfire3D = [
-      { x: 4, z: 20 },     // Campamento central sur
-      { x: -36, z: -4 },   // Campamento del flanco oeste
-      { x: 38, z: -10 },   // Campamento del flanco este
-      { x: 0, z: -50 }     // Entrada a la arena norte del Jefe
+      { x: 6.5, z: 14.5 },   // Zona 2: Hoguera de vanguardia junto al vado/camino
+      { x: -15.5, z: 1.5 },  // Zona 2: Puesto de emboscada oeste
+      { x: 15.5, z: -9.5 }   // Zona 2: Puesto de guardia norte antes de la Puerta de Niebla
     ];
     const waterRipples = [];
+
+    // Textura procedural animada para la Puerta de Niebla dorada estilo Dark Souls / Elden Ring
+    const sharedFogGateTex = (() => {
+      const c = document.createElement("canvas");
+      c.width = 256; c.height = 256;
+      const g = c.getContext("2d");
+      g.fillStyle = "#8c6518";
+      g.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 160; i++) {
+        const x = (i * 53) % 256;
+        const y = (i * 97) % 256;
+        const rx = 22 + (i % 5) * 14;
+        const ry = 14 + (i % 4) * 10;
+        const grd = g.createRadialGradient(x, y, 2, x, y, rx);
+        grd.addColorStop(0, i % 3 === 0 ? "rgba(255, 248, 200, 0.55)" : "rgba(255, 210, 95, 0.42)");
+        grd.addColorStop(1, "rgba(180, 125, 25, 0)");
+        g.fillStyle = grd;
+        g.beginPath(); g.ellipse(x, y, rx, ry, (i % 6) * 0.4, 0, Math.PI * 2); g.fill();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(2, 2);
+      return tex;
+    })();
 
     // Grupo principal del escenario por bioma (grupoEscenario) + grupos de entidades y efectos
     const grupoEscenario = new THREE.Group();
@@ -2438,9 +2464,11 @@
       return g;
     }
 
-    // Construye la sala 3D actual (suelo, muros, puertas, rocas, cajas, antorchas, santuario, portal)
+    // Construye la sala 3D actual (suelo, muros, puertas, rocas, cajas, antorchas, santuario, niebla y portal)
     let roomPortalMesh = null;
     let roomShrineMesh = null;
+    let roomFogGateMesh = null;
+    let roomBossMarkerMesh = null;
     let roomHorseMesh = null;
     let roomCrateMeshes = [];
     let roomDoorBars = [];
@@ -2709,6 +2737,8 @@
       torchLights.length = 0;
       roomPortalMesh = null;
       roomShrineMesh = null;
+      roomFogGateMesh = null;
+      roomBossMarkerMesh = null;
       roomHorseMesh = null;
       roomTreesGroup = null;
       currentTreePlacements = [];
@@ -2985,15 +3015,21 @@
       const innerFlameMat = makeMat(0xfff3b0, 0.1, 0, 0xffd166, 2.7);
       const lavaGlowMat = makeMat(0xff5400, 0.25, 0.05, 0xff3d00, 2.6);
 
-      // Camino de tierra o calzada empedrada (solo en biomas abiertos de superficie; Moria ya tiene su gran avenida de losas)
+      const roadCenterAtZ = (z) => {
+        const pinch1 = Math.min(1, Math.abs(z - 32) / 9.5);
+        const pinch2 = Math.min(1, Math.abs(z + 26) / 9.5);
+        return Math.sin(z * 0.05) * 2.8 * pinch1 * pinch2;
+      };
+
+      // Camino de tierra o calzada empedrada conectando las 3 salas a través de los arcos (Moria ya tiene su avenida de losas)
       if (bioma === "bosque" || bioma === "pelennor" || bioma === "ruinas") {
-        const roadLen = H3 - 18;
-        const roadGeo = new THREE.PlaneGeometry(6.8, roadLen, 18, 176);
+        const roadLen = 140;
+        const roadGeo = new THREE.PlaneGeometry(6.2, roadLen, 16, 168);
         roadGeo.rotateX(-Math.PI / 2);
         const rPos = roadGeo.attributes.position;
         for (let i = 0; i < rPos.count; i++) {
-          const lx = rPos.getX(i), lz = rPos.getZ(i);
-          const wx = lx + Math.sin(lz * 0.04) * 5.0;
+          const lx = rPos.getX(i), lz = rPos.getZ(i) - 3;
+          const wx = lx + roadCenterAtZ(lz);
           rPos.setXYZ(i, wx, getTerrainHeight3D(wx, lz) + 0.024, lz);
         }
         roadGeo.computeVertexNormals();
@@ -3076,19 +3112,319 @@
         grupoEscenario.add(grassInst);
       }
 
-      // Cierre perimetral rocoso del mapa (paredes cavernosas altas en Moria, acantilados naturales en superficie)
-      for (let i = 0; i < 52; i++) {
-        const ang = (i / 52) * Math.PI * 2;
+      // Helper para registrar muros/acantilados físicos de las 3 salas estilo Dark Souls
+      const pushCollider3D = (minWX, minWZ, maxWX, maxWZ, h3D = 15, extra = {}) => {
+        if (!room || !room.biomeColliders) return;
+        const x1 = to2DX(Math.min(minWX, maxWX));
+        const x2 = to2DX(Math.max(minWX, maxWX));
+        const y1 = to2DY(Math.min(minWZ, maxWZ));
+        const y2 = to2DY(Math.max(minWZ, maxWZ));
+        room.biomeColliders.push({
+          x: x1, y: y1, w: Math.max(8, x2 - x1), h: Math.max(8, y2 - y1),
+          h3D, baseY: -2.0, ...extra
+        });
+      };
+
+      const buildStandingTorch3D = (tx, tz, phase = 0, colHex = 0xff8426) => {
+        const ty = getTerrainHeight3D(tx, tz);
+        addCyl(grupoEscenario, 0.24, 0.36, 1.35, tx, ty + 0.5, tz, wallMat, 8);
+        addCyl(grupoEscenario, 0.07, 0.09, 1.5, tx, ty + 1.8, tz, darkIronMat, 7);
+        addCyl(grupoEscenario, 0.28, 0.15, 0.3, tx, ty + 2.55, tz, darkIronMat, 8);
+        addCyl(grupoEscenario, 0.04, 0.25, 0.75, tx, ty + 2.95, tz, outerFlameMat, 7);
+        addCyl(grupoEscenario, 0.02, 0.14, 0.52, tx, ty + 2.9, tz, innerFlameMat, 6);
+        addBiomePointLight(tx, ty + 3.15, tz, colHex, 5.0, 26, phase);
+      };
+
+      const buildDwarvenBrazier3D = (bx, bz, phase = 0) => {
+        const by = getTerrainHeight3D(bx, bz);
+        addBox(grupoEscenario, 1.25, 0.95, 1.25, bx, by + 0.35, bz, wallMat);
+        addCyl(grupoEscenario, 0.76, 0.44, 0.58, bx, by + 1.08, bz, darkIronMat, 8);
+        addCyl(grupoEscenario, 0.09, 0.58, 1.5, bx, by + 1.95, bz, outerFlameMat, 8);
+        addCyl(grupoEscenario, 0.04, 0.34, 1.08, bx, by + 1.85, bz, innerFlameMat, 7);
+        addBiomePointLight(bx, by + 2.6, bz, 0xff771f, 6.2, 34, phase);
+      };
+
+      // =======================================================================
+      // ESTRUCTURA EN 3 SALAS CONECTADAS ESTILO DARK SOULS (ZONA 1 -> ZONA 2 -> ZONA 3)
+      // =======================================================================
+      // 1. Cierre exterior de Zona 1 (Entrada / Gracia: wz ∈ [33, 73], wx ∈ [-24, 24])
+      pushCollider3D(-32, 72.5, 32, 82, 16);     // Muro sur tras Aragorn
+      pushCollider3D(-36, 32.5, -24.0, 74, 16);  // Cierre lateral oeste de Zona 1
+      pushCollider3D(24.0, 32.5, 36, 74, 16);    // Cierre lateral este de Zona 1
+
+      for (let i = 0; i <= 10; i++) {
+        const sx = -24 + i * 4.8;
+        if (bioma === "ruinas") {
+          addBox(grupoEscenario, 5.0, 5.5 + (i % 3) * 1.4, 2.6, sx, 2.2, 73.8, wallMat);
+        } else if (bioma === "moria") {
+          addBox(grupoEscenario, 5.2, 26, 3.4, sx, 12, 74.0, darkCliffMat);
+        } else {
+          addLowPolyIco(grupoEscenario, 4.4 + (i % 3) * 0.9, sx, 2.8, 74.2 + (i % 2) * 1.2, i % 2 === 0 ? sceneryMat : darkCliffMat, i * 19 + 3, 1, 0.26, 1.2, 1.15, 0.95, true);
+        }
+      }
+      for (const side of [-1, 1]) {
+        for (let z = 36; z <= 72; z += 5.2) {
+          const wx = side * 25.4;
+          if (bioma === "ruinas") {
+            addBox(grupoEscenario, 2.6, 4.8 + (Math.abs(Math.round(z)) % 3) * 1.3, 5.4, wx, 2.0, z, z % 2 === 0 ? wallMat : trimMat);
+          } else if (bioma === "moria") {
+            addBox(grupoEscenario, 3.6, 26, 5.6, wx, 12, z, darkCliffMat);
+          } else {
+            addLowPolyIco(grupoEscenario, 4.3, wx + side * 0.8, 2.6, z, z % 2 === 0 ? darkCliffMat : sceneryMat, Math.round(z * 13) + side, 1, 0.28, 1.0, 1.2, 1.25, true);
+          }
+        }
+      }
+
+      // 2. DIVISOR ZONA 1 -> ZONA 2 (wz = 32): Paso estrecho central / Arco de piedra (wx ∈ [-4.6, 4.6])
+      pushCollider3D(-78, 30.3, -4.6, 33.7, 16);
+      pushCollider3D(4.6, 30.3, 78, 33.7, 16);
+      {
+        const archY = getTerrainHeight3D(0, 32);
+        // Muros / peñascos laterales que cierran toda la llanura obligando a cruzar por el paso estrecho
+        for (const side of [-1, 1]) {
+          for (let d = 6.8; d <= 30; d += 4.6) {
+            const wx = side * d;
+            const wy = getTerrainHeight3D(wx, 32);
+            if (bioma === "moria") {
+              addBox(grupoEscenario, 4.9, 26, 3.6, wx, 12, 32, wallMat);
+            } else if (bioma === "ruinas") {
+              const wh = 5.4 + (Math.round(d) % 3) * 1.4;
+              addBox(grupoEscenario, 4.8, wh + 2, 2.8, wx, wy + wh * 0.5 - 0.6, 32, wallMat);
+              addBox(grupoEscenario, 1.5, 1.1, 2.9, wx, wy + wh + 0.4, 32, trimMat);
+            } else {
+              addLowPolyIco(grupoEscenario, 4.2, wx, wy + 2.5, 32 + (Math.round(d) % 2) * 0.8, d < 12 ? sceneryMat : darkCliffMat, Math.round(d * 29), 1, 0.27, 1.15, 1.32, 0.92, true);
+            }
+          }
+        }
+        // Arco monumental del paso estrecho entre Zona 1 y Zona 2
+        const archH = bioma === "moria" ? 9.5 : 7.2;
+        addBox(grupoEscenario, 2.2, archH + 1.5, 3.0, -5.5, archY + archH * 0.5 - 0.5, 32, trimMat);
+        addBox(grupoEscenario, 2.2, archH + 1.5, 3.0, 5.5, archY + archH * 0.5 - 0.5, 32, trimMat);
+        addBox(grupoEscenario, 13.4, 1.7, 3.2, 0, archY + archH + 0.5, 32, wallMat);
+        addBox(grupoEscenario, 9.6, 0.85, 3.4, 0, archY + archH + 1.6, 32, bioma === "bosque" ? mossMat : trimMat);
+        if (bioma === "moria") {
+          addBox(grupoEscenario, 14.0, 14.5, 3.2, 0, archY + archH + 8.5, 32, wallMat);
+          buildDwarvenBrazier3D(-6.2, 35.2, 0.5);
+          buildDwarvenBrazier3D(6.2, 35.2, 2.1);
+        } else if (bioma === "ruinas") {
+          buildStandingTorch3D(-5.8, 35.0, 0.6);
+          buildStandingTorch3D(5.8, 35.0, 2.3);
+        }
+      }
+
+      // 3. Cierre lateral de Zona 2 (Camino / Emboscada: wz ∈ [-25, 31], wx ∈ [-27, 27])
+      pushCollider3D(-38, -26, -27.2, 31.5, 16);
+      pushCollider3D(27.2, -26, 38, 31.5, 16);
+      for (const side of [-1, 1]) {
+        for (let z = -22; z <= 28; z += 5.4) {
+          const wx = side * 28.6;
+          const wy = getTerrainHeight3D(wx, z);
+          if (bioma === "moria") {
+            addBox(grupoEscenario, 3.8, 26, 5.8, wx, 12, z, darkCliffMat);
+          } else if (bioma === "ruinas") {
+            const wh = 4.6 + (Math.abs(Math.round(z)) % 3) * 1.5;
+            addBox(grupoEscenario, 2.6, wh + 2, 5.5, wx, wy + wh * 0.5 - 0.6, z, z % 2 === 0 ? wallMat : trimMat);
+          } else {
+            addLowPolyIco(grupoEscenario, 4.5, wx + side * 0.9, wy + 2.5, z, Math.round(z) % 2 === 0 ? sceneryMat : darkCliffMat, Math.round((z + 50) * 17) + side, 1, 0.28, 1.0, 1.25, 1.25, true);
+          }
+        }
+      }
+
+      // 4. DIVISOR ZONA 2 -> ZONA 3 (wz = -26) Y PUERTA DE NIEBLA DORADA SEMITRANSPARENTE (wx ∈ [-4.0, 4.0])
+      pushCollider3D(-78, -27.7, -4.0, -24.3, 17);
+      pushCollider3D(4.0, -27.7, 78, -24.3, 17);
+      // Colisionador físico de la Puerta de Niebla (impide pasar sin pulsar E/A y sella la salida una vez dentro de la Arena del Jefe)
+      if (!room || !room.bossDefeated) {
+        pushCollider3D(-4.2, -26.7, 4.2, -25.3, 15, { isFogGate: true });
+      }
+      {
+        const gateY = getTerrainHeight3D(0, -26);
+        for (const side of [-1, 1]) {
+          for (let d = 6.2; d <= 30; d += 4.6) {
+            const wx = side * d;
+            const wy = getTerrainHeight3D(wx, -26);
+            if (bioma === "moria") {
+              addBox(grupoEscenario, 4.9, 26, 3.8, wx, 12, -26, wallMat);
+            } else if (bioma === "ruinas") {
+              const wh = 6.4 + (Math.round(d) % 2) * 1.4;
+              addBox(grupoEscenario, 4.8, wh + 2, 3.0, wx, wy + wh * 0.5 - 0.6, -26, wallMat);
+              addBox(grupoEscenario, 1.6, 1.2, 3.1, wx, wy + wh + 0.5, -26, trimMat);
+            } else {
+              addLowPolyIco(grupoEscenario, 4.4, wx, wy + 2.9, -26, d < 12 ? sceneryMat : darkCliffMat, Math.round(d * 41) + 7, 1, 0.26, 1.15, 1.42, 0.92, true);
+            }
+          }
+        }
+        // Pórtico monumental de piedra de la Arena del Jefe
+        const pH = bioma === "moria" ? 10.2 : 8.2;
+        addBox(grupoEscenario, 2.4, pH + 1.6, 3.6, -5.0, gateY + pH * 0.5 - 0.5, -26, trimMat);
+        addBox(grupoEscenario, 2.4, pH + 1.6, 3.6, 5.0, gateY + pH * 0.5 - 0.5, -26, trimMat);
+        addBox(grupoEscenario, 12.6, 1.9, 3.8, 0, gateY + pH + 0.6, -26, wallMat);
+        addBox(grupoEscenario, 8.8, 1.0, 4.0, 0, gateY + pH + 1.9, -26, trimMat);
+        if (bioma === "moria") {
+          addBox(grupoEscenario, 13.0, 14, 3.6, 0, gateY + pH + 8.2, -26, wallMat);
+          buildDwarvenBrazier3D(-5.6, -22.6, 1.1);
+          buildDwarvenBrazier3D(5.6, -22.6, 2.9);
+        } else {
+          buildStandingTorch3D(-5.4, -22.8, 1.1, bioma === "morgul" ? 0x40e0b5 : 0xff9429);
+          buildStandingTorch3D(5.4, -22.8, 2.9, bioma === "morgul" ? 0x40e0b5 : 0xff9429);
+        }
+
+        // Puerta de Niebla dorada semitransparente estilo Dark Souls / Elden Ring
+        roomFogGateMesh = new THREE.Group();
+        roomFogGateMesh.position.set(0, gateY, -26);
+        const isLocked = Boolean(room && room.fogGateLocked);
+        const fogMatFront = new THREE.MeshBasicMaterial({
+          color: 0xffe285,
+          map: sharedFogGateTex,
+          transparent: true,
+          opacity: isLocked ? 0.84 : 0.60,
+          side: THREE.DoubleSide,
+          depthWrite: false
+        });
+        const fogMatGlow = new THREE.MeshBasicMaterial({
+          color: 0xffc94d,
+          map: sharedFogGateTex,
+          transparent: true,
+          opacity: isLocked ? 0.46 : 0.30,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+          depthWrite: false
+        });
+        const curtain1 = new THREE.Mesh(new THREE.PlaneGeometry(7.8, pH - 0.2), fogMatFront);
+        curtain1.position.set(0, (pH - 0.2) * 0.5, 0.08);
+        curtain1.renderOrder = 4;
+        roomFogGateMesh.add(curtain1);
+
+        const curtain2 = new THREE.Mesh(new THREE.PlaneGeometry(7.8, pH - 0.2), fogMatGlow);
+        curtain2.position.set(0, (pH - 0.2) * 0.5, -0.10);
+        curtain2.renderOrder = 4;
+        roomFogGateMesh.add(curtain2);
+
+        // Umbral dorado luminoso en el suelo bajo la niebla
+        const sill = new THREE.Mesh(
+          new THREE.BoxGeometry(7.8, 0.12, 0.85),
+          makeMat(0xffe07d, 0.25, 0.3, 0xffbe3b, 1.6)
+        );
+        sill.position.set(0, 0.06, 0);
+        roomFogGateMesh.add(sill);
+
+        const fogLight = new THREE.PointLight(0xffd466, isLocked ? 4.8 : 3.6, 20, 1.4);
+        fogLight.position.set(0, 3.2, 1.2);
+        roomFogGateMesh.add(fogLight);
+
+        roomFogGateMesh.visible = !(room && room.bossDefeated);
+        roomFogGateMesh.userData = { fogMatFront, fogMatGlow, fogLight };
+        grupoEscenario.add(roomFogGateMesh);
+      }
+
+      // 5. ZONA 3: ARENA DEL JEFE (wz ∈ [-76, -27]) — Rectangular en Moria, Circular amplia en Bosque y Ruinas
+      if (bioma === "moria") {
+        // Gran Salón Rectangular Enano de Khazad-dûm (47m ancho x 50m fondo)
+        pushCollider3D(-34, -77, -23.5, -26.5, 22);
+        pushCollider3D(23.5, -77, 34, -26.5, 22);
+        pushCollider3D(-26, -84, 26, -75.5, 22);
+        for (const side of [-1, 1]) {
+          for (let z = -74; z <= -30; z += 5.5) {
+            addBox(grupoEscenario, 3.8, 26, 5.8, side * 25.0, 12, z, darkCliffMat);
+          }
+          // Fosos laterales de lava incandescente iluminando el salón rectangular del Jefe
+          const lavaTrench = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.12, 40), lavaGlowMat);
+          lavaTrench.position.set(side * 21.2, getTerrainHeight3D(side * 21.2, -52) + 0.05, -52);
+          grupoEscenario.add(lavaTrench);
+        }
+        for (let x = -22; x <= 22; x += 5.5) {
+          addBox(grupoEscenario, 5.8, 26, 3.8, x, 12, -76.8, wallMat);
+        }
+        for (const [bx, bz] of [[-12, -38], [12, -38], [-12, -52], [12, -52], [-12, -66], [12, -66]]) {
+          buildDwarvenBrazier3D(bx, bz, bx + bz);
+        }
+      } else {
+        // Arena Circular amplia (radio 23.5 m centrada en (0, -51.5)) rodeada de monolitos/arcos y acantilados
+        const arenaCX = 0, arenaCZ = -51.5, arenaR = 24.2;
+        const segs = 20;
+        for (let s = 0; s < segs; s++) {
+          const ang = (s / segs) * Math.PI * 2;
+          const rx = arenaCX + Math.sin(ang) * arenaR;
+          const rz = arenaCZ + Math.cos(ang) * arenaR;
+          // Deja libre la boca sur exacta donde conecta la Puerta de Niebla (0, -26)
+          if (rz > -29.2 && Math.abs(rx) < 6.4) continue;
+          const ry = getTerrainHeight3D(rx, rz);
+          pushCollider3D(rx - 3.6, rz - 3.6, rx + 3.6, rz + 3.6, 16);
+
+          if (bioma === "ruinas") {
+            const wh = 4.8 + (s % 3) * 1.9;
+            const pillar = addBox(grupoEscenario, 4.4, wh + 2, 2.6, rx, ry + wh * 0.5 - 0.5, rz, s % 2 === 0 ? wallMat : trimMat);
+            pillar.rotation.y = ang;
+            if (s % 2 === 0) {
+              const tx = arenaCX + Math.sin(ang) * (arenaR - 2.6);
+              const tz = arenaCZ + Math.cos(ang) * (arenaR - 2.6);
+              buildStandingTorch3D(tx, tz, s * 1.1);
+            }
+          } else {
+            addLowPolyIco(grupoEscenario, 4.3, rx, ry + 2.6, rz, s % 2 === 0 ? sceneryMat : darkCliffMat, s * 31 + 9, 1, 0.26, 1.15, 1.35, 1.05, true);
+            if (s % 2 === 0) {
+              const mx = arenaCX + Math.sin(ang) * (arenaR - 2.8);
+              const mz = arenaCZ + Math.cos(ang) * (arenaR - 2.8);
+              const my = getTerrainHeight3D(mx, mz);
+              addCyl(grupoEscenario, 0.55, 0.78, 5.2, mx, my + 2.4, mz, trimMat, 7);
+            }
+          }
+        }
+      }
+
+      // Marcador central 3D en la Arena del Jefe vacía (preparado para el Boss estilo Elden Ring del siguiente paso)
+      {
+        const bmx = 0, bmz = -51.5;
+        const bmy = getTerrainHeight3D(bmx, bmz);
+        roomBossMarkerMesh = new THREE.Group();
+        roomBossMarkerMesh.position.set(bmx, bmy, bmz);
+
+        // Estrado circular tallado en el suelo de la arena
+        addCyl(roomBossMarkerMesh, 3.1, 3.5, 0.28, 0, 0.14, 0, trimMat, 16);
+        const outerRune = new THREE.Mesh(
+          new THREE.RingGeometry(2.35, 2.75, 32),
+          new THREE.MeshBasicMaterial({ color: 0xffb703, side: THREE.DoubleSide, transparent: true, opacity: 0.82, depthWrite: false })
+        );
+        outerRune.rotation.x = -Math.PI / 2;
+        outerRune.position.y = 0.30;
+        roomBossMarkerMesh.add(outerRune);
+
+        const innerRune = new THREE.Mesh(
+          new THREE.RingGeometry(1.15, 1.42, 24),
+          new THREE.MeshBasicMaterial({ color: 0xff5c4d, side: THREE.DoubleSide, transparent: true, opacity: 0.78, depthWrite: false })
+        );
+        innerRune.rotation.x = -Math.PI / 2;
+        innerRune.position.y = 0.31;
+        roomBossMarkerMesh.add(innerRune);
+
+        const emblem = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.62, 0),
+          makeMat(0xffd166, 0.18, 0.5, 0xff5400, 1.8)
+        );
+        emblem.position.y = 1.65;
+        roomBossMarkerMesh.add(emblem);
+
+        const markerLight = new THREE.PointLight(0xff9e3d, 3.4, 22, 1.4);
+        markerLight.position.y = 2.2;
+        roomBossMarkerMesh.add(markerLight);
+
+        roomBossMarkerMesh.userData = { emblem, outerRune, innerRune };
+        grupoEscenario.add(roomBossMarkerMesh);
+      }
+
+      // Cierre perimetral rocoso lejano de horizonte para que nunca se vea el borde del plano
+      for (let i = 0; i < 48; i++) {
+        const ang = (i / 48) * Math.PI * 2;
         const rx = Math.cos(ang) * (W3 * 0.515 + (i % 3) * 3.2);
         const rz = Math.sin(ang) * (H3 * 0.515 + ((i + 1) % 3) * 3.2);
-        const rad = bioma === "moria" ? (7.5 + (i % 3) * 1.6) : (5.4 + (i % 4) * 1.35);
-        const sy = bioma === "moria" ? (2.3 + (i % 3) * 0.45) : (1.05 + (i % 3) * 0.38);
+        const rad = bioma === "moria" ? (7.8 + (i % 3) * 1.6) : (5.6 + (i % 4) * 1.35);
+        const sy = bioma === "moria" ? (2.3 + (i % 3) * 0.45) : (1.1 + (i % 3) * 0.38);
         const rockMat = i % 2 === 0 ? sceneryMat : darkCliffMat;
         const crag = addLowPolyIco(grupoEscenario, rad, rx, rad * sy * 0.42, rz, rockMat, i * 17 + level.id, 1, 0.28, 1.15, sy, 0.95, true);
         crag.rotation.y = i * 0.73;
       }
 
-      // Evita solapar decoraciones con plataformas, obstáculos, Sitio de Gracia o Brego
+      // Evita solapar decoraciones con plataformas, obstáculos, arcos de paso, Sitio de Gracia, Brego o Arena del Jefe
       const structures3D = [];
       for (const st of (room.platforms || []).concat(room.obstacles || [], room.crates || [])) {
         structures3D.push({
@@ -3099,8 +3435,13 @@
         });
       }
       const overlapsStructure3D = (wx, wz, extraPad = 0) => {
-        if (Math.hypot(wx + 12, wz + 26) < 4.5 + extraPad) return true;
-        if (Math.hypot(wx - 3.2, wz - 49.5) < 4.2 + extraPad) return true;
+        // Protege Gracia (0,50), Spawn (0,63), Brego (10.5,57), Arco 1->2 (0,32), Puerta de Niebla (0,-26) y Arena del Jefe (wz < -27)
+        if (Math.hypot(wx, wz - 50) < 5.5 + extraPad) return true;
+        if (Math.hypot(wx, wz - 63) < 4.8 + extraPad) return true;
+        if (Math.hypot(wx - 10.5, wz - 57) < 4.6 + extraPad) return true;
+        if (Math.abs(wz - 32) < 4.5 + extraPad) return true;
+        if (Math.abs(wz + 26) < 4.8 + extraPad) return true;
+        if (wz < -27.5 && Math.hypot(wx, wz + 51.5) < 21.5 + extraPad) return true;
         for (const s of structures3D) {
           if (Math.abs(wx - s.x) < s.rx + extraPad && Math.abs(wz - s.z) < s.rz + extraPad) return true;
         }
@@ -3108,46 +3449,56 @@
       };
 
       // =======================================================================
-      // ELEMENTOS EXCLUSIVOS POR BIOMA
+      // DECORACIÓN Y COBERTURAS EXCLUSIVAS POR BIOMA EN LAS 3 SALAS
       // =======================================================================
       if (bioma === "bosque") {
-        // --- NIVEL 1: BOSQUE DE LOS MONTARACES (Árboles 3D .glb, acueducto, peñascos y hogueras) ---
+        // --- NIVEL 1: BOSQUE DE LOS MONTARACES (Atardecer, árboles 3D .glb, río en Zona 2, rocas y hogueras) ---
         for (let a = -3; a <= 3; a++) {
-          const ax = -22 + a * 11, az = -102 - Math.abs(a) * 1.5;
+          const ax = -22 + a * 11, az = -96 - Math.abs(a) * 1.5;
           addBox(grupoEscenario, 3.2, 22, 3.6, ax, 10, az, wallMat);
           if (a < 3) addBox(grupoEscenario, 8.4, 3.4, 3.2, ax + 5.5, 19.5, az, trimMat);
         }
-        addCyl(grupoEscenario, 3.6, 4.4, 34, 24, 17, -96, wallMat, 10);
-        addCyl(grupoEscenario, 2.2, 3.4, 14, 24, 39, -96, trimMat, 10);
-        addCyl(grupoEscenario, 0.2, 2.3, 10, 24, 51, -96, trimMat, 8);
 
+        // Rocas naturales de cobertura en Zona 2 (Emboscada) y márgenes de Zona 1
         let rs = 3571 + 97;
         const rrand = () => { rs = (rs * 9301 + 49297) % 233280; return rs / 233280; };
         for (let i = 0; i < 24; i++) {
-          const bx = (rrand() - 0.5) * (W3 - 18), bz = (rrand() - 0.5) * (H3 - 20);
-          if (Math.abs(bx - Math.sin(bz * 0.04) * 5.0) < 5.5 || overlapsStructure3D(bx, bz, 0.8)) continue;
-          if (Math.hypot(bx, bz - 52) < 9 || Math.hypot(bx, bz + 64) < 22 || Math.hypot(bx - 4, bz - 20) < 9) continue;
+          const bx = (rrand() - 0.5) * 48;
+          const bz = -22 + rrand() * 90;
+          if (Math.abs(bx - roadCenterAtZ(bz)) < 4.8 || overlapsStructure3D(bx, bz, 0.9)) continue;
+          if (bz > 33 && Math.abs(bx) > 21) continue;
           const by = getTerrainHeight3D(bx, bz);
-          if (by < WATER_Y - 0.2) continue;
-          const rSize = 0.65 + rrand() * 0.95;
-          addLowPolyIco(grupoEscenario, rSize, bx, by + rSize * 0.26, bz, i % 3 === 0 ? darkCliffMat : sceneryMat, i * 23 + 11, 1, 0.27, 1.2, 0.68, 0.95, true);
+          if (by < WATER_Y - 0.15) continue;
+          const rSize = 0.75 + rrand() * 0.95;
+          addLowPolyIco(grupoEscenario, rSize, bx, by + rSize * 0.28, bz, i % 3 === 0 ? darkCliffMat : sceneryMat, i * 23 + 11, 1, 0.27, 1.2, 0.72, 0.95, true);
         }
 
+        // Árboles 3D reales (modelos/arbol.glb) enmarcando Zona 1, dando cobertura en Zona 2 y coronando el exterior de la Arena circular en Zona 3
         roomTreesGroup = new THREE.Group();
         grupoEscenario.add(roomTreesGroup);
         let ts = 7960;
         const trand = () => { ts = (ts * 9301 + 49297) % 233280; return ts / 233280; };
-        for (let i = 0; i < 60; i++) {
-          const tx = (trand() - 0.5) * (W3 - 14), tz = (trand() - 0.5) * (H3 - 16);
+        for (let i = 0; i < 72; i++) {
+          let tx, tz;
+          if (i < 16) {
+            // Anillo exterior de copas de bosque rodeando la Arena del Jefe (fuera del radio jugable)
+            const ang = (i / 16) * Math.PI * 2;
+            tx = Math.sin(ang) * (27.0 + trand() * 4.0);
+            tz = -51.5 + Math.cos(ang) * (27.0 + trand() * 4.0);
+            if (tz > -28 && Math.abs(tx) < 9) continue;
+          } else {
+            tx = (trand() - 0.5) * 52;
+            tz = -23 + trand() * 93;
+            if (tz > 33 && Math.abs(tx) > 21.5) continue;
+          }
           const ty = getTerrainHeight3D(tx, tz);
-          if (ty < WATER_Y + 0.14 || Math.abs(tx - Math.sin(tz * 0.04) * 5.0) < 4.8) continue;
-          if (Math.hypot(tx - 4, tz - 20) < 9.5 || Math.hypot(tx, tz + 64) < 21 || Math.hypot(tx, tz - 52) < 8.5) continue;
-          if (overlapsStructure3D(tx, tz, 1.2)) continue;
-          if (currentTreePlacements.some((o) => Math.hypot(tx - o.tx, tz - o.tz) < 4.6)) continue;
+          if (ty < WATER_Y + 0.14 || Math.abs(tx - roadCenterAtZ(tz)) < 4.8) continue;
+          if (overlapsStructure3D(tx, tz, 1.1)) continue;
+          if (currentTreePlacements.some((o) => Math.hypot(tx - o.tx, tz - o.tz) < 4.4)) continue;
           const minTrunkY = Math.min(ty, getTerrainHeight3D(tx - 0.45, tz), getTerrainHeight3D(tx + 0.45, tz), getTerrainHeight3D(tx, tz - 0.45), getTerrainHeight3D(tx, tz + 0.45));
           currentTreePlacements.push({
             tx, ty: minTrunkY, tz,
-            tScale: 0.82 + trand() * 0.42,
+            tScale: 0.82 + trand() * 0.40,
             leanX: (trand() - 0.5) * 0.08,
             leanZ: (trand() - 0.5) * 0.08,
             rotY: trand() * Math.PI * 2,
@@ -3156,7 +3507,7 @@
         }
         poblarArbolesEnMapa();
 
-        // 4 hogueras cálidas en los campamentos
+        // Hogueras cálidas en la Zona 2 de emboscada
         for (let i = 0; i < campBonfire3D.length; i++) {
           const bp = campBonfire3D[i], by = getTerrainHeight3D(bp.x, bp.z);
           for (let l = 0; l < 4; l++) {
@@ -3165,77 +3516,67 @@
           }
           addCyl(grupoEscenario, 0.08, 0.62, 1.9, bp.x, by + 1.0, bp.z, outerFlameMat, 9);
           addCyl(grupoEscenario, 0.04, 0.36, 1.4, bp.x, by + 0.9, bp.z, innerFlameMat, 8);
-          addBiomePointLight(bp.x, by + 2.5, bp.z, 0xff9429, 5.8, 34, i * 1.9);
+          addBiomePointLight(bp.x, by + 2.5, bp.z, 0xff9429, 5.8, 32, i * 1.9);
         }
       } else if (bioma === "ruinas") {
-        // --- NIVEL 2: RUINAS DE AMON SÛL / OSGILIATH (Noche fría, columnas rotas, muros derruidos, antorchas parpadeantes y apenas 6 troncos secos) ---
+        // --- NIVEL 2: RUINAS DE OSGILIATH / AMON SÛL (Noche fría, columnas rotas, muros derruidos y antorchas en las 3 salas) ---
         let rs = 18433;
         const rrand = () => { rs = (rs * 9301 + 49297) % 233280; return rs / 233280; };
 
-        // 1. Muchas columnas rotas de piedra gris a distintas alturas + tambores caídos en el suelo
-        for (let i = 0; i < 38; i++) {
-          const side = i % 2 === 0 ? -1 : 1;
-          const alongRoad = i < 16;
-          const cz = alongRoad ? (-48 + (i * 6.5)) : ((rrand() - 0.5) * (H3 - 22));
-          const cx = alongRoad
-            ? (Math.sin(cz * 0.04) * 5.0 + side * (5.6 + (i % 3) * 1.6))
-            : ((rrand() - 0.5) * (W3 - 18));
-          if (!alongRoad && (Math.abs(cx - Math.sin(cz * 0.04) * 5.0) < 5.2 || overlapsStructure3D(cx, cz, 1.1))) continue;
-          if (Math.hypot(cx, cz - 53) < 7.5 || Math.hypot(cx, cz + 64) < 16) continue;
-
+        // 1. Columnas rotas de piedra gris en Zona 1 (Atrio) y Zona 2 (Sala de Emboscada) con colisión real de cobertura
+        const ruinColumns = [
+          [-9.5, 62], [9.5, 62], [-9.5, 44], [9.5, 44],
+          [-7.5, 22], [7.5, 22], [-15.5, 16], [16.5, 17],
+          [-8.0, 9], [8.5, 8], [-19.5, 2], [19.5, 3],
+          [-8.0, -5], [8.0, -6], [-16.5, -14], [16.5, -15],
+          [-7.0, -18], [7.0, -18]
+        ];
+        for (let i = 0; i < ruinColumns.length; i++) {
+          const [cx, cz] = ruinColumns[i];
+          if (overlapsStructure3D(cx, cz, 0.6)) continue;
           const cy = getTerrainHeight3D(cx, cz);
-          const colH = 2.1 + rrand() * 5.2;
-          // Basa cuadrada tallada + fuste estriado quebrado
+          const colH = 2.4 + rrand() * 4.6;
           addBox(grupoEscenario, 1.65, 0.9, 1.65, cx, cy + 0.15, cz, wallMat);
           const shaft = addCyl(grupoEscenario, 0.56, 0.64, colH, cx, cy + 0.5 + colH * 0.5, cz, trimMat, 10);
-          shaft.rotation.z = (rrand() - 0.5) * 0.09;
-          if (room && room.biomeColliders) {
-            room.biomeColliders.push({ x: to2DX(cx) - 20, y: to2DY(cz) - 20, w: 40, h: 40, h3D: colH + 0.6, baseY: cy });
-          }
-          // Tambor superior partido o caído al suelo junto a la columna
+          shaft.rotation.z = (rrand() - 0.5) * 0.08;
+          pushCollider3D(cx - 0.82, cz - 0.82, cx + 0.82, cz + 0.82, colH + 0.6);
           if (i % 2 === 0) {
-            const fallen = addCyl(grupoEscenario, 0.54, 0.54, 1.85, cx + side * 1.7, getTerrainHeight3D(cx + side * 1.7, cz + 0.7) + 0.46, cz + 0.7, trimMat, 10);
-            fallen.rotation.set(0.15, rrand() * Math.PI, Math.PI / 2 - 0.12);
+            const side = cx < 0 ? -1 : 1;
+            const fallen = addCyl(grupoEscenario, 0.52, 0.52, 1.8, cx + side * 1.65, getTerrainHeight3D(cx + side * 1.65, cz + 0.6) + 0.45, cz + 0.6, trimMat, 10);
+            fallen.rotation.set(0.14, rrand() * Math.PI, Math.PI / 2 - 0.12);
           } else {
             addBox(grupoEscenario, 1.45, 0.42, 1.45, cx, cy + 0.5 + colH + 0.18, cz, wallMat);
           }
         }
 
-        // 2. Muros derruidos dentados y arcos góticos rotos de Osgiliath / Amon Sûl
+        // 2. Muros derruidos tácticos en Zona 2 para cubrirse de los arqueros orcos
         const ruinWalls = [
-          [-16, 34, 0.3], [17, 30, -0.25], [-21, 10, 0.12], [22, 12, -0.18],
-          [-18, -16, -0.2], [20, -28, 0.28], [-25, -38, 0.15], [24, -42, -0.22],
-          [-12, 4, 1.4], [14, -4, -1.3]
+          [-12.5, 23, 0.22], [13.5, 21, -0.25],
+          [-14.5, 7, 0.10], [14.5, 5, -0.14],
+          [-12.5, -10, -0.22], [12.5, -11, 0.24]
         ];
         for (let w = 0; w < ruinWalls.length; w++) {
           const [wx, wz, rotY] = ruinWalls[w];
-          if (overlapsStructure3D(wx, wz, 1.5)) continue;
+          if (overlapsStructure3D(wx, wz, 1.1)) continue;
           const wy = getTerrainHeight3D(wx, wz);
           const wGrp = new THREE.Group();
           wGrp.position.set(wx, wy, wz);
           wGrp.rotation.y = rotY;
-          // Lienzo de muro escalonado roto con hueco de ventanal gótico
-          addBox(wGrp, 3.2, 4.4, 0.95, -2.2, 1.6, 0, wallMat);
-          addBox(wGrp, 2.6, 2.7, 0.95, 0.6, 0.8, 0, wallMat);
-          addBox(wGrp, 2.2, 3.6, 0.95, 2.9, 1.2, 0, trimMat);
-          addBox(wGrp, 1.6, 1.1, 1.0, -1.6, 4.1, 0, trimMat);
+          addBox(wGrp, 2.8, 3.8, 0.95, -1.8, 1.4, 0, wallMat);
+          addBox(wGrp, 2.2, 2.4, 0.95, 0.5, 0.7, 0, wallMat);
+          addBox(wGrp, 1.9, 3.1, 0.95, 2.4, 1.0, 0, trimMat);
           grupoEscenario.add(wGrp);
+          pushCollider3D(wx - 3.1, wz - 0.7, wx + 3.1, wz + 0.7, 3.6);
         }
 
-        // 3. Apenas 6 árboles secos carbonizados sin hojas en los márgenes (ambiente frío y desolado)
+        // 3. Apenas 4 troncos secos carbonizados en los márgenes exteriores
         const deadWoodMat = new THREE.MeshStandardMaterial({ color: 0x231d1a, roughness: 0.95, flatShading: true });
-        for (const [dx, dz] of [[-28, 38], [29, 36], [-34, -24], [35, -32], [-22, -48], [26, 20]]) {
+        for (const [dx, dz] of [[-19, 58], [20, 44], [-22, 14], [22, -16]]) {
           const dy = getTerrainHeight3D(dx, dz);
-          const dh = 4.4 + (Math.abs(dx) % 3) * 0.9;
-          const dtMesh = addCyl(grupoEscenario, 0.10, 0.36, dh, dx, dy + dh * 0.46, dz, deadWoodMat, 6);
-          dtMesh.rotation.z = dx > 0 ? -0.11 : 0.11;
-          const b1 = addCyl(grupoEscenario, 0.04, 0.11, 1.6, dx + 0.4, dy + dh * 0.72, dz, deadWoodMat, 5);
-          b1.rotation.z = -0.68;
-          const b2 = addCyl(grupoEscenario, 0.04, 0.10, 1.4, dx - 0.38, dy + dh * 0.64, dz + 0.2, deadWoodMat, 5);
-          b2.rotation.set(0.3, 0, 0.64);
+          addCyl(grupoEscenario, 0.10, 0.34, 4.6, dx, dy + 2.1, dz, deadWoodMat, 6);
         }
 
-        // 4. Hogueras de campamento + Antorchas de piedra/hierro con PointLight naranja parpadeante iluminando la noche azul
+        // 4. Hogueras y antorchas parpadeantes iluminando Zona 1 y Zona 2 (Zona 3 ya tiene su anillo de antorchas)
         for (let i = 0; i < campBonfire3D.length; i++) {
           const bp = campBonfire3D[i], by = getTerrainHeight3D(bp.x, bp.z);
           for (let l = 0; l < 4; l++) {
@@ -3244,25 +3585,19 @@
           }
           addCyl(grupoEscenario, 0.09, 0.65, 2.0, bp.x, by + 1.05, bp.z, outerFlameMat, 9);
           addCyl(grupoEscenario, 0.04, 0.38, 1.45, bp.x, by + 0.95, bp.z, innerFlameMat, 8);
-          addBiomePointLight(bp.x, by + 2.6, bp.z, 0xff7b22, 6.8, 36, i * 1.7);
+          addBiomePointLight(bp.x, by + 2.6, bp.z, 0xff7b22, 6.6, 34, i * 1.7);
         }
-
         const ruinTorches = [
-          [-4.8, 42], [5.4, 34], [-4.2, 8], [6.2, -4],
-          [-6.5, -18], [5.8, -32], [-9.5, -46], [9.5, -46]
+          [-6.2, 56], [6.2, 56],
+          [-5.0, 24], [5.2, 16],
+          [-5.2, 4], [5.2, -6],
+          [-5.6, -16], [5.6, -16]
         ];
         for (let t = 0; t < ruinTorches.length; t++) {
-          const [tx, tz] = ruinTorches[t];
-          const ty = getTerrainHeight3D(tx, tz);
-          addCyl(grupoEscenario, 0.22, 0.34, 1.3, tx, ty + 0.5, tz, wallMat, 8);
-          addCyl(grupoEscenario, 0.07, 0.09, 1.45, tx, ty + 1.75, tz, darkIronMat, 7);
-          addCyl(grupoEscenario, 0.26, 0.14, 0.28, tx, ty + 2.5, tz, darkIronMat, 8);
-          addCyl(grupoEscenario, 0.04, 0.24, 0.72, tx, ty + 2.9, tz, outerFlameMat, 7);
-          addCyl(grupoEscenario, 0.02, 0.14, 0.5, tx, ty + 2.85, tz, innerFlameMat, 6);
-          addBiomePointLight(tx, ty + 3.1, tz, 0xff8426, 4.6, 25, t * 2.3 + 0.8);
+          buildStandingTorch3D(ruinTorches[t][0], ruinTorches[t][1], t * 2.1 + 0.5);
         }
       } else if (bioma === "moria") {
-        // --- NIVEL 3: MINAS DE MORIA · KHAZAD-DÛM (Subterráneo oscuro, filas de enormes pilares enanos, techo abovedado, cristales, braseros y grietas de lava) ---
+        // --- NIVEL 3: MINAS DE MORIA · KHAZAD-DÛM (Subterráneo oscuro, filas de enormes pilares enanos en las 3 salas, techo, braseros y lava) ---
         const moriaPillarMat = trimMat;
         const moriaBaseMat = wallMat;
         const mithrilCrystalMat = new THREE.MeshStandardMaterial({
@@ -3272,43 +3607,48 @@
           color: 0xffb74d, roughness: 0.2, metalness: 0.25, emissive: 0xff6d00, emissiveIntensity: 1.9, flatShading: true
         });
 
-        // 1. Enormes pilares enanos octogonales dispuestos en 4 filas monumentales + vigas/bóveda subterránea superior
-        const pillarRowsX = [-27, -12.5, 12.5, 27];
-        const pillarRowsZ = [48, 32, 16, 0, -16, -32, -48];
-        for (const pz of pillarRowsZ) {
-          for (const px of pillarRowsX) {
-            if (overlapsStructure3D(px, pz, 0.6)) continue;
-            const py = getTerrainHeight3D(px, pz);
-            // Basa escalonada enana
-            addBox(grupoEscenario, 3.4, 1.4, 3.4, px, py + 0.4, pz, moriaBaseMat);
-            addBox(grupoEscenario, 2.7, 1.1, 2.7, px, py + 1.45, pz, moriaPillarMat);
-            // Fuste colosal octogonal de 21 m de alto con anillos tallados
-            addCyl(grupoEscenario, 1.08, 1.24, 21, px, py + 12.0, pz, moriaPillarMat, 8);
-            addBox(grupoEscenario, 2.55, 0.55, 2.55, px, py + 7.5, pz, darkIronMat);
-            addBox(grupoEscenario, 2.55, 0.55, 2.55, px, py + 15.0, pz, darkIronMat);
-            // Capitel trapezoidal monumental sosteniendo la bóveda
-            addCyl(grupoEscenario, 2.5, 1.18, 2.4, px, py + 22.8, pz, moriaBaseMat, 4);
-            if (room && room.biomeColliders) {
-              room.biomeColliders.push({ x: to2DX(px) - 38, y: to2DY(pz) - 38, w: 76, h: 76, h3D: 22, baseY: py });
-            }
-          }
-          // Grandes arcos/vigas transversales de piedra cerrando el techo subterráneo de la caverna
-          addBox(grupoEscenario, 64, 1.8, 2.6, 0, 24.4, pz, moriaBaseMat);
+        // 1. Enormes pilares enanos octogonales dispuestos en filas a lo largo de Zona 1, Zona 2 y el Gran Salón Rectangular de Zona 3
+        const buildMoriaColossusPillar = (px, pz) => {
+          const py = getTerrainHeight3D(px, pz);
+          addBox(grupoEscenario, 3.2, 1.4, 3.2, px, py + 0.4, pz, moriaBaseMat);
+          addBox(grupoEscenario, 2.5, 1.1, 2.5, px, py + 1.45, pz, moriaPillarMat);
+          addCyl(grupoEscenario, 1.05, 1.22, 21, px, py + 12.0, pz, moriaPillarMat, 8);
+          addBox(grupoEscenario, 2.45, 0.55, 2.45, px, py + 7.5, pz, darkIronMat);
+          addBox(grupoEscenario, 2.45, 0.55, 2.45, px, py + 15.0, pz, darkIronMat);
+          addCyl(grupoEscenario, 2.4, 1.15, 2.4, px, py + 22.8, pz, moriaBaseMat, 4);
+          pushCollider3D(px - 1.55, pz - 1.55, px + 1.55, pz + 1.55, 22);
+        };
+
+        // Filas en Zona 1 (Vestíbulo de la Gracia)
+        for (const pz of [62, 46]) {
+          for (const px of [-13.5, 13.5]) buildMoriaColossusPillar(px, pz);
+          addBox(grupoEscenario, 52, 1.8, 2.4, 0, 24.4, pz, moriaBaseMat);
         }
-        // Techo cavernoso oscuro sobre toda la gran sala de Khazad-dûm
+        // Filas de cobertura táctica en Zona 2 (Sala de Emboscada)
+        for (const pz of [20, 6, -10]) {
+          for (const px of [-20.5, -9.8, 9.8, 20.5]) {
+            if (!overlapsStructure3D(px, pz, 0.5)) buildMoriaColossusPillar(px, pz);
+          }
+          addBox(grupoEscenario, 58, 1.8, 2.5, 0, 24.4, pz, moriaBaseMat);
+        }
+        // Filas monumentales flanqueando Zona 3 (Gran Salón Rectangular del Jefe, dejando el centro amplio y despejado)
+        for (const pz of [-36, -51.5, -66]) {
+          for (const px of [-16.8, 16.8]) buildMoriaColossusPillar(px, pz);
+          addBox(grupoEscenario, 52, 1.8, 2.6, 0, 24.4, pz, moriaBaseMat);
+        }
+
+        // Bóveda subterránea oscura cerrando el techo de las 3 salas de Moria
         const ceilingGeo = new THREE.PlaneGeometry(W3 + 40, H3 + 40, 20, 20);
         ceilingGeo.rotateX(Math.PI / 2);
         const ceilingMesh = new THREE.Mesh(ceilingGeo, darkCliffMat);
         ceilingMesh.position.y = 25.5;
         grupoEscenario.add(ceilingMesh);
 
-        // 2. Grietas incandescentes de lava brillante en el suelo iluminando el camino subterráneo
+        // 2. Grietas de lava brillante en el suelo iluminando Zona 1 y Zona 2
         const lavaCracks = [
-          [-6.8, 42, 0.18, 13], [6.8, 34, -0.15, 14],
-          [-7.4, 14, -0.22, 15], [7.2, 6, 0.2, 13],
-          [-6.6, -14, 0.14, 14], [6.9, -24, -0.18, 15],
-          [-8.5, -44, 0.32, 12], [8.5, -44, -0.32, 12],
-          [-16, -62, 0.6, 14], [16, -62, -0.6, 14]
+          [-7.5, 55, 0.16, 11], [7.5, 44, -0.14, 11],
+          [-6.2, 22, -0.18, 12], [6.4, 12, 0.18, 12],
+          [-6.2, -2, 0.15, 12], [6.4, -15, -0.16, 12]
         ];
         for (let c = 0; c < lavaCracks.length; c++) {
           const [lx, lz, ang, len] = lavaCracks[c];
@@ -3316,81 +3656,55 @@
           const fissureGrp = new THREE.Group();
           fissureGrp.position.set(lx, ly + 0.03, lz);
           fissureGrp.rotation.y = ang;
-          // Borde de roca fundida + vena central de magma brillante ramificada
-          const rim = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.06, len), darkCliffMat);
-          fissureGrp.add(rim);
-          const core1 = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.09, len * 0.55), lavaGlowMat);
-          core1.position.set(-0.12, 0.02, -len * 0.2);
-          core1.rotation.y = 0.08;
+          fissureGrp.add(new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.06, len), darkCliffMat));
+          const core1 = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.09, len * 0.55), lavaGlowMat);
+          core1.position.set(-0.1, 0.02, -len * 0.2);
           fissureGrp.add(core1);
-          const core2 = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.09, len * 0.52), innerFlameMat);
-          core2.position.set(0.14, 0.025, len * 0.22);
-          core2.rotation.y = -0.09;
+          const core2 = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.09, len * 0.52), innerFlameMat);
+          core2.position.set(0.12, 0.025, len * 0.22);
           fissureGrp.add(core2);
           grupoEscenario.add(fissureGrp);
         }
 
-        // 3. Braseros enanos de hierro con fuego vivo flanqueando la nave central + PointLights cálidas
-        const brazierCoords = [
-          [-5.2, 44], [5.2, 44],
-          [-5.2, 20], [5.2, 20],
-          [-5.2, -4], [5.2, -4],
-          [-5.2, -28], [5.2, -28],
-          [-7.5, -50], [7.5, -50]
-        ];
-        for (let b = 0; b < brazierCoords.length; b++) {
-          const [bx, bz] = brazierCoords[b];
-          const by = getTerrainHeight3D(bx, bz);
-          addBox(grupoEscenario, 1.15, 0.9, 1.15, bx, by + 0.35, bz, moriaBaseMat);
-          addCyl(grupoEscenario, 0.72, 0.42, 0.55, bx, by + 1.05, bz, darkIronMat, 8);
-          addCyl(grupoEscenario, 0.08, 0.56, 1.45, bx, by + 1.9, bz, outerFlameMat, 8);
-          addCyl(grupoEscenario, 0.04, 0.32, 1.05, bx, by + 1.8, bz, innerFlameMat, 7);
-          addBiomePointLight(bx, by + 2.5, bz, 0xff771f, 5.8, 34, b * 1.6);
-        }
-        // Luces también en los campamentos laterales oeste y este de Moria
-        for (const [cx, cz] of [[-36, -4], [38, -10]]) {
-          const cy = getTerrainHeight3D(cx, cz);
-          addCyl(grupoEscenario, 0.8, 0.48, 0.65, cx, cy + 0.4, cz, darkIronMat, 8);
-          addCyl(grupoEscenario, 0.09, 0.62, 1.7, cx, cy + 1.4, cz, outerFlameMat, 8);
-          addBiomePointLight(cx, cy + 2.4, cz, 0xff6a14, 5.6, 32, cx);
+        // 3. Braseros de fuego enanos en Zona 1 y Zona 2
+        for (const [bx, bz] of [[-5.5, 56], [5.5, 56], [-5.2, 18], [5.2, 18], [-5.2, -4], [5.2, -4]]) {
+          buildDwarvenBrazier3D(bx, bz, bx * 0.7 + bz * 0.3);
         }
 
-        // 4. Rocas cavernosas y drusas de cristales brillantes de Mithril y ámbar
+        // 4. Rocas y cristales de Mithril / ámbar junto a los muros laterales cavernosos
         let cs = 4421;
         const crand = () => { cs = (cs * 9301 + 49297) % 233280; return cs / 233280; };
-        for (let i = 0; i < 28; i++) {
+        for (let i = 0; i < 20; i++) {
           const side = i % 2 === 0 ? -1 : 1;
-          const rx = side * (16 + crand() * 34);
-          const rz = (crand() - 0.5) * (H3 - 20);
-          if (overlapsStructure3D(rx, rz, 1.2)) continue;
+          const rz = -22 + crand() * 90;
+          const maxW = rz > 33 ? 21.5 : 24.5;
+          const rx = side * (maxW - 1.5 - crand() * 2.5);
+          if (overlapsStructure3D(rx, rz, 0.8)) continue;
           const ry = getTerrainHeight3D(rx, rz);
-          addLowPolyIco(grupoEscenario, 1.05 + crand() * 0.8, rx, ry + 0.35, rz, darkCliffMat, i * 19, 1, 0.28, 1.25, 0.75, 1.0, true);
+          addLowPolyIco(grupoEscenario, 1.0 + crand() * 0.7, rx, ry + 0.35, rz, darkCliffMat, i * 19, 1, 0.28, 1.2, 0.75, 1.0, true);
           const cMat = i % 3 === 0 ? amberCrystalMat : mithrilCrystalMat;
           for (let k = 0; k < 3; k++) {
-            const shard = addLowPolyIco(grupoEscenario, 0.36 + crand() * 0.22, rx + (k - 1) * 0.42, ry + 0.85 + k * 0.15, rz + (crand() - 0.5) * 0.4, cMat, i * 31 + k, 0, 0.18, 0.52, 2.2, 0.52);
-            shard.rotation.set((crand() - 0.5) * 0.45, crand() * Math.PI, (crand() - 0.5) * 0.45);
+            const shard = addLowPolyIco(grupoEscenario, 0.34 + crand() * 0.2, rx + (k - 1) * 0.38, ry + 0.82 + k * 0.14, rz, cMat, i * 31 + k, 0, 0.18, 0.5, 2.1, 0.5);
+            shard.rotation.set((crand() - 0.5) * 0.4, crand() * Math.PI, (crand() - 0.5) * 0.4);
           }
         }
       } else {
-        // --- NIVELES AVANZADOS (4 Pelennor, 5 Minas Morgul, 6 Mordor) CON IDENTIDAD VISUAL PROPIA ---
+        // --- NIVELES AVANZADOS (4 Pelennor, 5 Minas Morgul, 6 Mordor) ADAPTADOS A LAS 3 SALAS ---
         if (bioma === "pelennor") {
-          // Estacas defensivas de asedio, rocas y algunos árboles dispersos
           roomTreesGroup = new THREE.Group();
           grupoEscenario.add(roomTreesGroup);
           let ts = level.id * 5113;
           const trand = () => { ts = (ts * 9301 + 49297) % 233280; return ts / 233280; };
-          for (let i = 0; i < 18; i++) {
-            const tx = (trand() - 0.5) * (W3 - 18), tz = (trand() - 0.5) * (H3 - 20);
-            if (Math.abs(tx) < 14 || overlapsStructure3D(tx, tz, 1.5)) continue;
-            const ty = getTerrainHeight3D(tx, tz);
-            currentTreePlacements.push({ tx, ty, tz, tScale: 0.78 + trand() * 0.35, leanX: 0, leanZ: 0, rotY: trand() * 6.28, idx: i });
+          for (let i = 0; i < 14; i++) {
+            const tx = (trand() - 0.5) * 46, tz = -20 + trand() * 48;
+            if (Math.abs(tx) < 10 || overlapsStructure3D(tx, tz, 1.2)) continue;
+            currentTreePlacements.push({ tx, ty: getTerrainHeight3D(tx, tz), tz, tScale: 0.78 + trand() * 0.32, leanX: 0, leanZ: 0, rotY: trand() * 6.28, idx: i });
           }
           poblarArbolesEnMapa();
-          for (let s = -4; s <= 4; s++) {
+          for (let s = -3; s <= 3; s++) {
             if (s === 0) continue;
-            const sx = s * 7.5, sz = 10 + (Math.abs(s) % 2) * 8;
-            const sy = getTerrainHeight3D(sx, sz);
-            const stake = addCyl(grupoEscenario, 0.05, 0.22, 2.4, sx, sy + 0.9, sz, woodPlankMat, 6);
+            const sx = s * 6.5, sz = 12 + (Math.abs(s) % 2) * 7;
+            const stake = addCyl(grupoEscenario, 0.05, 0.22, 2.4, sx, getTerrainHeight3D(sx, sz) + 0.9, sz, woodPlankMat, 6);
             stake.rotation.x = 0.48;
           }
         } else if (bioma === "morgul" || bioma === "mordor") {
@@ -3402,15 +3716,13 @@
           });
           let ms = level.id * 6311;
           const mrand = () => { ms = (ms * 9301 + 49297) % 233280; return ms / 233280; };
-          for (let i = 0; i < 32; i++) {
-            const mx = (mrand() - 0.5) * (W3 - 18), mz = (mrand() - 0.5) * (H3 - 20);
-            if (Math.abs(mx) < 6.5 || overlapsStructure3D(mx, mz, 1.2)) continue;
+          for (let i = 0; i < 22; i++) {
+            const mx = (mrand() - 0.5) * 46, mz = -22 + mrand() * 88;
+            if (Math.abs(mx) < 6.5 || (mz > 33 && Math.abs(mx) > 20) || overlapsStructure3D(mx, mz, 1.1)) continue;
             const my = getTerrainHeight3D(mx, mz);
             if (my < WATER_Y + 0.1) continue;
-            addLowPolyIco(grupoEscenario, 1.1 + mrand() * 0.9, mx, my + 0.4, mz, darkCliffMat, i * 17, 1, 0.28, 0.9, 1.75, 0.9, true);
-            if (i % 2 === 0) {
-              addLowPolyIco(grupoEscenario, 0.5, mx + 0.6, my + 0.7, mz, glowCrystal, i * 29, 0, 0.2, 0.5, 2.1, 0.5);
-            }
+            addLowPolyIco(grupoEscenario, 1.05 + mrand() * 0.8, mx, my + 0.4, mz, darkCliffMat, i * 17, 1, 0.28, 0.9, 1.7, 0.9, true);
+            if (i % 2 === 0) addLowPolyIco(grupoEscenario, 0.48, mx + 0.55, my + 0.7, mz, glowCrystal, i * 29, 0, 0.2, 0.5, 2.0, 0.5);
           }
         }
         const fCol = bioma === "morgul" ? 0x40e0b5 : 0xff8424;
@@ -3418,21 +3730,7 @@
           const bp = campBonfire3D[i], by = getTerrainHeight3D(bp.x, bp.z);
           addCyl(grupoEscenario, 0.7, 0.45, 0.6, bp.x, by + 0.3, bp.z, darkIronMat, 8);
           addCyl(grupoEscenario, 0.08, 0.6, 1.8, bp.x, by + 1.2, bp.z, bioma === "morgul" ? makeMat(0x5ef2d6, 0.2, 0, 0x2ec49c, 2.2) : outerFlameMat, 8);
-          addBiomePointLight(bp.x, by + 2.5, bp.z, fCol, 5.8, 34, i * 1.8);
-        }
-      }
-
-      // Semicírculo monumental de la arena norte del Jefe (adaptado al estilo del bioma)
-      for (let k = -4; k <= 4; k++) {
-        if (k === 0) continue;
-        const ang = Math.PI + k * 0.32;
-        const cx = Math.sin(ang) * 20;
-        const cz = -64 + Math.cos(ang) * 18;
-        const cy = getTerrainHeight3D(cx, cz);
-        const ch = bioma === "moria" ? 18.0 : (bioma === "ruinas" ? (3.2 + (Math.abs(k) % 3) * 2.2) : (5.5 + (Math.abs(k) % 3) * 1.8));
-        addCyl(grupoEscenario, 0.68, 0.85, ch + 1.4, cx, cy + (ch - 1.4) / 2, cz, trimMat, bioma === "moria" ? 8 : 10);
-        if (bioma !== "ruinas" || k % 2 === 0) {
-          addBox(grupoEscenario, 1.75, 0.5, 1.75, cx, cy + ch + 0.2, cz, wallMat);
+          addBiomePointLight(bp.x, by + 2.5, bp.z, fCol, 5.8, 32, i * 1.8);
         }
       }
 
@@ -3495,24 +3793,43 @@
         roomCrateMeshes.push(cm);
       }
 
-      // Sitio de Gracia 3D dentro de grupoEscenario
+      // Punto de Gracia 3D en Zona 1 (luz dorada en el suelo estilo Dark Souls / Elden Ring para descansar)
       if (room.shrinePos) {
         const sx = to3DX(room.shrinePos.x), sz = to3DZ(room.shrinePos.y);
         const sy = getTerrainHeight3D(sx, sz);
         roomShrineMesh = new THREE.Group();
         roomShrineMesh.position.set(sx, sy, sz);
-        addCyl(roomShrineMesh, 1.35, 1.65, 0.85, 0, 0.04, 0, trimMat);
-        const water = addCyl(roomShrineMesh, 1.0, 1.0, 0.52, 0, 0.26, 0, makeMat(0xffd966, 0.15, 0.2, 0xffcc44, 1.5));
-        const graceBeam = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.16, 0.58, 12, 12, 1, true),
-          new THREE.MeshBasicMaterial({ color: 0xffe07d, transparent: true, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false })
+
+        // Disco de luz dorada en el suelo + anillos rúnicos concéntricos
+        const floorGlow = new THREE.Mesh(
+          new THREE.CircleGeometry(1.85, 28),
+          new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false })
         );
-        graceBeam.position.y = 6.2;
+        floorGlow.rotation.x = -Math.PI / 2;
+        floorGlow.position.y = 0.05;
+        roomShrineMesh.add(floorGlow);
+
+        const floorRing = new THREE.Mesh(
+          new THREE.RingGeometry(1.35, 1.62, 28),
+          new THREE.MeshBasicMaterial({ color: 0xfff0a8, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false })
+        );
+        floorRing.rotation.x = -Math.PI / 2;
+        floorRing.position.y = 0.06;
+        roomShrineMesh.add(floorRing);
+
+        addCyl(roomShrineMesh, 0.68, 0.95, 0.22, 0, 0.08, 0, trimMat, 12);
+        const water = addCyl(roomShrineMesh, 0.06, 0.34, 1.15, 0, 0.68, 0, makeMat(0xffe680, 0.12, 0.1, 0xffcc33, 2.4), 8);
+        const graceBeam = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.10, 0.52, 8.5, 12, 1, true),
+          new THREE.MeshBasicMaterial({ color: 0xffe58f, transparent: true, opacity: 0.30, side: THREE.DoubleSide, depthWrite: false })
+        );
+        graceBeam.position.y = 4.4;
         roomShrineMesh.add(graceBeam);
-        const graceLight = new THREE.PointLight(0xffd966, 3.6, 22, 1.4);
-        graceLight.position.y = 2.5;
+
+        const graceLight = new THREE.PointLight(0xffd966, 4.4, 24, 1.35);
+        graceLight.position.y = 2.0;
         roomShrineMesh.add(graceLight);
-        roomShrineMesh.userData = { water, graceBeam };
+        roomShrineMesh.userData = { water, graceBeam, floorRing };
         grupoEscenario.add(roomShrineMesh);
       }
 
@@ -3717,37 +4034,31 @@
     // 4. GENERACIÓN DE REGIÓN EN MUNDO ABIERTO 3D, CAMPAMENTOS Y CIUDADELA DEL JEFE
     // =========================================================================
     function createOpenWorldStructures() {
-      // Plataformas, escaleras, ruinas, puentes y atalayas repartidas por el valle abierto
+      // Coberturas tácticas, terrazas, rocas y plataformas escalables dentro de la Zona 2 (Camino / Emboscada: wx ∈ [-24, 24], wz ∈ [-22, 26])
       const mkPlat = (wx, wz, w, h, h3D, style) => {
         const x = Math.round(to2DX(wx) - w / 2);
         const y = Math.round(to2DY(wz) - h / 2);
         return { x, y, w, h, h3D, style, baseY: getTerrainHeight3D(wx, wz) };
       };
       const platforms = [
-        // Ruinas en la orilla del campamento central (4, 20)
-        mkPlat(11.5, 22, 130, 92, 1.38, "terrace"),
-        mkPlat(11.5, 25.5, 68, 62, 0.68, "step"),
-        mkPlat(-3.5, 17, 90, 72, 0.85, "rock"),
+        // Vanguardia sur junto al vado / entrada de Zona 2
+        mkPlat(11.0, 17.5, 124, 86, 1.35, "terrace"),
+        mkPlat(11.0, 21.0, 66, 58, 0.68, "step"),
+        mkPlat(-8.5, 16.0, 88, 70, 0.88, "rock"),
 
-        // Ruinas escalonadas del campamento oeste (-36, -4)
-        mkPlat(-31, 0, 72, 68, 0.75, "step"),
-        mkPlat(-35, -3, 145, 96, 1.48, "terrace"),
-        mkPlat(-41, -4, 110, 92, 2.15, "terrace"),
+        // Flanco oeste de emboscada (-16, 2)
+        mkPlat(-14.5, 5.5, 68, 62, 0.74, "step"),
+        mkPlat(-17.5, 1.5, 132, 92, 1.45, "terrace"),
 
-        // Atalaya de madera y piedra del campamento este (38, -10)
-        mkPlat(33, -7, 72, 68, 0.78, "step"),
-        mkPlat(38, -11, 145, 108, 1.56, "wood"),
+        // Flanco este de emboscada (16, -7)
+        mkPlat(14.0, -3.5, 68, 62, 0.75, "step"),
+        mkPlat(17.5, -7.5, 132, 96, 1.48, "wood"),
 
-        // Puente / ruina central en el cruce norte (4, -22)
-        mkPlat(0, -22, 68, 76, 0.74, "step"),
-        mkPlat(5, -22, 190, 92, 1.44, "terrace"),
-        mkPlat(10, -22, 68, 76, 0.74, "step"),
-
-        // Balcones laterales en la Ciudadela del Jefe (0, -64)
-        mkPlat(-13, -59, 66, 66, 0.72, "step"),
-        mkPlat(-14, -64, 130, 95, 1.42, "terrace"),
-        mkPlat(13, -59, 66, 66, 0.72, "step"),
-        mkPlat(14, -64, 130, 95, 1.42, "terrace")
+        // Baluartes previos a la Puerta de Niebla (wz ~ -16)
+        mkPlat(-9.5, -15.5, 110, 78, 1.25, "terrace"),
+        mkPlat(-9.5, -12.0, 62, 56, 0.65, "step"),
+        mkPlat(9.5, -15.5, 110, 78, 1.25, "terrace"),
+        mkPlat(9.5, -12.0, 62, 56, 0.65, "step")
       ];
 
       const mkObs = (wx, wz, w, h, h3D = 1.7) => ({
@@ -3755,12 +4066,12 @@
         y: Math.round(to2DY(wz) - h / 2),
         w, h, h3D, baseY: getTerrainHeight3D(wx, wz)
       });
+      // Muretes / bloques de piedra en Zona 2 para cubrirse de las flechas orcas
       const obstacles = [
-        mkObs(-6, 23, 62, 56, 1.65),
-        mkObs(-28, -9, 64, 58, 1.75),
-        mkObs(31, -15, 62, 56, 1.65),
-        mkObs(-8, -54, 60, 56, 1.8),
-        mkObs(8, -54, 60, 56, 1.8)
+        mkObs(-5.5, 22.5, 58, 46, 1.60),
+        mkObs(5.8, 8.5, 60, 48, 1.65),
+        mkObs(-6.2, -3.5, 60, 48, 1.70),
+        mkObs(0.0, -11.0, 64, 44, 1.55)
       ];
 
       const mkCrate = (wx, wz) => ({
@@ -3770,10 +4081,10 @@
         baseY: getTerrainHeight3D(wx, wz)
       });
       const crates = [
-        mkCrate(7.5, 18.5), mkCrate(1.5, 22.5),
-        mkCrate(-38.5, -1.0), mkCrate(-33.5, -7.5),
-        mkCrate(41.5, -8.0), mkCrate(35.5, -13.5),
-        mkCrate(-15.0, -24.5)
+        mkCrate(7.5, 15.5), mkCrate(-11.5, 18.5),
+        mkCrate(-19.5, -2.0), mkCrate(-14.0, -2.5),
+        mkCrate(19.5, -11.0), mkCrate(13.5, -11.5),
+        mkCrate(-12.5, -18.5)
       ];
 
       return { platforms, obstacles, crates };
@@ -3876,56 +4187,29 @@
         room.orcs.push(o);
       };
 
-      // Campamento 1: Hoguera central junto al río (4, 20) — visible al empezar
-      spawnAt3D(2.2, 22.5, "warrior", null, null, 1);
-      spawnAt3D(6.5, 21.0, "warrior", null, null, 1);
-      spawnAt3D(9.5, 19.5, "archer", null, null, 1);
-      if (levelData.id >= 2) spawnAt3D(-1.5, 19.0, "warg", null, null, 1);
+      // ZONA 1 (Entrada / Gracia: wz > 33): Completamente segura, sin enemigos.
 
-      // Campamento 2: Ruinas del acantilado oeste (-36, -4)
-      spawnAt3D(-33.5, -2.5, "brute", null, null, 2);
-      spawnAt3D(-38.0, -6.0, "warrior", null, null, 2);
-      spawnAt3D(-32.0, -7.0, "warg", null, null, 2);
-      spawnAt3D(-35.5, 2.0, "archer", null, null, 2);
+      // ZONA 2 (Camino / Emboscada: wz entre -24 y +30): Custodiada por 3 escuadrones de orcos entre coberturas
+      // Escuadrón 1: Guardia del paso sur / vado
+      spawnAt3D(-2.5, 18.5, "warrior", null, null, 1);
+      spawnAt3D(4.5, 17.0, "warrior", null, null, 1);
+      spawnAt3D(9.2, 15.0, "archer", null, null, 1);
+      if (levelData.id >= 2) spawnAt3D(-6.5, 15.5, "warg", null, null, 1);
 
-      // Campamento 3: Atalaya del este (38, -10)
-      spawnAt3D(35.0, -8.5, "warrior", null, null, 3);
-      spawnAt3D(40.5, -12.5, "archer", null, null, 3);
-      spawnAt3D(36.0, -14.0, levelData.id >= 2 ? "brute" : "warrior", null, null, 3);
-      spawnAt3D(32.5, -11.0, "warg", null, null, 3);
+      // Escuadrón 2: Emboscada central entre ruinas, pilares y rocas
+      spawnAt3D(-12.5, 3.0, "brute", null, null, 2);
+      spawnAt3D(-15.5, -0.5, "archer", null, null, 2);
+      spawnAt3D(11.5, -2.5, "warrior", null, null, 2);
+      spawnAt3D(15.0, -6.0, "warg", null, null, 2);
 
-      // Patrulla del puente central (5, -22)
-      spawnAt3D(3.5, -20.0, "warrior", null, null, 4);
-      spawnAt3D(7.5, -24.0, "archer", null, null, 4);
+      // Escuadrón 3: Custodios del pórtico ante la Puerta de Niebla dorada
+      spawnAt3D(-3.2, -15.5, levelData.id >= 2 ? "brute" : "warrior", null, null, 3);
+      spawnAt3D(3.4, -15.5, "warrior", null, null, 3);
+      spawnAt3D(-8.8, -17.5, "archer", null, null, 3);
+      spawnAt3D(8.8, -17.5, "archer", null, null, 3);
 
-      // Ciudadela Norte del Jefe (0, -64)
-      if (levelData.bossType === "black_rider") {
-        spawnAt3D(0, -65, "black_rider", levelData.bossHp, "Jinete Negro", 99);
-        spawnAt3D(-8, -58, "warg", null, null, 99);
-        spawnAt3D(8, -59, "archer", null, null, 99);
-      } else if (levelData.bossType === "khamul") {
-        spawnAt3D(0, -65, "black_rider", levelData.bossHp, "Khamûl el Oriental", 99);
-        spawnAt3D(-8, -58, "warg", null, null, 99);
-        spawnAt3D(8, -58, "warg", null, null, 99);
-      } else if (levelData.bossType === "mumakil") {
-        spawnAt3D(0, -65, "mumakil", levelData.bossHp, "Olifante de Harad", 99);
-        spawnAt3D(-9, -58, "archer", null, null, 99);
-        spawnAt3D(9, -58, "warrior", null, null, 99);
-      } else if (levelData.bossType === "the_nine") {
-        room.nazgulReserves = 5;
-        spawnAt3D(-6, -63, "black_rider", levelData.bossHp, "Jinete de los Nueve", 99);
-        spawnAt3D(6, -63, "black_rider", levelData.bossHp, "Jinete de los Nueve", 99);
-        spawnAt3D(-4, -58, "nazgul", levelData.bossHp, "Espectro de los Nueve", 99);
-        spawnAt3D(4, -58, "nazgul", levelData.bossHp, "Espectro de los Nueve", 99);
-      } else if (levelData.bossType === "fell_beast") {
-        spawnAt3D(0, -65, "fell_beast", levelData.bossHp, "El Rey Brujo en Bestia Alada", 99);
-        spawnAt3D(-9, -58, "archer", null, null, 99);
-        spawnAt3D(9, -58, "brute", null, null, 99);
-      } else if (levelData.bossType === "balrog") {
-        spawnAt3D(0, -65, "balrog", levelData.bossHp, "El Balrog · Daño de Durin", 99);
-        spawnAt3D(-9, -58, "brute", null, null, 99);
-        spawnAt3D(9, -58, "archer", null, null, 99);
-      }
+      // ZONA 3 (Arena del Jefe: wz < -27): Preparada vacía con su marcador rúnico central (0, -51.5)
+      // En el siguiente paso añadiremos aquí al Boss estilo Elden Ring dentro de la arena.
     }
 
     function generateDungeon(levelIndex) {
@@ -3939,15 +4223,22 @@
         doors: { N: false, S: false, E: false, W: false },
         platforms, obstacles, crates, decorations: [],
         orcs: [], pickups: [],
-        horsePickup: !aragorn.hasHorse ? { x: to2DX(3.2), y: to2DY(49.5), collected: false } : null,
-        shrinePos: { x: to2DX(-12), y: to2DY(-26) },
+        // Zona 1: Punto de Gracia en el centro (0, 50) y Brego a la derecha (10.5, 57)
+        horsePickup: !aragorn.hasHorse ? { x: to2DX(10.5), y: to2DY(57.0), collected: false } : null,
+        shrinePos: { x: to2DX(0), y: to2DY(50.0) },
         shrineUsed: false,
-        portalPos: { x: to2DX(0), y: to2DY(-68) },
+        // Puerta de Niebla dorada en (0, -26) separando Zona 2 y Zona 3 (Arena del Jefe)
+        fogGatePos: { x: to2DX(0), y: to2DY(-26.0) },
+        fogGateCrossed: false,
+        fogGateLocked: false,
+        bossDefeated: false,
+        bossMarkerPos: { x: to2DX(0), y: to2DY(-51.5) },
+        portalPos: { x: to2DX(0), y: to2DY(-70.0) },
         portalActive: false, portalDelay: 0, nazgulReserves: 0,
         campCenters: [
-          { x: to2DX(4), y: to2DY(20), label: "Hoguera Sur" },
-          { x: to2DX(-36), y: to2DY(-4), label: "Ruinas Oeste" },
-          { x: to2DX(38), y: to2DY(-10), label: "Atalaya Este" }
+          { x: to2DX(6.5), y: to2DY(14.5), label: "Paso Sur" },
+          { x: to2DX(-15.5), y: to2DY(1.5), label: "Emboscada Oeste" },
+          { x: to2DX(15.5), y: to2DY(-9.5), label: "Pórtico de Niebla" }
         ]
       };
       populateOpenWorldEnemies(room, levelData);
@@ -3956,9 +4247,9 @@
       dungeon = { "0,0": room };
       currentRoomKey = "0,0";
 
-      // Comienza al sur en el humedal/río mirando al norte hacia la hoguera, el acueducto y el Gran Árbol Luminoso
+      // Comienza en la Zona 1 (Entrada segura) frente al Punto de Gracia mirando hacia el Norte (-Z)
       aragorn.x = to2DX(0);
-      aragorn.y = to2DY(53);
+      aragorn.y = to2DY(63);
       const startH = Math.max(WATER_Y - 0.16, getTerrainHeight2D(aragorn.x, aragorn.y));
       lockedTarget = null;
       camState.yaw = 0;
@@ -3987,9 +4278,9 @@
       for (const o of room.orcs) resolveObstacles(o, room);
       syncRoomEntities3D();
       showBanner(
-        `Región ${levelData.id}: ${levelData.name}`,
-        !aragorn.hasHorse ? "Monta a Brego a tu derecha [E] · Explora el valle y derrota al Jefe al Norte" : `Cabalga hacia el Norte · Jefe: ${levelData.bossName}`,
-        3.6
+        `Nivel ${levelData.id}: ${levelData.name}`,
+        "Zona 1: Descansa en la Gracia [E / A / Y] · Cruza el arco hacia la emboscada y la Puerta de Niebla",
+        3.8
       );
     }
 
@@ -4217,9 +4508,11 @@
           chooseLevelUp(gpState.menuIndex);
         }
       } else if (gameState === "playing") {
-        // Botón A: Saltar
+        // Botón A: Atravesar Puerta de Niebla o Descansar en la Gracia si estás junto a ellas; si no, Saltar
         if (jumpHeld && !gpState.prevJump) {
-          tryJump();
+          if (!tryContextInteraction("A")) {
+            tryJump();
+          }
         }
 
         // Botón B: Rodar / Esquivar
@@ -4227,12 +4520,14 @@
           tryDashOrCharge();
         }
 
-        // Botón Y o RB: Cambiar entre Espada y Arco (solo en el flanco de subida para no repetir al mantener pulsado)
+        // Botón Y o RB: Si pulsas Y junto al Punto de Gracia descansas en él; en cualquier otro lugar cambia entre Espada y Arco
         if (swapHeld && !gpState.prevSwap) {
           gpState.chargingBowWithPad = false;
           gpState.blockingWithPad = false;
           gpState.aimingWithPad = false;
-          toggleWeapon();
+          if (!(btn(3) && isNearGrace(getCurrentRoom()) && tryContextInteraction("Y"))) {
+            toggleWeapon();
+          }
         }
 
         // Botón X o Gatillo derecho (RT): Espadazo o Mantener y soltar para cargar y disparar el Arco
@@ -4394,11 +4689,121 @@
       aragorn.bowCharge = 0;
     }
 
+    function getCurrentZoneInfo(room = getCurrentRoom()) {
+      const wz = to3DZ(aragorn.y);
+      if ((room && room.fogGateCrossed) || wz < -26.2) {
+        return { id: 3, short: "Zona 3 · Arena del Jefe", color: "#ffb870" };
+      }
+      if (wz > 32.2) {
+        return { id: 1, short: "Zona 1 · Entrada / Gracia", color: "#ffe07d" };
+      }
+      return { id: 2, short: "Zona 2 · Camino / Emboscada", color: "#d0dbe8" };
+    }
+
+    function isNearGrace(room = getCurrentRoom()) {
+      if (!room || !room.shrinePos || room.fogGateCrossed) return false;
+      return Math.hypot(aragorn.x - room.shrinePos.x, aragorn.y - room.shrinePos.y) < 92;
+    }
+
+    function isNearFogGate(room = getCurrentRoom()) {
+      if (!room || room.fogGateCrossed || room.bossDefeated) return false;
+      const wx = to3DX(aragorn.x), wz = to3DZ(aragorn.y);
+      return Math.abs(wx) < 5.0 && wz >= -26.8 && wz <= -20.8;
+    }
+
+    function restAtGrace(room = getCurrentRoom()) {
+      if (!room || !room.shrinePos) return false;
+      aragorn.hp = aragorn.maxHp;
+      aragorn.stamina = aragorn.maxStamina;
+      aragorn.flasks = aragorn.maxFlasks;
+      aragorn.arrows = Math.max(aragorn.arrows, CONFIG.startingArrows);
+      if (companion) companion.hp = companion.maxHp;
+      const gy = getTerrainHeight2D(room.shrinePos.x, room.shrinePos.y);
+      spawnWaterOrAirRing(room.shrinePos.x, room.shrinePos.y, gy + 0.12, 0xffe07d, 3.4);
+      spawnParticles(room.shrinePos.x, room.shrinePos.y, 24, ["#ffd966", "#fff3bf", "#80ffdb"]);
+      addFloatingText(aragorn.x, aragorn.y, "¡Gracia descansada · Vida y Athelas al máximo!", "#ffe07d", 15);
+      showBanner("Gracia Restaurada", "Vida, Resistencia y Frascos de Athelas recuperados", 2.2);
+      return true;
+    }
+
+    function crossFogGate(room = getCurrentRoom()) {
+      if (!room || room.fogGateCrossed) return false;
+      room.fogGateCrossed = true;
+      room.fogGateLocked = true;
+      lockedTarget = null;
+
+      // Cruza el umbral hacia el interior de la Zona 3 (Arena del Jefe)
+      aragorn.x = to2DX(0);
+      aragorn.y = to2DY(-30.4);
+      const insideH = Math.max(WATER_Y - 0.16, getTerrainHeight3D(0, -30.4));
+      aragorn.z = insideH;
+      aragorn.groundZ = insideH;
+      aragorn.vz = 0;
+      aragorn.vx = 0;
+      aragorn.vy = 0;
+      aragorn.grounded = true;
+      aragorn.isBlocking = false;
+      aragorn.isChargingBow = false;
+      aragorn.bowCharge = 0;
+      aragorn.aimAngle = -Math.PI / 2;
+      camState.targetYaw = 0;
+      camState.yaw = 0;
+
+      if (companion) {
+        companion.x = to2DX(-2.2);
+        companion.y = to2DY(-29.4);
+        companion.vx = 0;
+        companion.vy = 0;
+      }
+
+      // Los orcos de la Zona 2 quedan atrás al cerrarse la Puerta de Niebla
+      for (const o of room.orcs) {
+        if (!o.isBoss) {
+          o.aggroed = false;
+          o.vx = 0;
+          o.vy = 0;
+        }
+      }
+      for (const ea of enemyArrows) {
+        if (ea.mesh) fxGroup.remove(ea.mesh);
+      }
+      enemyArrows.length = 0;
+
+      // Intensifica visualmente la Puerta de Niebla para indicar que ha quedado sellada detrás de Aragorn
+      if (roomFogGateMesh && roomFogGateMesh.userData) {
+        if (roomFogGateMesh.userData.fogMatFront) roomFogGateMesh.userData.fogMatFront.opacity = 0.86;
+        if (roomFogGateMesh.userData.fogMatGlow) roomFogGateMesh.userData.fogMatGlow.opacity = 0.48;
+        if (roomFogGateMesh.userData.fogLight) roomFogGateMesh.userData.fogLight.intensity = 5.0;
+      }
+
+      roomTransitionAlpha = 0.35;
+      spawnParticles(aragorn.x, aragorn.y, 20, ["#ffe07d", "#ffd166", "#ffffff"]);
+      const lvl = getCurrentLevel();
+      showBanner(
+        "Zona 3 · Arena del Jefe",
+        `La puerta de niebla se ha cerrado tras de ti · Marcador preparado para: ${lvl.bossName}`,
+        3.4
+      );
+      return true;
+    }
+
+    function tryContextInteraction(sourceBtn = "E") {
+      if (gameState !== "playing") return false;
+      const room = getCurrentRoom();
+      if (isNearFogGate(room) && (sourceBtn === "E" || sourceBtn === "A")) {
+        return crossFogGate(room);
+      }
+      if (isNearGrace(room) && (sourceBtn === "E" || sourceBtn === "A" || sourceBtn === "Y")) {
+        return restAtGrace(room);
+      }
+      return false;
+    }
+
     function toggleMountHorse() {
       if (gameState !== "playing") return;
       const room = getCurrentRoom();
-      // Si Brego está cerca al empezar, pulsar E también lo reclama y monta al instante
-      if (!aragorn.hasHorse && room.horsePickup && !room.horsePickup.collected && Math.hypot(aragorn.x - room.horsePickup.x, aragorn.y - room.horsePickup.y) < 260) {
+      // Si Brego está cerca en Zona 1, pulsar E lo reclama y monta al instante
+      if (!aragorn.hasHorse && room.horsePickup && !room.horsePickup.collected && Math.hypot(aragorn.x - room.horsePickup.x, aragorn.y - room.horsePickup.y) < 180) {
         room.horsePickup.collected = true;
         if (roomHorseMesh) { roomGroup.remove(roomHorseMesh); roomHorseMesh = null; }
         aragorn.hasHorse = true;
@@ -4822,7 +5227,9 @@
       if (e.code === "KeyC" && !e.repeat && gameState === "playing") tryDashOrCharge();
       if (e.code === "KeyV" && !e.repeat && gameState === "playing" && aragorn.weapon === "sword") trySwordAttack(true);
       if (e.code === "KeyQ" && !e.repeat) toggleWeapon();
-      if (e.code === "KeyE" && !e.repeat) toggleMountHorse();
+      if (e.code === "KeyE" && !e.repeat) {
+        if (!tryContextInteraction("E")) toggleMountHorse();
+      }
       if (e.code === "Space" && !e.repeat && gameState === "playing") tryJump();
       if (e.code === "Enter" && !e.repeat && gameState === "shop") enterNextDungeonLevel();
       if (e.code === "KeyR" && !e.repeat) {
@@ -5266,7 +5673,7 @@
       particles.length = 0;
       roomTransitionAlpha = 0.5;
 
-      cargarBioma(levelData);
+      cargarBioma(getCurrentLevel());
       for (const o of room.orcs) resolveObstacles(o, room);
       syncRoomEntities3D();
       if (next.type === "horse" && !aragorn.hasHorse) showBanner("Claro de Brego", "Derrota a los enemigos y acércate a tu caballo", 2.5);
@@ -5445,19 +5852,7 @@
         showBanner("¡A lomos de Brego!", "Espacio x2: Doble Salto · Shift: Galope · E: Montar/Desmontar", 3.4);
       }
 
-      if (room.shrinePos && !room.shrineUsed && Math.hypot(aragorn.x - room.shrinePos.x, aragorn.y - room.shrinePos.y) < 65) {
-        room.shrineUsed = true;
-        if (roomShrineMesh) {
-          roomShrineMesh.userData.water.material.color.setHex(0x1f2d38);
-          if (roomShrineMesh.userData.graceBeam) roomShrineMesh.userData.graceBeam.visible = false;
-        }
-        aragorn.hp = aragorn.maxHp;
-        aragorn.stamina = aragorn.maxStamina;
-        aragorn.flasks = aragorn.maxFlasks;
-        aragorn.arrows += 8;
-        spawnParticles(room.shrinePos.x, room.shrinePos.y, 22, ["#ffd966", "#63e6be", "#ffffff"]);
-        addFloatingText(aragorn.x, aragorn.y, "¡Gracia restaurada · Vida, Frascos y +8 flechas!", "#ffe07d", 16);
-      }
+      // El descanso en el Punto de Gracia ahora se activa manualmente pulsando [E / Botón A / Y] junto a la luz dorada
 
       if (room.portalActive) {
         if (room.portalDelay > 0) room.portalDelay = Math.max(0, room.portalDelay - dt);
@@ -5781,9 +6176,15 @@
           if (cd < dist * 0.92) { target = companion; dx = cdx; dy = cdy; dist = cd; }
         }
 
-        // Sistema de detección por campamento en Mundo Abierto (solo te atacan al acercarte o si les disparas)
-        const aggroRange = orc.isBoss ? 760 : 620;
-        if (!orc.aggroed && dist < aggroRange) {
+        // Detección por zonas: los orcos de la Zona 2 respetan la Zona 1 segura (Gracia) y quedan sellados fuera al cruzar la Puerta de Niebla
+        const heroWZ = to3DZ(aragorn.y);
+        const heroInSafeZone1 = heroWZ > 32.0;
+        const heroLockedInBossArena = Boolean(room.fogGateCrossed);
+        if (!orc.isBoss && (heroInSafeZone1 || heroLockedInBossArena)) {
+          orc.aggroed = false;
+        }
+        const aggroRange = orc.isBoss ? 760 : 540;
+        if (!orc.aggroed && dist < aggroRange && !(!orc.isBoss && (heroInSafeZone1 || heroLockedInBossArena))) {
           orc.aggroed = true;
           for (const mate of room.orcs) {
             if (mate.campId === orc.campId) mate.aggroed = true;
@@ -5912,6 +6313,10 @@
         orc.knockbackVx *= damp; orc.knockbackVy *= damp;
         orc.x = Math.max(CONFIG.wallThickness + orc.radius, Math.min(CONFIG.worldWidth - CONFIG.wallThickness - orc.radius, orc.x));
         orc.y = Math.max(CONFIG.wallThickness + orc.radius, Math.min(CONFIG.worldHeight - CONFIG.wallThickness - orc.radius, orc.y));
+        if (!orc.isBoss) {
+          // Mantiene a los orcos de emboscada dentro de los límites de la Zona 2
+          orc.y = Math.max(to2DY(-24.4), Math.min(to2DY(30.2), orc.y));
+        }
         resolveObstacles(orc, room);
       }
 
@@ -5927,13 +6332,12 @@
         addFloatingText(ex, ey, `¡Llega otro de los Nueve!`, "#80ffdb", 14);
       }
 
-      // Al derrotar al Jefe de la Ciudadela Norte, se abre el portal dorado al siguiente nivel
-      if (!room.portalActive && activeBosses.length === 0 && room.nazgulReserves <= 0) {
+      // El portal al siguiente nivel solo se activa tras cruzar la Puerta de Niebla hacia la Zona 3 (y cuando no queden Jefes vivos en la arena)
+      if (!room.portalActive && room.fogGateCrossed && activeBosses.length === 0 && room.nazgulReserves <= 0) {
         room.cleared = true;
         room.portalActive = true;
-        room.portalDelay = 0.85;
+        room.portalDelay = 1.0;
         if (roomPortalMesh) roomPortalMesh.visible = true;
-        showBanner("¡Jefe de Región derrotado!", currentLevelIndex + 1 < LEVELS.length ? "Entra al portal dorado de la Ciudadela Norte para avanzar" : "¡Entra al portal dorado de la victoria!", 3.4);
       }
 
       // El menú de mejora salta en cuanto no haya enemigos en combate activo cerca
@@ -6011,6 +6415,27 @@
       }
       if (roomPortalMesh && roomPortalMesh.visible) {
         roomPortalMesh.rotation.z = worldTime * 2.5;
+      }
+      // Animación de neblina dorada en la Puerta de Niebla, pulso del Punto de Gracia y giro del marcador de la Arena del Jefe
+      sharedFogGateTex.offset.x = (sharedFogGateTex.offset.x + dt * 0.09) % 1;
+      sharedFogGateTex.offset.y = (sharedFogGateTex.offset.y + dt * 0.045) % 1;
+      if (roomShrineMesh && roomShrineMesh.userData) {
+        if (roomShrineMesh.userData.water) {
+          roomShrineMesh.userData.water.rotation.y = worldTime * 1.4;
+          roomShrineMesh.userData.water.position.y = 0.68 + Math.sin(worldTime * 3.2) * 0.06;
+        }
+        if (roomShrineMesh.userData.floorRing) {
+          roomShrineMesh.userData.floorRing.rotation.z = worldTime * 0.45;
+        }
+      }
+      if (roomBossMarkerMesh && roomBossMarkerMesh.userData) {
+        const bmu = roomBossMarkerMesh.userData;
+        if (bmu.emblem) {
+          bmu.emblem.rotation.y = worldTime * 1.6;
+          bmu.emblem.position.y = 1.65 + Math.sin(worldTime * 2.6) * 0.22;
+        }
+        if (bmu.outerRune) bmu.outerRune.rotation.z = worldTime * 0.35;
+        if (bmu.innerRune) bmu.innerRune.rotation.z = -worldTime * 0.65;
       }
       const posAttr = ambGeo.attributes.position;
       for (let i = 0; i < ambCount; i++) {
@@ -6279,7 +6704,7 @@
     // =========================================================================
     function drawMinimap() {
       if (!aragorn.hasMinimap) return;
-      const mapW = 186, mapH = 198, mapX = CONFIG.width - mapW - 14, mapY = 56;
+      const mapW = 186, mapH = 198, mapX = CONFIG.width - mapW - 14, mapY = 64;
       const room = getCurrentRoom();
 
       ctx.save();
@@ -6295,17 +6720,43 @@
       // Detalle ambiental del bioma en el minimapa (río en Bosque/Morgul/Mordor, pilares en Moria)
       if (biomeHasFluidPlane()) {
         ctx.fillStyle = activeBiomeType === "mordor" ? "rgba(230, 80, 20, 0.38)" : (activeBiomeType === "morgul" ? "rgba(50, 190, 155, 0.35)" : "rgba(70, 120, 145, 0.35)");
-        ctx.fillRect(mapX + 10, my(to2DY(34)), mapW - 20, 22);
+        ctx.fillRect(mapX + 10, my(to2DY(14)), mapW - 20, 18);
       } else if (activeBiomeType === "moria") {
         ctx.fillStyle = "rgba(255, 110, 30, 0.25)";
         ctx.fillRect(mx(to2DX(-8)), mapY + 18, 4, mapH - 36);
         ctx.fillRect(mx(to2DX(7)), mapY + 18, 4, mapH - 36);
       }
 
-      // Sitio de Gracia
-      if (room.shrinePos && !room.shrineUsed) {
+      // Divisiones de las 3 salas conectadas y Puerta de Niebla en el minimapa
+      ctx.strokeStyle = "rgba(218, 186, 118, 0.45)";
+      ctx.lineWidth = 1.4;
+      const div1Y = my(to2DY(32));
+      const div2Y = my(to2DY(-26));
+      ctx.beginPath();
+      ctx.moveTo(mapX + 10, div1Y); ctx.lineTo(mx(to2DX(-5)), div1Y);
+      ctx.moveTo(mx(to2DX(5)), div1Y); ctx.lineTo(mapX + mapW - 10, div1Y);
+      ctx.moveTo(mapX + 10, div2Y); ctx.lineTo(mx(to2DX(-4.2)), div2Y);
+      ctx.moveTo(mx(to2DX(4.2)), div2Y); ctx.lineTo(mapX + mapW - 10, div2Y);
+      ctx.stroke();
+
+      // Puerta de Niebla dorada
+      ctx.strokeStyle = "#ffe066";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(mx(to2DX(-4.2)), div2Y);
+      ctx.lineTo(mx(to2DX(4.2)), div2Y);
+      ctx.stroke();
+
+      // Punto de Gracia en Zona 1
+      if (room.shrinePos) {
         ctx.fillStyle = "#ffe066";
         ctx.beginPath(); ctx.arc(mx(room.shrinePos.x), my(room.shrinePos.y), 4.2, 0, Math.PI * 2); ctx.fill();
+      }
+      // Marcador central de la Arena del Jefe en Zona 3
+      if (room.bossMarkerPos && room.orcs.every((o) => !o.isBoss)) {
+        ctx.strokeStyle = "#ff9e3d";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(mx(room.bossMarkerPos.x), my(room.bossMarkerPos.y), 4.5, 0, Math.PI * 2); ctx.stroke();
       }
       // Enemigos y Jefe
       for (const o of room.orcs) {
@@ -6525,10 +6976,15 @@
       const bossTarget = room.orcs.find((o) => o.isBoss);
       if (bossTarget) {
         questMarkers.push({ label: "★ Jefe", yaw: Math.atan2(bossTarget.x - aragorn.x, -(bossTarget.y - aragorn.y)), col: "#ff857a" });
-      } else if (room.portalActive) {
+      } else if (!room.fogGateCrossed && room.fogGatePos) {
+        questMarkers.push({ label: "❖ Niebla", yaw: Math.atan2(room.fogGatePos.x - aragorn.x, -(room.fogGatePos.y - aragorn.y)), col: "#ffe07d" });
+      } else if (room.fogGateCrossed && room.bossMarkerPos) {
+        questMarkers.push({ label: "⚔ Arena", yaw: Math.atan2(room.bossMarkerPos.x - aragorn.x, -(room.bossMarkerPos.y - aragorn.y)), col: "#ffb870" });
+      }
+      if (room.portalActive) {
         questMarkers.push({ label: "◈ Portal", yaw: Math.atan2(room.portalPos.x - aragorn.x, -(room.portalPos.y - aragorn.y)), col: "#70e8ff" });
       }
-      if (room.shrinePos && !room.shrineUsed) {
+      if (room.shrinePos && !room.fogGateCrossed) {
         questMarkers.push({ label: "✦ Gracia", yaw: Math.atan2(room.shrinePos.x - aragorn.x, -(room.shrinePos.y - aragorn.y)), col: "#ffe066" });
       }
       if (room.horsePickup && !room.horsePickup.collected) {
@@ -6724,17 +7180,68 @@
         ctx.restore();
       }
 
-      // Etiqueta de nivel arriba a la derecha + Minimapa si fue comprado en la tienda
+      // AVISOS CONTEXTUALES DISCRETOS ESTILO DARK SOULS (Puerta de Niebla y Punto de Gracia)
+      if (gameState === "playing") {
+        let promptText = null;
+        if (isNearFogGate(room)) {
+          promptText = "Atravesar la niebla [E / Botón A]";
+        } else if (isNearGrace(room)) {
+          promptText = "Descansar en la Gracia [E / Botón A / Y]";
+        }
+        if (promptText) {
+          ctx.save();
+          ctx.font = "600 14px Georgia, 'Segoe UI', serif";
+          const pw = Math.max(290, ctx.measureText(promptText).width + 44);
+          const ph = 36;
+          const px = CONFIG.width / 2 - pw / 2;
+          const py = CONFIG.height - 126;
+          ctx.fillStyle = "rgba(8, 10, 14, 0.86)";
+          ctx.fillRect(px, py, pw, ph);
+          ctx.strokeStyle = "rgba(255, 220, 125, 0.78)";
+          ctx.lineWidth = 1.4;
+          ctx.strokeRect(px, py, pw, ph);
+          ctx.fillStyle = "#ffe599";
+          ctx.textAlign = "center";
+          ctx.fillText(promptText, CONFIG.width / 2, py + 23);
+          ctx.restore();
+        }
+      }
+
+      // Etiqueta del Marcador 3D en la Arena del Jefe vacía (preparada para el siguiente paso)
+      if (gameState === "playing" && room.fogGateCrossed && room.bossMarkerPos && room.orcs.every((o) => !o.isBoss)) {
+        const mx3 = to3DX(room.bossMarkerPos.x), mz3 = to3DZ(room.bossMarkerPos.y);
+        const my3 = getTerrainHeight3D(mx3, mz3);
+        const sp = project3DToScreen(mx3, my3 + 2.65, mz3);
+        if (sp.visible) {
+          ctx.save();
+          ctx.textAlign = "center";
+          ctx.font = "700 13px Georgia, serif";
+          ctx.fillStyle = "rgba(0, 0, 0, 0.75)";
+          ctx.fillText(`⚔ Marcador de Jefe: ${getCurrentLevel().bossName}`, sp.x + 1, sp.y + 1);
+          ctx.fillStyle = "#ffd980";
+          ctx.fillText(`⚔ Marcador de Jefe: ${getCurrentLevel().bossName}`, sp.x, sp.y);
+          ctx.font = "500 11px 'Segoe UI', sans-serif";
+          ctx.fillStyle = "#9ad8ff";
+          ctx.fillText("(Portal norte abierto para avanzar al siguiente bioma)", sp.x, sp.y + 16);
+          ctx.restore();
+        }
+      }
+
+      // Etiqueta de nivel y sala actual arriba a la derecha + Minimapa si fue comprado en la tienda
       const lvl = getCurrentLevel();
-      const badgeW = 300, badgeH = 34, badgeX = CONFIG.width - badgeW - 14, badgeY = 14;
-      ctx.fillStyle = "rgba(8, 14, 24, 0.82)";
+      const zoneInfo = getCurrentZoneInfo(room);
+      const badgeW = 304, badgeH = 44, badgeX = CONFIG.width - badgeW - 14, badgeY = 14;
+      ctx.fillStyle = "rgba(8, 14, 24, 0.84)";
       ctx.fillRect(badgeX, badgeY, badgeW, badgeH);
-      ctx.strokeStyle = "rgba(226, 207, 162, 0.45)";
+      ctx.strokeStyle = "rgba(226, 207, 162, 0.48)";
       ctx.strokeRect(badgeX, badgeY, badgeW, badgeH);
       ctx.font = "600 12.5px 'Segoe UI', sans-serif";
       ctx.textAlign = "center";
       ctx.fillStyle = "#e2cfa2";
-      ctx.fillText(`Nivel ${lvl.id} · ${lvl.name}`, badgeX + badgeW / 2, badgeY + 21);
+      ctx.fillText(`Nivel ${lvl.id} · ${lvl.name}`, badgeX + badgeW / 2, badgeY + 18);
+      ctx.font = "600 11px 'Segoe UI', sans-serif";
+      ctx.fillStyle = zoneInfo.color;
+      ctx.fillText(zoneInfo.short, badgeX + badgeW / 2, badgeY + 35);
 
       drawMinimap();
 
