@@ -150,6 +150,41 @@
         alturaY: 0.16,             // Ligera altura base para su flotación espectral
         rotacion: { x: 0, y: 0, z: 0 }
       },
+      espectro: {
+        ruta: "modelos/espectro.glb",
+        alturaBase: 2.95,          // Enemigo élite y Boss: Espectro del Anillo (Nazgûl)
+        escala: 1.0,
+        alturaY: 0.14,             // Ligera altura base para su flotación espectral
+        rotacion: { x: 0, y: 0, z: 0 }
+      },
+      legolas: {
+        ruta: "modelos/legolas.glb",
+        alturaBase: 2.58,          // Compañero: Legolas, Príncipe del Bosque
+        escala: 1.0,
+        alturaY: 0.0,
+        rotacion: { x: 0, y: 0, z: 0 }
+      },
+      faramir: {
+        ruta: "modelos/faramir.glb",
+        alturaBase: 2.58,          // Compañero: Faramir, Capitán de Ithilien
+        escala: 1.0,
+        alturaY: 0.0,
+        rotacion: { x: 0, y: 0, z: 0 }
+      },
+      gimli: {
+        ruta: "modelos/gimli.glb",
+        alturaBase: 2.08,          // Compañero: Gimli, Hijo de Glóin (proporción enana robusta)
+        escala: 1.0,
+        alturaY: 0.0,
+        rotacion: { x: 0, y: 0, z: 0 }
+      },
+      gandalf: {
+        ruta: "modelos/gandalf.glb",
+        alturaBase: 2.68,          // Compañero: Gandalf el Gris
+        escala: 1.0,
+        alturaY: 0.0,
+        rotacion: { x: 0, y: 0, z: 0 }
+      },
       caballo: {
         ruta: "modelos/caballo.glb",
         escala: 1.0,
@@ -2010,7 +2045,7 @@
       return root;
     }
 
-    // --- MODELOS 3D ULTRA DETALLADOS DE LA COMPAÑÍA DEL ANILLO (CON TEXTURAS PBR Y RELIEVE) ---
+    // --- MODELOS 3D DE LOS COMPAÑEROS (USA legolas.glb, faramir.glb, gimli.glb, gandalf.glb CON RESPALDO PROCEDURAL) ---
     function createCompanion3D(id) {
       const g = new THREE.Group();
       addContactShadow(g, 0.82);
@@ -2018,38 +2053,51 @@
       const steelMat = makeMat(0xe8f2fc, 0.18, 0.94);
       const silverMat = makeMat(0xf5faff, 0.14, 0.95);
       const isDwarf = id === "gimli";
-      if (isDwarf) g.scale.set(1.12, 0.8, 1.12);
+
+      // Grupo de respaldo geométrico (solo se muestra mientras carga el .glb o si falla la carga)
+      const fallbackBody = new THREE.Group();
+      if (isDwarf) fallbackBody.scale.set(1.12, 0.8, 1.12);
+      g.add(fallbackBody);
+
+      // Contenedor para el modelo 3D real (.glb) del compañero
+      const glbSlot = new THREE.Group();
+      glbSlot.visible = false;
+      g.add(glbSlot);
 
       let leftLeg, rightLeg;
-      let weaponPivot = new THREE.Group();
-      weaponPivot.position.set(0.56, 1.58, 0.14);
+      const weaponPivot = new THREE.Group();
+      weaponPivot.position.set(0.56, isDwarf ? 1.28 : 1.58, 0.14);
       g.add(weaponPivot);
+
+      // Manga/brazo procedural dentro de weaponPivot (se oculta cuando carga el modelo .glb real)
+      const fallbackArmSleeve = new THREE.Group();
+      weaponPivot.add(fallbackArmSleeve);
+
       let shieldMesh = null;
 
       if (id === "legolas") {
-        // LEGOLAS: tejido élfico verde oliva con relieve, mangas blancas, brazales grabados, melena rubia en hebras, carcaj y 2 cuchillos blancos a la espalda
+        // LEGOLAS: modelos/legolas.glb + arco élfico (con figura procedural de respaldo)
         const oliveFabric = makeFabricMaterial("#525e44", "#38422d", "#6a7859", 3, 3);
         const cloakFabric = makeFabricMaterial("#384236", "#232a22", "#4b5748", 3, 3);
         const darkLeather = makeLeatherMaterial("#211d1a", "#100e0c", "#38322d", 1, 2, true);
         const blondeHair = makeHairMaterial("#f2df9d", "#c7b06b", "#fff6d6");
         const whiteSleeve = makeFabricMaterial("#d8dfe8", "#b5c0cd", "#f0f5fa", 2, 2);
 
-        leftLeg = addOrganicLeg(g, -0.2, makeFabricMaterial("#45515e", "#2d3640", "#5b6978", 2, 2), darkLeather);
-        rightLeg = addOrganicLeg(g, 0.2, makeFabricMaterial("#45515e", "#2d3640", "#5b6978", 2, 2), darkLeather);
+        leftLeg = addOrganicLeg(fallbackBody, -0.2, makeFabricMaterial("#45515e", "#2d3640", "#5b6978", 2, 2), darkLeather);
+        rightLeg = addOrganicLeg(fallbackBody, 0.2, makeFabricMaterial("#45515e", "#2d3640", "#5b6978", 2, 2), darkLeather);
 
-        addCyl(g, 0.43, 0.36, 0.98, 0, 1.48, 0, oliveFabric, 18);
-        addOrganicCloak(g, 0.42, 0.56, 0.66, 0.84, oliveFabric);
-        addOrganicCloak(g, 0.48, 0.74, 1.72, 1.12, cloakFabric);
-        addCyl(g, 0.4, 0.41, 0.14, 0, 1.08, 0, darkLeather, 16);
+        addCyl(fallbackBody, 0.43, 0.36, 0.98, 0, 1.48, 0, oliveFabric, 18);
+        addOrganicCloak(fallbackBody, 0.42, 0.56, 0.66, 0.84, oliveFabric);
+        addOrganicCloak(fallbackBody, 0.48, 0.74, 1.72, 1.12, cloakFabric);
+        addCyl(fallbackBody, 0.4, 0.41, 0.14, 0, 1.08, 0, darkLeather, 16);
 
-        addCapsule(g, 0.13, 0.24, -0.48, 1.68, 0.04, oliveFabric, 0.1, 0, 0.15);
-        addCapsule(g, 0.11, 0.22, -0.52, 1.38, 0.08, whiteSleeve);
-        addCyl(g, 0.12, 0.1, 0.34, -0.52, 1.16, 0.1, darkLeather, 12);
+        addCapsule(fallbackBody, 0.13, 0.24, -0.48, 1.68, 0.04, oliveFabric, 0.1, 0, 0.15);
+        addCapsule(fallbackBody, 0.11, 0.22, -0.52, 1.38, 0.08, whiteSleeve);
+        addCyl(fallbackBody, 0.12, 0.1, 0.34, -0.52, 1.16, 0.1, darkLeather, 12);
 
-        addCapsule(weaponPivot, 0.12, 0.24, 0, -0.1, 0.06, whiteSleeve, 0.4, 0, 0);
-        addCyl(weaponPivot, 0.11, 0.095, 0.34, 0, -0.18, 0.3, darkLeather, 12).rotation.x = Math.PI / 2;
+        addCapsule(fallbackArmSleeve, 0.12, 0.24, 0, -0.1, 0.06, whiteSleeve, 0.4, 0, 0);
+        addCyl(fallbackArmSleeve, 0.11, 0.095, 0.34, 0, -0.18, 0.3, darkLeather, 12).rotation.x = Math.PI / 2;
 
-        // Carcaj élfico + los dos cuchillos blancos cruzados en la espalda
         const quiver = new THREE.Group();
         quiver.position.set(0.26, 1.75, -0.42);
         quiver.rotation.z = -0.32;
@@ -2057,16 +2105,16 @@
         for (let k = -2; k <= 2; k++) {
           addBox(quiver, 0.055, 0.34, 0.03, k * 0.055, 0.58, (k % 2) * 0.04, makeMat(0xd8ccb8));
         }
-        g.add(quiver);
-        addCyl(g, 0.035, 0.03, 0.55, -0.18, 1.75, -0.4, makeMat(0xf5f2e6), 8).rotation.z = 0.42;
-        addCyl(g, 0.035, 0.03, 0.55, 0.04, 1.75, -0.42, makeMat(0xf5f2e6), 8).rotation.z = -0.42;
+        fallbackBody.add(quiver);
+        addCyl(fallbackBody, 0.035, 0.03, 0.55, -0.18, 1.75, -0.4, makeMat(0xf5f2e6), 8).rotation.z = 0.42;
+        addCyl(fallbackBody, 0.035, 0.03, 0.55, 0.04, 1.75, -0.42, makeMat(0xf5f2e6), 8).rotation.z = -0.42;
 
-        addSculptedHead(g, 2.37, { skin: "#ebd0b5", brow: "#a88d58", eye: "#4c7ba0" });
-        addSphere(g, 0.365, 0, 2.47, -0.05, blondeHair, 16);
-        addCapsule(g, 0.1, 0.74, -0.31, 2.02, 0.18, blondeHair, -0.08, 0, 0.1);
-        addCapsule(g, 0.1, 0.74, 0.31, 2.02, 0.18, blondeHair, -0.08, 0, -0.1);
+        addSculptedHead(fallbackBody, 2.37, { skin: "#ebd0b5", brow: "#a88d58", eye: "#4c7ba0" });
+        addSphere(fallbackBody, 0.365, 0, 2.47, -0.05, blondeHair, 16);
+        addCapsule(fallbackBody, 0.1, 0.74, -0.31, 2.02, 0.18, blondeHair, -0.08, 0, 0.1);
+        addCapsule(fallbackBody, 0.1, 0.74, 0.31, 2.02, 0.18, blondeHair, -0.08, 0, -0.1);
         for (let h = -2; h <= 2; h++) {
-          addCapsule(g, 0.11, 0.72, h * 0.11, 2.12, -0.3, blondeHair, 0.1, 0, 0);
+          addCapsule(fallbackBody, 0.11, 0.72, h * 0.11, 2.12, -0.3, blondeHair, 0.1, 0, 0);
         }
 
         const bowCurve = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.048, 12, 24, Math.PI), darkLeather);
@@ -2075,71 +2123,69 @@
         weaponPivot.add(bowCurve);
         addCyl(weaponPivot, 0.065, 0.065, 0.35, 0, -0.15, 1.5, goldMat, 10);
       } else if (id === "gimli") {
-        // GIMLI: cuero burdeos repujado, cota de malla real, barba pelirroja trenzada con textura de pelo, yelmo grabado y 2ª hacha al cinto
+        // GIMLI: modelos/gimli.glb (escultura 3D completa con su hacha) + figura procedural de respaldo
         const maroonLeather = makeLeatherMaterial("#5c241c", "#33110c", "#7a342a", 2, 2, true);
         const darkLeather = makeLeatherMaterial("#362218", "#1c100a", "#4f3426", 1, 2, true);
         const redBeard = makeHairMaterial("#a84820", "#6e290d", "#cf6336");
         const helmSteel = makeMat(0x636c75, 0.3, 0.85);
 
-        leftLeg = addOrganicLeg(g, -0.24, maroonLeather, darkLeather);
-        rightLeg = addOrganicLeg(g, 0.24, maroonLeather, darkLeather);
+        leftLeg = addOrganicLeg(fallbackBody, -0.24, maroonLeather, darkLeather);
+        rightLeg = addOrganicLeg(fallbackBody, 0.24, maroonLeather, darkLeather);
 
-        addCyl(g, 0.5, 0.58, 0.56, 0, 0.78, 0, chainmailMat, 18);
-        addCyl(g, 0.56, 0.5, 1.15, 0, 1.48, 0, maroonLeather, 18);
-        addCyl(g, 0.565, 0.585, 0.12, 0, 0.94, 0, goldMat, 18);
-        addCyl(g, 0.565, 0.565, 0.22, 0, 1.18, 0, darkLeather, 18);
-        addBox(g, 0.38, 0.28, 0.12, 0, 1.18, 0.55, goldMat);
-        // Hacha arrojadiza extra colgada al cinto
-        addCyl(g, 0.045, 0.045, 0.95, -0.56, 1.02, -0.1, darkLeather, 8).rotation.x = 0.35;
-        addBox(g, 0.08, 0.36, 0.28, -0.58, 1.32, -0.22, steelMat);
+        addCyl(fallbackBody, 0.5, 0.58, 0.56, 0, 0.78, 0, chainmailMat, 18);
+        addCyl(fallbackBody, 0.56, 0.5, 1.15, 0, 1.48, 0, maroonLeather, 18);
+        addCyl(fallbackBody, 0.565, 0.585, 0.12, 0, 0.94, 0, goldMat, 18);
+        addCyl(fallbackBody, 0.565, 0.565, 0.22, 0, 1.18, 0, darkLeather, 18);
+        addBox(fallbackBody, 0.38, 0.28, 0.12, 0, 1.18, 0.55, goldMat);
+        addCyl(fallbackBody, 0.045, 0.045, 0.95, -0.56, 1.02, -0.1, darkLeather, 8).rotation.x = 0.35;
+        addBox(fallbackBody, 0.08, 0.36, 0.28, -0.58, 1.32, -0.22, steelMat);
 
-        addCapsule(g, 0.18, 0.32, -0.62, 1.62, 0.04, chainmailMat);
-        addCyl(g, 0.17, 0.14, 0.42, -0.64, 1.24, 0.1, darkLeather, 12);
-        addCapsule(weaponPivot, 0.18, 0.28, 0, -0.1, 0.1, chainmailMat, 0.4, 0, 0);
-        addCyl(weaponPivot, 0.16, 0.14, 0.38, 0, -0.15, 0.36, darkLeather, 12).rotation.x = Math.PI / 2;
+        addCapsule(fallbackBody, 0.18, 0.32, -0.62, 1.62, 0.04, chainmailMat);
+        addCyl(fallbackBody, 0.17, 0.14, 0.42, -0.64, 1.24, 0.1, darkLeather, 12);
+        addCapsule(fallbackArmSleeve, 0.18, 0.28, 0, -0.1, 0.1, chainmailMat, 0.4, 0, 0);
+        addCyl(fallbackArmSleeve, 0.16, 0.14, 0.38, 0, -0.15, 0.36, darkLeather, 12).rotation.x = Math.PI / 2;
 
-        addSculptedHead(g, 2.34, { skin: "#dfae8f", brow: "#943c18", eye: "#3a2e25", beard: "#9e421c" }, 1.05);
-        addCapsule(g, 0.24, 0.64, 0, 1.82, 0.38, redBeard);
-        addCapsule(g, 0.12, 0.58, -0.24, 1.82, 0.34, redBeard, 0, 0, 0.12);
-        addCapsule(g, 0.12, 0.58, 0.24, 1.82, 0.34, redBeard, 0, 0, -0.12);
-        addCyl(g, 0.13, 0.13, 0.08, -0.24, 1.58, 0.34, goldMat, 10);
-        addCyl(g, 0.13, 0.13, 0.08, 0.24, 1.58, 0.34, goldMat, 10);
+        addSculptedHead(fallbackBody, 2.34, { skin: "#dfae8f", brow: "#943c18", eye: "#3a2e25", beard: "#9e421c" }, 1.05);
+        addCapsule(fallbackBody, 0.24, 0.64, 0, 1.82, 0.38, redBeard);
+        addCapsule(fallbackBody, 0.12, 0.58, -0.24, 1.82, 0.34, redBeard, 0, 0, 0.12);
+        addCapsule(fallbackBody, 0.12, 0.58, 0.24, 1.82, 0.34, redBeard, 0, 0, -0.12);
+        addCyl(fallbackBody, 0.13, 0.13, 0.08, -0.24, 1.58, 0.34, goldMat, 10);
+        addCyl(fallbackBody, 0.13, 0.13, 0.08, 0.24, 1.58, 0.34, goldMat, 10);
 
-        addSphere(g, 0.42, 0, 2.52, 0, helmSteel, 16).scale.set(1, 0.85, 1.05);
-        addCyl(g, 0.44, 0.44, 0.1, 0, 2.46, 0, goldMat, 16);
-        addBox(g, 0.08, 0.28, 0.12, 0, 2.56, 0.38, goldMat); // Cresta nasal del yelmo enano
-        addBox(g, 0.12, 0.36, 0.14, -0.38, 2.28, 0.1, helmSteel);
-        addBox(g, 0.12, 0.36, 0.14, 0.38, 2.28, 0.1, helmSteel);
+        addSphere(fallbackBody, 0.42, 0, 2.52, 0, helmSteel, 16).scale.set(1, 0.85, 1.05);
+        addCyl(fallbackBody, 0.44, 0.44, 0.1, 0, 2.46, 0, goldMat, 16);
+        addBox(fallbackBody, 0.08, 0.28, 0.12, 0, 2.56, 0.38, goldMat);
+        addBox(fallbackBody, 0.12, 0.36, 0.14, -0.38, 2.28, 0.1, helmSteel);
+        addBox(fallbackBody, 0.12, 0.36, 0.14, 0.38, 2.28, 0.1, helmSteel);
 
         addCyl(weaponPivot, 0.065, 0.065, 2.1, 0, -0.05, 0.72, darkLeather, 10).rotation.x = Math.PI / 2;
         addBox(weaponPivot, 1.18, 0.09, 0.7, 0, -0.05, 1.48, andurilBladeMat);
         addBox(weaponPivot, 0.26, 0.16, 0.34, 0, -0.05, 1.48, goldMat);
       } else if (id === "gandalf") {
-        // GANDALF EL GRIS: tejido de lana gris gruesa con pliegues, barba larga en hebras, vaina de Glamdring y báculo nudoso
+        // GANDALF EL GRIS: modelos/gandalf.glb + báculo iluminado de Istari (con figura procedural de respaldo)
         const robeMat = makeFabricMaterial("#5a6066", "#3d4247", "#767d85", 3, 3);
         const hatMat = makeFabricMaterial("#4e555e", "#343940", "#68707a", 2, 2);
         const beardMat = makeHairMaterial("#dcdad4", "#b0ada6", "#f7f6f2");
         const staffWood = makeHairMaterial("#4d3623", "#2b1d12", "#6e4f35");
 
-        leftLeg = addOrganicLeg(g, -0.18, robeMat, makeLeatherMaterial("#2a2522", "#141110", "#3d3632", 1, 1, false));
-        rightLeg = addOrganicLeg(g, 0.18, robeMat, makeLeatherMaterial("#2a2522", "#141110", "#3d3632", 1, 1, false));
+        leftLeg = addOrganicLeg(fallbackBody, -0.18, robeMat, makeLeatherMaterial("#2a2522", "#141110", "#3d3632", 1, 1, false));
+        rightLeg = addOrganicLeg(fallbackBody, 0.18, robeMat, makeLeatherMaterial("#2a2522", "#141110", "#3d3632", 1, 1, false));
 
-        addCyl(g, 0.44, 0.74, 2.02, 0, 1.02, 0, robeMat, 18);
-        addOrganicCloak(g, 0.56, 0.84, 1.85, 1.08, robeMat);
-        addCapsule(g, 0.24, 0.85, 0, 1.64, 0.26, robeMat, 0.2, 0, 0.78);
-        // Vaina azulada de Glamdring al cinto
-        addBox(g, 0.12, 1.25, 0.07, -0.48, 1.02, -0.08, makeLeatherMaterial("#28364a", "#151d29", "#3c4f6b", 1, 1, false)).rotation.x = 0.35;
+        addCyl(fallbackBody, 0.44, 0.74, 2.02, 0, 1.02, 0, robeMat, 18);
+        addOrganicCloak(fallbackBody, 0.56, 0.84, 1.85, 1.08, robeMat);
+        addCapsule(fallbackBody, 0.24, 0.85, 0, 1.64, 0.26, robeMat, 0.2, 0, 0.78);
+        addBox(fallbackBody, 0.12, 1.25, 0.07, -0.48, 1.02, -0.08, makeLeatherMaterial("#28364a", "#151d29", "#3c4f6b", 1, 1, false)).rotation.x = 0.35;
 
-        addSculptedHead(g, 2.34, { skin: "#dfb496", brow: "#c8c5be", eye: "#3a4c5e", beard: "#d8d5ce" });
-        addCapsule(g, 0.25, 0.78, 0, 1.74, 0.34, beardMat);
-        addCapsule(g, 0.16, 0.54, -0.18, 1.86, 0.24, beardMat, 0, 0, 0.12);
-        addCapsule(g, 0.16, 0.54, 0.18, 1.86, 0.24, beardMat, 0, 0, -0.12);
+        addSculptedHead(fallbackBody, 2.34, { skin: "#dfb496", brow: "#c8c5be", eye: "#3a4c5e", beard: "#d8d5ce" });
+        addCapsule(fallbackBody, 0.25, 0.78, 0, 1.74, 0.34, beardMat);
+        addCapsule(fallbackBody, 0.16, 0.54, -0.18, 1.86, 0.24, beardMat, 0, 0, 0.12);
+        addCapsule(fallbackBody, 0.16, 0.54, 0.18, 1.86, 0.24, beardMat, 0, 0, -0.12);
         for (let h = -2; h <= 2; h++) {
-          addCapsule(g, 0.11, 0.62, h * 0.12, 2.15, -0.28, beardMat);
+          addCapsule(fallbackBody, 0.11, 0.62, h * 0.12, 2.15, -0.28, beardMat);
         }
 
-        addCyl(g, 0.96, 0.99, 0.07, 0, 2.6, 0, hatMat, 22);
-        const crown = addCyl(g, 0.14, 0.43, 0.98, 0, 3.08, -0.06, hatMat, 16);
+        addCyl(fallbackBody, 0.96, 0.99, 0.07, 0, 2.6, 0, hatMat, 22);
+        const crown = addCyl(fallbackBody, 0.14, 0.43, 0.98, 0, 3.08, -0.06, hatMat, 16);
         crown.rotation.x = -0.14;
 
         addCyl(weaponPivot, 0.08, 0.068, 2.85, 0.06, 0.25, 0.35, staffWood, 12);
@@ -2149,53 +2195,65 @@
         }
         addSphere(weaponPivot, 0.15, 0.06, 1.76, 0.35, makeMat(0xffffff, 0.1, 0.1, 0xbfe6ff, 2.2), 12);
       } else {
-        // BOROMIR: chaleco de cuero negro, terciopelo rojo borgoña, cota de malla real, pelo cobrizo en hebras, Cuerno de Gondor y escudo con Árbol Blanco
-        const blackLeather = makeLeatherMaterial("#1b1e23", "#0b0d10", "#2f343d", 2, 2, true);
-        const burgundyMat = makeFabricMaterial("#61191e", "#3d0e11", "#82242a", 2, 2);
-        const darkCloak = makeFabricMaterial("#1a2523", "#0e1514", "#293835", 3, 3);
-        const auburnHair = makeHairMaterial("#9c6738", "#66401e", "#bf844e");
+        // FARAMIR (Capitán de Ithilien / Gondor, reemplaza a Boromir con sus mismas habilidades de escudo y espada): modelos/faramir.glb
+        const rangerLeather = makeLeatherMaterial("#2c251e", "#16120e", "#453a2f", 2, 2, true);
+        const ithilienGreen = makeFabricMaterial("#263829", "#162118", "#38523c", 2, 2);
+        const darkCloak = makeFabricMaterial("#1d2b22", "#101813", "#2d4235", 3, 3);
+        const brownHair = makeHairMaterial("#6e4b2a", "#472f19", "#8c6239");
         const bracerMat = makeLeatherMaterial("#3a281e", "#1c120d", "#573d2e", 1, 2, true);
 
-        leftLeg = addOrganicLeg(g, -0.21, makeFabricMaterial("#232830", "#14171c", "#343b46", 2, 2), bracerMat);
-        rightLeg = addOrganicLeg(g, 0.21, makeFabricMaterial("#232830", "#14171c", "#343b46", 2, 2), bracerMat);
+        leftLeg = addOrganicLeg(fallbackBody, -0.21, makeFabricMaterial("#232826", "#141716", "#343b38", 2, 2), bracerMat);
+        rightLeg = addOrganicLeg(fallbackBody, 0.21, makeFabricMaterial("#232826", "#141716", "#343b38", 2, 2), bracerMat);
 
-        addCyl(g, 0.48, 0.4, 0.98, 0, 1.5, 0, blackLeather, 18);
-        addOrganicCloak(g, 0.46, 0.6, 0.72, 0.82, burgundyMat);
-        addOrganicCloak(g, 0.54, 0.82, 1.72, 1.12, darkCloak);
-        addSphere(g, 0.11, -0.26, 1.88, 0.4, steelMat, 12);
-        addSphere(g, 0.11, 0.26, 1.88, 0.4, steelMat, 12);
-        addSphere(g, 0.24, -0.48, 1.84, 0, burgundyMat, 14);
-        addSphere(g, 0.24, 0.48, 1.84, 0, burgundyMat, 14);
-        addCapsule(g, 0.15, 0.28, -0.56, 1.58, 0.04, chainmailMat);
-        addCyl(g, 0.15, 0.12, 0.36, -0.58, 1.24, 0.1, bracerMat, 12);
-        addCapsule(weaponPivot, 0.15, 0.26, 0, -0.1, 0.08, chainmailMat, 0.4, 0, 0);
-        addCyl(weaponPivot, 0.14, 0.12, 0.36, 0, -0.18, 0.34, bracerMat, 12).rotation.x = Math.PI / 2;
-        addCyl(g, 0.08, 0.18, 0.56, 0.46, 1.08, -0.16, makeMat(0xebe0c5, 0.4), 12);
-        addCyl(g, 0.185, 0.185, 0.06, 0.46, 0.84, -0.16, goldMat, 12);
+        addCyl(fallbackBody, 0.47, 0.39, 0.98, 0, 1.5, 0, rangerLeather, 18);
+        addOrganicCloak(fallbackBody, 0.45, 0.58, 0.72, 0.82, ithilienGreen);
+        addOrganicCloak(fallbackBody, 0.54, 0.82, 1.72, 1.12, darkCloak);
+        addSphere(fallbackBody, 0.11, -0.26, 1.88, 0.4, silverMat, 12);
+        addSphere(fallbackBody, 0.11, 0.26, 1.88, 0.4, silverMat, 12);
+        addSphere(fallbackBody, 0.23, -0.48, 1.84, 0, ithilienGreen, 14);
+        addSphere(fallbackBody, 0.23, 0.48, 1.84, 0, ithilienGreen, 14);
+        addCapsule(fallbackBody, 0.15, 0.28, -0.56, 1.58, 0.04, chainmailMat);
+        addCyl(fallbackBody, 0.15, 0.12, 0.36, -0.58, 1.24, 0.1, bracerMat, 12);
+        addCapsule(fallbackArmSleeve, 0.15, 0.26, 0, -0.1, 0.08, chainmailMat, 0.4, 0, 0);
+        addCyl(fallbackArmSleeve, 0.14, 0.12, 0.36, 0, -0.18, 0.34, bracerMat, 12).rotation.x = Math.PI / 2;
 
-        addSculptedHead(g, 2.38, { skin: "#dca886", brow: "#7a522e", eye: "#3b5266", beard: "#7a522e" });
-        addSphere(g, 0.375, 0, 2.48, -0.05, auburnHair, 16);
+        addSculptedHead(fallbackBody, 2.38, { skin: "#dca886", brow: "#5e3e22", eye: "#425c70", beard: "#664527" });
+        addSphere(fallbackBody, 0.375, 0, 2.48, -0.05, brownHair, 16);
         for (const sx of [-0.32, -0.18, 0, 0.18, 0.32]) {
-          addCapsule(g, 0.11, 0.54, sx, 2.22, -0.22 + Math.abs(sx) * 0.4, auburnHair);
+          addCapsule(fallbackBody, 0.11, 0.54, sx, 2.22, -0.22 + Math.abs(sx) * 0.4, brownHair);
         }
 
         shieldMesh = new THREE.Group();
-        shieldMesh.position.set(-0.64, 1.46, 0.38);
-        const sDisk = addCyl(shieldMesh, 0.62, 0.62, 0.1, 0, 0, 0, makeMat(0x1f2d40, 0.35, 0.72), 22);
+        shieldMesh.position.set(-0.60, 1.44, 0.36);
+        const sDisk = addCyl(shieldMesh, 0.58, 0.58, 0.09, 0, 0, 0, makeMat(0x1f2d40, 0.35, 0.72), 22);
         sDisk.rotation.x = Math.PI / 2;
-        const sRim = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.04, 10, 24), steelMat);
+        const sRim = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.038, 10, 24), steelMat);
         shieldMesh.add(sRim);
-        addBox(shieldMesh, 0.08, 0.52, 0.13, 0, 0, 0.02, silverMat);
-        addBox(shieldMesh, 0.38, 0.08, 0.13, 0, 0.08, 0.02, silverMat);
-        addBox(shieldMesh, 0.24, 0.06, 0.13, 0, 0.2, 0.02, silverMat);
+        addBox(shieldMesh, 0.075, 0.48, 0.12, 0, 0, 0.02, silverMat);
+        addBox(shieldMesh, 0.36, 0.075, 0.12, 0, 0.08, 0.02, silverMat);
+        addBox(shieldMesh, 0.22, 0.055, 0.12, 0, 0.19, 0.02, silverMat);
         g.add(shieldMesh);
 
-        addSphere(weaponPivot, 0.1, 0, -0.15, -0.18, steelMat, 10);
-        addBox(weaponPivot, 0.6, 0.08, 0.08, 0, -0.15, 0.22, steelMat);
-        addBox(weaponPivot, 0.125, 0.05, 1.88, 0, -0.15, 1.14, andurilBladeMat);
+        addSphere(weaponPivot, 0.095, 0, -0.15, -0.18, steelMat, 10);
+        addBox(weaponPivot, 0.58, 0.08, 0.08, 0, -0.15, 0.22, steelMat);
+        addBox(weaponPivot, 0.12, 0.05, 1.82, 0, -0.15, 1.12, andurilBladeMat);
       }
 
-      g.userData = { leftLeg, rightLeg, weaponPivot, shieldMesh };
+      g.userData = { leftLeg, rightLeg, weaponPivot, shieldMesh, glbInst: null };
+
+      // Conecta el modelo GLB real del compañero (legolas.glb, faramir.glb, gimli.glb o gandalf.glb) con respaldo seguro
+      const companionGlbKey = ["legolas", "faramir", "gimli", "gandalf"].includes(id) ? id : "faramir";
+      conectarModeloGLBConRespaldo(companionGlbKey, glbSlot, fallbackBody, (inst) => {
+        g.userData.glbInst = inst;
+        fallbackArmSleeve.visible = false;
+        if (id === "gimli") {
+          // gimli.glb ya incluye su hacha esculpida en el modelo 3D
+          weaponPivot.visible = false;
+        } else {
+          weaponPivot.position.set(0.46, 1.48, 0.14);
+        }
+      });
+
       return g;
     }
 
@@ -2527,8 +2585,8 @@
         return finalizeEnemyGroup(g);
       }
 
-      if (role === "witch_king" || role === "black_rider" || role === "nazgul") {
-        // JEFE EL REY BRUJO DE ANGMAR / NAZGÛL (modelos/rey brujo.glb con flotación espectral y figura geométrica de respaldo)
+      if (role === "witch_king" || role === "black_rider" || role === "nazgul" || role === "wraith") {
+        // EL REY BRUJO (rey brujo.glb) Y ESPECTROS DEL ANILLO / NAZGÛL (espectro.glb) CON FLOTACIÓN ESPECTRAL Y RESPALDO
         const darkSteel = makeMat(0x3a434d, 0.3, 0.88);
         const morgulBlade = makeMat(0xb8fff0, 0.18, 0.88, 0x40c097, 1.2);
         const crownMat = makeMat(0x9aa8b8, 0.22, 0.92);
@@ -2548,7 +2606,7 @@
         glbSlot.visible = false;
         rider.add(glbSlot);
 
-        // Figura geométrica de respaldo por si rey brujo.glb tarda o falla al cargar
+        // Figura geométrica de respaldo por si rey brujo.glb o espectro.glb tarda o falla al cargar
         addCyl(fallbackWraith, 0.44, 0.86, 2.05, 0, 1.08, 0, wraithClothMat, 14);
         addOrganicCloak(fallbackWraith, 0.58, 0.94, 1.92, 1.15, wraithClothMat);
         addSphere(fallbackWraith, 0.48, 0, 2.34, -0.05, wraithClothMat, 14).scale.set(0.95, 1.15, 1.15);
@@ -2567,19 +2625,21 @@
         addBox(weaponPivot, 0.12, 0.05, 2.35, 0, -0.1, 1.55, morgulBlade);
         fallbackWraith.add(weaponPivot);
 
-        if (role === "witch_king") {
-          const bossLight = new THREE.PointLight(0x5ef2d6, 3.8, 18, 1.4);
+        if (role === "witch_king" || orc.isBoss) {
+          const bossLight = new THREE.PointLight(0x5ef2d6, role === "witch_king" ? 3.8 : 2.6, 18, 1.4);
           bossLight.position.set(0, 2.4, 0.6);
           g.add(bossLight);
         }
 
+        const wraithGlbKey = orc.glbKey || (role === "witch_king" ? "rey_brujo" : "espectro");
+        const wraithScale = role === "black_rider" ? 0.86 : (role === "witch_king" ? 1.08 : (orc.isBoss ? 1.08 : 0.96));
         g.userData = { horse, rider, weaponPivot, glbInst: null, isFloatingBoss: role !== "black_rider" };
         conectarModeloGLBConRespaldo(
-          "rey_brujo",
+          wraithGlbKey,
           glbSlot,
           fallbackWraith,
           (inst) => { g.userData.glbInst = inst; },
-          role === "black_rider" ? 0.78 : (role === "nazgul" ? 0.88 : 1.08)
+          wraithScale
         );
         return finalizeEnemyGroup(g);
       }
@@ -2900,7 +2960,12 @@
       uruk: new Set(),
       uruk_hai: new Set(),
       troll: new Set(),
-      rey_brujo: new Set()
+      rey_brujo: new Set(),
+      espectro: new Set(),
+      legolas: new Set(),
+      faramir: new Set(),
+      gimli: new Set(),
+      gandalf: new Set()
     };
 
     function crearInstanciaClonadaGLB(clave, extraScale = 1.0) {
@@ -3097,8 +3162,8 @@
       );
     }
 
-    // Inicia la carga única en paralelo de Aragorn, enemigos y el Rey Brujo
-    for (const claveModelo of ["aragorn", "uruk", "uruk_hai", "troll", "rey_brujo"]) {
+    // Inicia la carga única en paralelo de Aragorn, Compañeros (Legolas, Faramir, Gimli, Gandalf), Enemigos y Jefes (.glb)
+    for (const claveModelo of ["aragorn", "uruk", "uruk_hai", "troll", "rey_brujo", "espectro", "legolas", "faramir", "gimli", "gandalf"]) {
       cargarModeloPersonajeUnico(claveModelo);
     }
 
@@ -4327,7 +4392,7 @@
     entityGroup.add(aragornMesh);
 
     const SHOP_COMPANIONS = [
-      { id: "boromir", name: "Boromir", title: "Capitán de Gondor", cost: 35, maxHp: 140, desc: "Escudo y espada · 140 Vida (1 nivel)", accent: "#6c8ebf" },
+      { id: "faramir", name: "Faramir", title: "Capitán de Ithilien", cost: 35, maxHp: 140, desc: "Escudo y espada · 140 Vida (1 nivel)", accent: "#6c8ebf" },
       { id: "legolas", name: "Legolas", title: "Príncipe del Bosque", cost: 40, maxHp: 105, desc: "Flechas élficas · 105 Vida (1 nivel)", accent: "#63e6be" },
       { id: "gimli",   name: "Gimli",   title: "Hijo de Glóin",       cost: 40, maxHp: 155, desc: "Hacha doble · 155 Vida (1 nivel)", accent: "#e88d4f" },
       { id: "gandalf", name: "Gandalf el Gris", title: "Mago Istari", cost: 55, maxHp: 120, desc: "Luz blanca y cura · 120 Vida (1 nivel)", accent: "#d8ecff" }
@@ -4532,12 +4597,14 @@
     function createOrcEntity(x, y, levelData, role = "warrior", customHp = null, customName = null, campId = 0, glbKey = null) {
       const isBoss = ["lurtz", "witch_king", "moria_troll", "balrog", "fell_beast", "mumakil", "black_rider", "nazgul"].includes(role);
       const isWarg = role === "warg";
+      const isWraithEnemy = role === "wraith";
       const isTroll = role === "troll" || role === "brute" || role === "moria_troll";
       const isArcher = role === "archer";
 
       let hp = levelData.orcHp;
       if (isBoss) hp = customHp || levelData.bossHp;
       else if (isTroll) hp = Math.round(levelData.orcHp * 1.95);
+      else if (isWraithEnemy) hp = Math.round(levelData.orcHp * 1.40);
       else if (isWarg) hp = Math.round(levelData.orcHp * 1.15);
       else if (isArcher) hp = Math.round(levelData.orcHp * 0.85);
 
@@ -4550,14 +4617,15 @@
       else if (role === "fell_beast") speed = levelData.orcSpeed * 1.16;
       else if (role === "mumakil") speed = levelData.orcSpeed * 0.68;
       else if (role === "balrog") speed = levelData.orcSpeed * 0.98;
-      else if (role === "nazgul") speed = levelData.orcSpeed * 1.15;
+      else if (role === "nazgul" || isWraithEnemy) speed = levelData.orcSpeed * 1.16;
       else if (isTroll) speed = levelData.orcSpeed * 0.78;
 
-      const radius = role === "balrog" ? 38 : role === "mumakil" ? 44 : role === "fell_beast" ? 34 : role === "moria_troll" ? 30 : role === "black_rider" ? 26 : isTroll ? 25 : (role === "witch_king" || role === "lurtz") ? 23 : role === "nazgul" ? 22 : isWarg ? 21 : 17;
-      const damage = role === "balrog" ? Math.round(levelData.orcDamage * 1.75) : (role === "fell_beast" || role === "mumakil" || role === "moria_troll") ? Math.round(levelData.orcDamage * 1.55) : (role === "witch_king" || role === "lurtz") ? Math.round(levelData.orcDamage * 1.48) : isBoss ? Math.round(levelData.orcDamage * 1.35) : isTroll ? Math.round(levelData.orcDamage * 1.38) : isWarg ? Math.round(levelData.orcDamage * 1.25) : levelData.orcDamage;
+      const radius = role === "balrog" ? 38 : role === "mumakil" ? 44 : role === "fell_beast" ? 34 : role === "moria_troll" ? 30 : role === "black_rider" ? 26 : isTroll ? 25 : (role === "witch_king" || role === "lurtz") ? 23 : (role === "nazgul" || isWraithEnemy) ? 21 : isWarg ? 21 : 17;
+      const damage = role === "balrog" ? Math.round(levelData.orcDamage * 1.75) : (role === "fell_beast" || role === "mumakil" || role === "moria_troll") ? Math.round(levelData.orcDamage * 1.55) : (role === "witch_king" || role === "lurtz") ? Math.round(levelData.orcDamage * 1.48) : isBoss ? Math.round(levelData.orcDamage * 1.35) : isTroll ? Math.round(levelData.orcDamage * 1.38) : (isWarg || isWraithEnemy) ? Math.round(levelData.orcDamage * 1.25) : levelData.orcDamage;
 
       const resolvedGlbKey = glbKey || (
-        (role === "witch_king" || role === "nazgul" || role === "black_rider") ? "rey_brujo"
+        role === "witch_king" ? "rey_brujo"
+        : (role === "nazgul" || role === "black_rider" || isWraithEnemy) ? "espectro"
         : isTroll ? "troll"
         : role === "lurtz" ? "uruk_hai"
         : isArcher ? "uruk"
@@ -4665,15 +4733,19 @@
       spawnAt3D(9.2, 15.0, "archer", null, null, 1, "uruk");
       if (levelData.id >= 2) spawnAt3D(-6.5, 15.5, "warg", null, null, 1);
 
-      // Escuadrón 2: Emboscada central custodiada por un Troll de las Cavernas (troll.glb)
+      // Escuadrón 2: Emboscada central custodiada por un Troll de las Cavernas (troll.glb) y un Espectro en niveles oscuros
       spawnAt3D(-11.5, 3.0, "troll", null, "Troll de las Cavernas", 2, "troll");
       spawnAt3D(-15.5, -0.5, "archer", null, null, 2, "uruk");
       spawnAt3D(11.5, -2.5, "warrior", null, null, 2, "uruk_hai");
       spawnAt3D(15.0, -6.0, "warg", null, null, 2);
+      if (levelData.id >= 2) {
+        spawnAt3D(2.5, 1.5, "wraith", null, "Espectro del Anillo", 2, "espectro");
+      }
 
-      // Escuadrón 3: Custodios del pórtico ante la Puerta de Niebla dorada
-      spawnAt3D(-3.2, -15.5, levelData.id >= 2 ? "troll" : "warrior", null, null, 3, levelData.id >= 2 ? "troll" : "uruk_hai");
-      spawnAt3D(3.4, -15.5, "warrior", null, null, 3, "uruk_hai");
+      // Escuadrón 3: Custodios del pórtico ante la Puerta de Niebla dorada (incluye Espectro del Anillo · espectro.glb)
+      spawnAt3D(0.0, -14.2, "wraith", null, "Espectro del Anillo", 3, "espectro");
+      spawnAt3D(-3.6, -16.0, levelData.id >= 2 ? "troll" : "warrior", null, null, 3, levelData.id >= 2 ? "troll" : "uruk_hai");
+      spawnAt3D(3.6, -16.0, "warrior", null, null, 3, "uruk_hai");
       spawnAt3D(-8.8, -17.5, "archer", null, null, 3, "uruk");
       spawnAt3D(8.8, -17.5, "archer", null, null, 3, "uruk");
 
@@ -4692,7 +4764,11 @@
       } else if (levelData.bossType === "fell_beast") {
         spawnAt3D(0, -51.5, "fell_beast", levelData.bossHp, "El Rey Brujo en Bestia Alada", 99);
       } else if (levelData.bossType === "the_nine") {
-        spawnAt3D(0, -53.5, "witch_king", levelData.bossHp + 260, "El Rey Brujo, Señor de los Nueve", 99, "rey_brujo");
+        // El Rey Brujo (rey brujo.glb) escoltado por los Espectros de los Nueve (espectro.glb)
+        spawnAt3D(0, -53.5, "witch_king", levelData.bossHp + 220, "El Rey Brujo, Señor de los Nueve", 99, "rey_brujo");
+        spawnAt3D(-9.5, -48.5, "nazgul", levelData.bossHp, "Espectro de los Nueve", 99, "espectro");
+        spawnAt3D(9.5, -48.5, "nazgul", levelData.bossHp, "Espectro de los Nueve", 99, "espectro");
+        room.nazgulReserves = 6;
       } else {
         spawnAt3D(0, -51.5, "balrog", levelData.bossHp, levelData.bossName, 99);
       }
@@ -5440,6 +5516,7 @@
       if (orc.role === "fell_beast") return 2.9;
       if (orc.role === "troll" || orc.role === "brute" || orc.role === "moria_troll") return 2.45;
       if (orc.role === "witch_king" || orc.role === "lurtz") return 1.95;
+      if (orc.role === "nazgul" || orc.role === "wraith") return 1.72;
       if (orc.role === "black_rider") return 2.1;
       if (orc.role === "warg") return 0.95;
       return 1.38;
@@ -6014,7 +6091,7 @@
       if (companion.dodgeTimer > 0) { addFloatingText(companion.x, companion.y, "¡Esquiva!", "#8ce99a", 12); return; }
 
       let finalDmg = amount;
-      if (companion.id === "boromir" && companion.isBlocking) {
+      if (companion.id === "faramir" && companion.isBlocking) {
         finalDmg = Math.max(2, Math.round(amount * 0.28));
         spawnParticles(companion.x, companion.y, 8, ["#70cbff", "#ffe066"]);
         addFloatingText(companion.x, companion.y, `Bloqueo (-${finalDmg})`, "#9ed8ff", 12);
@@ -6645,7 +6722,7 @@
 
         if (!dodged && danger) {
           if (companion.dodgeCooldown <= 0) { doDodge(companion.x - danger.x, companion.y - danger.y); dodged = true; }
-          else if (companion.id === "boromir") companion.isBlocking = true;
+          else if (companion.id === "faramir") companion.isBlocking = true;
         }
 
         if (!dodged) {
@@ -6681,7 +6758,7 @@
               const strike = nearest.radius + 42;
               if (companion.attackCooldown > 0.18 || (lowHp && d < strike + 45)) {
                 mx = -nx * 0.65 - ny * companion.strafeDir * 0.8; my = -ny * 0.65 + nx * companion.strafeDir * 0.8;
-                if (companion.id === "boromir" && d < strike + 35) companion.isBlocking = true;
+                if (companion.id === "faramir" && d < strike + 35) companion.isBlocking = true;
               } else if (d > strike - 4) {
                 mx = nx - ny * companion.strafeDir * 0.25; my = ny + nx * companion.strafeDir * 0.25;
               }
@@ -6749,7 +6826,7 @@
           const orc = room.orcs[j];
           if (Math.hypot(a.x - orc.x, a.y - orc.y) < orc.radius + 15) {
             const oy = Math.max(WATER_Y - 0.14, getTerrainHeight2D(orc.x, orc.y)) + (orc.bossJumpZ || 0);
-            const enemyTop = oy + (orc.role === "mumakil" ? 6.2 : orc.role === "balrog" ? 5.6 : orc.role === "fell_beast" ? 5.2 : (orc.role === "troll" || orc.role === "brute" || orc.role === "moria_troll") ? 4.7 : (orc.role === "witch_king" || orc.role === "black_rider" || orc.role === "lurtz") ? 3.85 : 2.65);
+            const enemyTop = oy + (orc.role === "mumakil" ? 6.2 : orc.role === "balrog" ? 5.6 : orc.role === "fell_beast" ? 5.2 : (orc.role === "troll" || orc.role === "brute" || orc.role === "moria_troll") ? 4.7 : (orc.role === "witch_king" || orc.role === "black_rider" || orc.role === "lurtz") ? 3.85 : (orc.role === "nazgul" || orc.role === "wraith") ? 3.25 : 2.65);
             if (a.y3 >= oy - 0.45 && a.y3 <= enemyTop + 0.65) {
               const l = Math.hypot(a.vx, a.vy) || 1;
               if (damageOrc(orc, a.damage, a.vx / l, a.vy / l, 185, "arrow", a.isCrit, a.isCrit ? 28 : 16)) room.orcs.splice(j, 1);
@@ -7203,15 +7280,16 @@
         if (orc.isBoss) {
           // IA de Boss estilo Elden Ring con máquina de estados (perseguir, preparar, atacar, recuperarse y Fase 2 al 50%)
           updateEldenBossAI(orc, room, target, dx, dy, dist, dt);
-        } else if (orc.role === "nazgul" || orc.role === "black_rider") {
+        } else if (orc.role === "wraith" || orc.role === "nazgul" || orc.role === "black_rider") {
           orc.specialCooldown -= dt;
           if (orc.specialCooldown <= 0) {
-            orc.specialCooldown = 2.4 + Math.random() * 0.8;
+            orc.specialCooldown = orc.role === "wraith" ? (2.9 + Math.random() * 0.9) : (2.4 + Math.random() * 0.8);
             if (orc.role === "black_rider") {
               spawnBossAoE(aragorn.x, aragorn.y, 82, 0.95, Math.round(orc.damage * 0.8), 0x40c097);
             }
             const ba = Math.atan2(dy, dx);
-            for (let k = -1; k <= 1; k++) { const a = ba + k * 0.25; spawnEnemyShot(orc.x, orc.y, Math.cos(a) * 450, Math.sin(a) * 450, Math.round(orc.damage * 0.7), "wraith"); }
+            const half = orc.role === "wraith" ? 0 : 1;
+            for (let k = -half; k <= half; k++) { const a = ba + k * 0.25; spawnEnemyShot(orc.x, orc.y, Math.cos(a) * 445, Math.sin(a) * 445, Math.round(orc.damage * 0.7), "wraith"); }
           }
         }
 
@@ -7227,7 +7305,7 @@
             spawnEnemyShot(orc.x, orc.y, Math.cos(a) * sp, Math.sin(a) * sp, Math.max(9, Math.round(orc.damage * 0.85)), orc.faction === "uruk" ? "bolt" : orc.faction === "mordor" ? "fire" : orc.faction === "morgul" ? "wraith" : "arrow");
           }
         } else if (!orc.isBoss) {
-          const atkRange = orc.role === "black_rider" ? 66 : (orc.role === "troll" || orc.role === "brute") ? 64 : orc.role === "nazgul" ? 60 : 48;
+          const atkRange = orc.role === "black_rider" ? 66 : (orc.role === "troll" || orc.role === "brute") ? 64 : (orc.role === "nazgul" || orc.role === "wraith") ? 58 : 48;
           if (orc.state === "walk") {
             if (dist <= atkRange) {
               orc.state = "windup";
@@ -7277,7 +7355,7 @@
         const lvl = getCurrentLevel();
         const ex = to2DX(Math.random() < 0.5 ? -12 : 12);
         const ey = to2DY(-60 + (Math.random() - 0.5) * 8);
-        const w = createOrcEntity(ex, ey, lvl, "nazgul", lvl.bossHp, "Espectro de los Nueve", 99, "rey_brujo");
+        const w = createOrcEntity(ex, ey, lvl, "nazgul", lvl.bossHp, "Espectro de los Nueve", 99, "espectro");
         w.aggroed = true;
         w.mesh = createEnemy3D(w); entityGroup.add(w.mesh); room.orcs.push(w);
         addFloatingText(ex, ey, `¡Llega otro de los Nueve!`, "#80ffdb", 14);
@@ -7653,18 +7731,47 @@
         }
       }
 
-      // Acompañante 3D sobre terreno continuo
+      // Acompañante 3D sobre terreno continuo (con soporte completo para legolas.glb, faramir.glb, gimli.glb y gandalf.glb)
       if (companion && companionMesh) {
         const cu = companionMesh.userData;
         const cy = Math.max(WATER_Y - 0.14, getTerrainHeight2D(companion.x, companion.y));
         companionMesh.position.set(to3DX(companion.x), cy, to3DZ(companion.y));
-        const ang = Math.hypot(companion.vx, companion.vy) > 5 ? Math.atan2(companion.vx, companion.vy) : (companion.facing > 0 ? Math.PI / 2 : -Math.PI / 2);
+        const compSpd = Math.hypot(companion.vx, companion.vy);
+        const compMoving = compSpd > 8;
+        const ang = compSpd > 5 ? Math.atan2(companion.vx, companion.vy) : (companion.facing > 0 ? Math.PI / 2 : -Math.PI / 2);
         companionMesh.rotation.y = ang;
         companionMesh.visible = !(companion.invulnTimer > 0 && Math.floor(companion.invulnTimer * 18) % 2 === 0);
-        const cs = Math.hypot(companion.vx, companion.vy) > 8 ? Math.sin(companion.walkCycle) * 0.6 : 0;
+        const cs = compMoving ? Math.sin(companion.walkCycle) * 0.6 : 0;
         if (cu.leftLeg) { cu.leftLeg.rotation.x = cs; cu.rightLeg.rotation.x = -cs; }
         if (cu.weaponPivot) cu.weaponPivot.rotation.x = companion.swingTimer > 0 ? 1.0 : 0;
-        if (cu.shieldMesh) cu.shieldMesh.position.z = companion.isBlocking ? 0.65 : 0.35;
+        if (cu.shieldMesh) cu.shieldMesh.position.z = companion.isBlocking ? 0.62 : 0.36;
+
+        if (cu.glbInst) {
+          const gi = cu.glbInst;
+          if (gi.mixer && gi.playClip) {
+            if (companion.swingTimer > 0) gi.playClip("attack", 1.3);
+            else if (compMoving) gi.playClip("walk", 1.15);
+            else gi.playClip("idle", 1.0);
+            gi.mixer.update(dt);
+          } else if (gi.root) {
+            const isDwarfComp = companion.id === "gimli";
+            const walkBob = compMoving ? Math.abs(Math.sin(companion.walkCycle)) * (isDwarfComp ? 0.085 : 0.068) : Math.sin(worldTime * 2.4) * 0.014;
+            const swayZ = compMoving ? Math.sin(companion.walkCycle) * (isDwarfComp ? 0.07 : 0.048) : 0;
+            let leanX = compMoving ? 0.06 : 0;
+            let twistY = compMoving ? Math.sin(companion.walkCycle) * 0.05 : 0;
+            if (companion.dodgeTimer > 0) {
+              leanX = 0.24;
+            } else if (companion.swingTimer > 0) {
+              leanX = 0.26;
+              twistY = 0.38;
+            } else if (companion.isBlocking) {
+              leanX = -0.07;
+              twistY = -0.22;
+            }
+            gi.root.position.y = walkBob;
+            gi.root.rotation.set(leanX, twistY, swayZ);
+          }
+        }
       }
 
       // Enemigos y Jefes 3D sobre terreno continuo
@@ -7765,7 +7872,7 @@
             gi.mixer.update(dt);
           } else if (gi.root) {
             const ph = orc.animPhase || 0;
-            const isFloatingWraith = gi.clave === "rey_brujo" && ou.isFloatingBoss;
+            const isFloatingWraith = (gi.clave === "rey_brujo" || gi.clave === "espectro") && ou.isFloatingBoss;
             let bobY = 0, tiltX = 0, twistY = 0, swayZ = 0;
 
             if (isFloatingWraith) {
@@ -7925,7 +8032,7 @@
         const dHero = Math.hypot(orc.x - aragorn.x, orc.y - aragorn.y);
         if (dHero > 1150 && lockedTarget !== orc) continue;
         const oy = Math.max(WATER_Y - 0.14, getTerrainHeight2D(orc.x, orc.y)) + (orc.bossJumpZ || 0);
-        const h = orc.role === "mumakil" ? 6.8 : orc.role === "balrog" ? 6.2 : orc.role === "fell_beast" ? 5.2 : (orc.role === "troll" || orc.role === "brute" || orc.role === "moria_troll") ? 4.8 : orc.role === "black_rider" ? 4.4 : (orc.role === "witch_king" || orc.role === "lurtz") ? 3.9 : 2.95;
+        const h = orc.role === "mumakil" ? 6.8 : orc.role === "balrog" ? 6.2 : orc.role === "fell_beast" ? 5.2 : (orc.role === "troll" || orc.role === "brute" || orc.role === "moria_troll") ? 4.8 : orc.role === "black_rider" ? 4.4 : (orc.role === "witch_king" || orc.role === "lurtz") ? 3.9 : (orc.role === "nazgul" || orc.role === "wraith") ? 3.35 : 2.95;
         const sp = project3DToScreen(to3DX(orc.x), oy + h, to3DZ(orc.y));
         if (sp.visible) {
           // Los enemigos comunes muestran su barra encima; el Jefe usa la gran barra épica inferior estilo Elden Ring
