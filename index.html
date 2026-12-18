@@ -4455,12 +4455,8 @@
         sill.position.set(0, 0.06, 0);
         roomFogGateMesh.add(sill);
 
-        const fogLight = new THREE.PointLight(0xff3824, 3.6, 20, 1.4);
-        fogLight.position.set(0, 3.2, 1.2);
-        roomFogGateMesh.add(fogLight);
-
         roomFogGateMesh.visible = !(room && room.bossDefeated);
-        roomFogGateMesh.userData = { fogMatFront, fogMatGlow, fogLight, sillMat, portcullis };
+        roomFogGateMesh.userData = { fogMatFront, fogMatGlow, fogLight: null, sillMat, portcullis };
         actualizarVisualPuertaSala3(room);
         grupoEscenario.add(roomFogGateMesh);
       }
@@ -4546,10 +4542,6 @@
         );
         emblem.position.y = 1.65;
         roomBossMarkerMesh.add(emblem);
-
-        const markerLight = new THREE.PointLight(0xff9e3d, 3.4, 22, 1.4);
-        markerLight.position.y = 2.2;
-        roomBossMarkerMesh.add(markerLight);
 
         roomBossMarkerMesh.userData = { emblem, outerRune, innerRune };
         grupoEscenario.add(roomBossMarkerMesh);
