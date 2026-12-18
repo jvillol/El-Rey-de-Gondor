@@ -104,88 +104,269 @@
   <script type="module">
     import * as THREE from "three";
     import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+    import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
     import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 
     // =========================================================================
-    // AJUSTES RÁPIDOS DE TODOS LOS MODELOS 3D (.GLB) EN LA CARPETA modelos/
-    // Edita estos números si algún modelo sale muy grande, pequeño, hundido o mirando al revés:
-    //   - escala:    1.0 = tamaño normal (ej: 1.3 más grande, 0.7 más pequeño)
+    // AJUSTES RÁPIDOS DE TODOS LOS MODELOS 3D (.FBX DE MIXAMO Y .GLB) EN modelos/
+    // Edita estos valores si algún personaje o arma sale grande, pequeño o girado:
+    //   - escala:    Base 0.01 para personajes .fbx de Mixamo (1.0 para .glb estáticos)
     //   - alturaY:   0.0 = apoyado en el suelo (sube a 0.2 si se hunde, o -0.2 si flota)
-    //   - rotacion:  en GRADOS (pon y: 180 si mira al revés, o x: 90 / -90 si sale tumbado)
+    //   - rotacion:  en GRADOS { x, y, z } (ej: y: 180 si mira al revés)
     // =========================================================================
     const AJUSTES_MODELOS = {
+      // --- 1. JUGADOR (ARAGORN + 3 ANIMACIONES MIXAMO) ---
       aragorn: {
-        ruta: "modelos/aragorn.glb",
-        alturaBase: 2.55,          // Altura base automática a escala 1.0
-        escala: 1.0,
+        ruta: "modelos/Aragorn_correr.fbx",
+        rutaAnimEspada: "modelos/Aragorn_Espada.fbx",
+        rutaAnimArco: "modelos/Aragorn_arco.fbx",
+        tipo: "fbx",
+        escala: 0.01,
         alturaY: 0.0,
-        alturaEnCaballoY: -0.05,   // Ajuste extra en eje Y cuando va montado sobre Brego
-        rotacion: { x: 0, y: 0, z: 0 }
+        alturaEnCaballoY: -0.05,
+        rotacion: { x: 0, y: 0, z: 0 },
+        armaDerecha: "espada_aragorn",
+        armaIzquierda: "arco"
       },
-      uruk: {
-        ruta: "modelos/uruk.glb",
-        alturaBase: 2.50,
-        escala: 1.0,
-        alturaY: 0.0,
-        rotacion: { x: 0, y: 0, z: 0 }
-      },
-      uruk_hai: {
-        ruta: "modelos/uruk_hai.glb",
-        alturaBase: 2.75,
-        escala: 1.0,
+
+      // --- 2. ENEMIGOS Y BOSSES POR NIVEL ---
+      // Nivel 1 (Minas de Moria): Orco_Moria.fbx + Boss Ballrog.fbx
+      orco_moria: {
+        ruta: "modelos/Orco_Moria.fbx",
+        rutaMallaRespaldo: "modelos/Orco.fbx", // Por si el clip FBX fue exportado de Mixamo sin malla ("Without Skin")
+        tipo: "fbx",
+        escala: 0.01,
         alturaY: 0.0,
         rotacion: { x: 0, y: 0, z: 0 },
-        ocultarBasePedestal: true  // Quita la peana cuadrada de exposición incluida en este GLB
+        armaDerecha: "espada_orco"
       },
+      ballrog: {
+        ruta: "modelos/Ballrog.fbx",
+        tipo: "fbx",
+        escala: 0.0185,
+        alturaY: 0.0,
+        rotacion: { x: 0, y: 0, z: 0 }
+      },
+
+      // Nivel 2 (Isengard): Uruk.fbx, Uruk_Hai.fbx + Boss Lurtz.fbx
+      uruk: {
+        ruta: "modelos/Uruk.fbx",
+        tipo: "fbx",
+        escala: 0.0106,
+        alturaY: 0.0,
+        rotacion: { x: 0, y: 0, z: 0 },
+        armaDerecha: "espada_uruk"
+      },
+      uruk_hai: {
+        ruta: "modelos/Uruk_Hai.fbx",
+        tipo: "fbx",
+        escala: 0.0112,
+        alturaY: 0.0,
+        rotacion: { x: 0, y: 0, z: 0 },
+        armaDerecha: "espada_uruk"
+      },
+      lurtz: {
+        ruta: "modelos/Lurtz_Capitan.fbx",     // Carga Lurtz_Capitan.fbx (o modelos/Lurtz.fbx como ruta alternativa automática)
+        rutaAlternativa: "modelos/Lurtz.fbx",
+        tipo: "fbx",
+        escala: 0.0128,
+        alturaY: 0.0,
+        rotacion: { x: 0, y: 0, z: 0 },
+        armaDerecha: "espada_uruk",
+        armaIzquierda: "arco"
+      },
+
+      // Nivel 3 (Minas Tirith): Troll.fbx + Boss Espectro.fbx
       troll: {
-        ruta: "modelos/troll.glb",
-        alturaBase: 4.35,          // Troll de las cavernas gigante
+        ruta: "modelos/Troll.fbx",
+        tipo: "fbx",
+        escala: 0.0165,
+        alturaY: 0.0,
+        rotacion: { x: 0, y: 0, z: 0 }
+      },
+      espectro: {
+        ruta: "modelos/Espectro.fbx",
+        tipo: "fbx",
+        escala: 0.0122,
+        alturaY: 0.16,
+        rotacion: { x: 0, y: 0, z: 0 },
+        armaDerecha: "espectro_espada"
+      },
+
+      // Nivel 4 (Abismo de Helm): Olifante.glb (estático) + Boss Rey_Brujo.fbx
+      olifante: {
+        ruta: "modelos/Olifante.glb",
+        tipo: "glb",
+        alturaBase: 5.8,
         escala: 1.0,
         alturaY: 0.0,
         rotacion: { x: 0, y: 0, z: 0 }
       },
       rey_brujo: {
-        ruta: "modelos/rey brujo.glb",
-        alturaBase: 3.40,          // Jefe: El Rey Brujo de Angmar
-        escala: 1.0,
-        alturaY: 0.16,             // Ligera altura base para su flotación espectral
-        rotacion: { x: 0, y: 0, z: 0 }
+        ruta: "modelos/Rey_Brujo.fbx",
+        tipo: "fbx",
+        escala: 0.0132,
+        alturaY: 0.14,
+        rotacion: { x: 0, y: 0, z: 0 },
+        armaDerecha: "espectro_espada"
       },
-      espectro: {
-        ruta: "modelos/espectro.glb",
-        alturaBase: 2.95,          // Boss del Nivel 3: Espectro de Orthanc (flotante y oscuro)
-        escala: 1.0,
-        alturaY: 0.14,             // Ligera altura base para su flotación espectral
-        rotacion: { x: 0, y: 0, z: 0 }
-      },
-      legolas: {
-        ruta: "modelos/legolas.glb",
-        alturaBase: 2.58,          // Compañero: Legolas, Arquero Élfico
-        escala: 1.0,
+
+      // Nivel 5 (Mordor): Orco.fbx, Capitan_Orco.fbx + Boss Sauron.fbx
+      orco: {
+        ruta: "modelos/Orco.fbx",
+        tipo: "fbx",
+        escala: 0.0102,
         alturaY: 0.0,
-        rotacion: { x: 0, y: 0, z: 0 }
+        rotacion: { x: 0, y: 0, z: 0 },
+        armaDerecha: "espada_orco"
       },
-      faramir: {
-        ruta: "modelos/faramir.glb",
-        alturaBase: 2.58,          // Compañero: Faramir, Capitán de Ithilien
-        escala: 1.0,
+      capitan_orco: {
+        ruta: "modelos/Capitan_Orco.fbx",
+        tipo: "fbx",
+        escala: 0.0115,
         alturaY: 0.0,
-        rotacion: { x: 0, y: 0, z: 0 }
+        rotacion: { x: 0, y: 0, z: 0 },
+        armaDerecha: "espada_orco"
+      },
+      sauron: {
+        ruta: "modelos/Sauron.fbx",
+        tipo: "fbx",
+        escala: 0.0158,
+        alturaY: 0.0,
+        rotacion: { x: 0, y: 0, z: 0 },
+        armaDerecha: "sauron_maza"
+      },
+
+      // --- 3. COMPAÑEROS COMPRABLES EN TIENDA (1 POR NIVEL) ---
+      gandalf: {
+        ruta: "modelos/Gandalf.fbx",
+        tipo: "fbx",
+        escala: 0.0104,
+        alturaY: 0.0,
+        rotacion: { x: 0, y: 0, z: 0 },
+        armaDerecha: "gandalf_vara"
       },
       gimli: {
-        ruta: "modelos/gimli.glb",
-        alturaBase: 2.08,          // Compañero: Gimli, Hijo de Glóin (proporción enana robusta)
+        ruta: "modelos/Gimli.fbx",
+        tipo: "fbx",
+        escala: 0.0084,
+        alturaY: 0.0,
+        rotacion: { x: 0, y: 0, z: 0 },
+        armaDerecha: "gimli_hacha"
+      },
+      legolas: {
+        ruta: "modelos/Legolas.fbx",
+        tipo: "fbx",
+        escala: 0.0102,
+        alturaY: 0.0,
+        rotacion: { x: 0, y: 0, z: 0 },
+        armaIzquierda: "arco"
+      },
+      faramir: {
+        ruta: "modelos/Faramir.fbx",
+        tipo: "fbx",
+        escala: 0.0102,
+        alturaY: 0.0,
+        rotacion: { x: 0, y: 0, z: 0 },
+        armaDerecha: "espada_faramir"
+      },
+
+      // --- 4. ARMAS ACOPLADAS A LOS HUESOS DE LAS MANOS (RightHand / LeftHand) ---
+      espada_aragorn: {
+        ruta: "modelos/Espada_Aragorn.glb",
+        tipo: "glb",
+        esArma: true,
+        largoBase: 1.42,
         escala: 1.0,
         alturaY: 0.0,
+        posicion: { x: 0, y: 0.04, z: 0.02 },
         rotacion: { x: 0, y: 0, z: 0 }
       },
-      gandalf: {
-        ruta: "modelos/gandalf.glb",
-        alturaBase: 2.68,          // Compañero: Gandalf el Gris
+      arco: {
+        ruta: "modelos/Arco.glb",
+        tipo: "glb",
+        esArma: true,
+        esArco: true,
+        largoBase: 1.36,
         escala: 1.0,
         alturaY: 0.0,
+        posicion: { x: 0, y: 0.02, z: 0.04 },
+        rotacion: { x: 0, y: 90, z: 0 }
+      },
+      espada_orco: {
+        ruta: "modelos/Espada_Orco.glb",
+        tipo: "glb",
+        esArma: true,
+        largoBase: 1.24,
+        escala: 1.0,
+        alturaY: 0.0,
+        posicion: { x: 0, y: 0.03, z: 0.02 },
         rotacion: { x: 0, y: 0, z: 0 }
       },
+      espada_uruk: {
+        ruta: "modelos/Espada_Uruk.glb",
+        tipo: "glb",
+        esArma: true,
+        largoBase: 1.32,
+        escala: 1.0,
+        alturaY: 0.0,
+        posicion: { x: 0, y: 0.03, z: 0.02 },
+        rotacion: { x: 0, y: 0, z: 0 }
+      },
+      espectro_espada: {
+        ruta: "modelos/Espectro_Espada.glb",
+        tipo: "glb",
+        esArma: true,
+        largoBase: 1.54,
+        escala: 1.0,
+        alturaY: 0.0,
+        posicion: { x: 0, y: 0.04, z: 0.02 },
+        rotacion: { x: 0, y: 0, z: 0 }
+      },
+      sauron_maza: {
+        ruta: "modelos/Sauron_Maza.glb",
+        tipo: "glb",
+        esArma: true,
+        largoBase: 1.92,
+        escala: 1.0,
+        alturaY: 0.0,
+        posicion: { x: 0, y: 0.05, z: 0.02 },
+        rotacion: { x: 0, y: 0, z: 0 }
+      },
+      gandalf_vara: {
+        ruta: "modelos/Gandalf_Vara.glb",
+        tipo: "glb",
+        esArma: true,
+        esVara: true,
+        largoBase: 2.12,
+        escala: 1.0,
+        alturaY: 0.0,
+        posicion: { x: 0, y: 0.0, z: 0.03 },
+        rotacion: { x: 0, y: 0, z: 0 }
+      },
+      gimli_hacha: {
+        ruta: "modelos/Gimli_Hacha.glb",
+        tipo: "glb",
+        esArma: true,
+        largoBase: 1.28,
+        escala: 1.0,
+        alturaY: 0.0,
+        posicion: { x: 0, y: 0.03, z: 0.02 },
+        rotacion: { x: 0, y: 0, z: 0 }
+      },
+      espada_faramir: {
+        ruta: "modelos/Espada.fbx",
+        rutaRespaldoArma: "modelos/Espada_Aragorn.glb",
+        tipo: "fbx",
+        esArma: true,
+        largoBase: 1.35,
+        escala: 0.01,
+        alturaY: 0.0,
+        posicion: { x: 0, y: 0.03, z: 0.02 },
+        rotacion: { x: 0, y: 0, z: 0 }
+      },
+
+      // Montura Brego y decoración opcional (usan respaldo geométrico si no hay archivo externo)
       caballo: {
         ruta: "modelos/caballo.glb",
         escala: 1.0,
@@ -198,7 +379,6 @@
         alturaY: 0.0,
         rotacion: { x: 0, y: 0, z: 0 }
       }
-      // Si añades otro archivo .glb en modelos/, puedes agregar su bloque aquí siguiendo el mismo formato
     };
 
     const ESCALA_ARBOL = AJUSTES_MODELOS.arbol.escala;
@@ -276,9 +456,9 @@
         orcHp: 84,
         orcDamage: 16,
         orcSpeed: 134,
-        bossName: "Troll de las Cavernas",
-        bossType: "cave_troll",
-        bossHp: 400
+        bossName: "Balrog de Moria",
+        bossType: "balrog",
+        bossHp: 430
       },
       {
         id: 2,
@@ -2085,16 +2265,18 @@
 
       root.userData = {
         horse, rider, fallbackBody, glbSlot, glbInst: null,
-        leftLeg, rightLeg, cloak, armPivot, armSleeveFallback,
+        leftLeg, rightLeg, cloak, armPivot, armSleeveFallback, scabbardGrp,
         swordGroup, bowGroup, bowStringTop, bowStringBot, nockedArrow,
         blockAura, slashArc, blade, sheathedHilt
       };
 
-      // Sustituye el cuerpo geométrico por modelos/aragorn.glb en cuanto carga (manteniendo Andúril, Arco y Brego)
+      // Conecta Aragorn_correr.fbx (+ clips de Aragorn_Espada.fbx y Aragorn_arco.fbx) y acopla Espada_Aragorn.glb / Arco.glb a sus manos
       conectarModeloGLBConRespaldo("aragorn", glbSlot, fallbackBody, (inst) => {
         root.userData.glbInst = inst;
         armSleeveFallback.visible = false;
-        armPivot.position.set(0.42, 1.56, 0.16);
+        // Oculta las armas geométricas provisionales porque las reales (.glb) ya van acopladas a los huesos RightHand y LeftHand
+        armPivot.visible = false;
+        scabbardGrp.visible = false;
       });
 
       return root;
@@ -2296,17 +2478,29 @@
 
       g.userData = { leftLeg, rightLeg, weaponPivot, shieldMesh, glbInst: null };
 
-      // Conecta el modelo GLB real del compañero (legolas.glb, faramir.glb, gimli.glb o gandalf.glb) con respaldo seguro
+      // Conecta el modelo .fbx real del compañero (Gandalf.fbx, Gimli.fbx, Legolas.fbx, Faramir.fbx) y acopla su arma
       const companionGlbKey = ["legolas", "faramir", "gimli", "gandalf"].includes(id) ? id : "faramir";
+      const cfgComp = AJUSTES_MODELOS[companionGlbKey];
+      const claveArmaComp = cfgComp ? (cfgComp.armaDerecha || cfgComp.armaIzquierda) : null;
+
+      // Si el FBX del compañero no incluye malla (exportado "Without Skin"), acopla igualmente su arma 3D real al pivote de respaldo
+      if (claveArmaComp) {
+        const manoComp = cfgComp && cfgComp.armaIzquierda ? "izquierda" : "derecha";
+        const primitivasPrevias = [...weaponPivot.children].filter((ch) => ch !== fallbackArmSleeve);
+        const slotArmaFallback = new THREE.Group();
+        slotArmaFallback.position.set(0, -0.14, 0.44);
+        slotArmaFallback.rotation.x = Math.PI / 2;
+        weaponPivot.add(slotArmaFallback);
+        acoplarArma(slotArmaFallback, claveArmaComp, manoComp, () => {
+          for (const prim of primitivasPrevias) prim.visible = false;
+        });
+      }
+
       conectarModeloGLBConRespaldo(companionGlbKey, glbSlot, fallbackBody, (inst) => {
         g.userData.glbInst = inst;
         fallbackArmSleeve.visible = false;
-        if (id === "gimli") {
-          // gimli.glb ya incluye su hacha esculpida en el modelo 3D
-          weaponPivot.visible = false;
-        } else {
-          weaponPivot.position.set(0.46, 1.48, 0.14);
-        }
+        // Cuando carga la malla FBX completa, el arma ya va unida directamente al hueso de su mano (RightHand / LeftHand)
+        weaponPivot.visible = false;
       });
 
       return g;
@@ -2439,65 +2633,44 @@
       }
 
       if (role === "mumakil") {
-        // OLIFANTE DE HARAD / MÛMAKIL 3D REALISTA (Foto 1: cuerpo masivo rugoso, trompa curvada con pintura roja, 4 colmillos con pinchos y torre Haradrim con arqueros)
+        // NIVEL 4 (ABISMO DE HELM) · OLIFANTE: modelos/Olifante.glb (estático clonado con .clone() + respaldo geométrico)
+        const fallbackMumakil = new THREE.Group();
+        g.add(fallbackMumakil);
+        const glbSlot = new THREE.Group();
+        glbSlot.visible = false;
+        g.add(glbSlot);
+
         const redPaint = makeMat(0xb0221c, 0.62);
         const ivory = makeMat(0xebe0c8, 0.4);
         const wood = new THREE.MeshStandardMaterial({ map: woodCrateTex, roughness: 0.85 });
         const iron = makeMat(0x282d34, 0.38, 0.82);
 
-        // 4 patas colosales en 2 segmentos con pies anchos
         const legs = [];
         for (const [lx, lz] of [[-1.35, 1.4], [1.35, 1.4], [-1.35, -1.4], [1.35, -1.4]]) {
           const leg = new THREE.Group();
           leg.position.set(lx, 2.4, lz);
           addCyl(leg, 0.66, 0.56, 1.25, 0, -0.6, 0, elephantSkinMat, 14);
           addCyl(leg, 0.56, 0.72, 1.15, 0, -1.78, 0, elephantSkinMat, 14);
-          g.add(leg);
+          fallbackMumakil.add(leg);
           legs.push(leg);
         }
-
-        // Cuerpo masivo orgánico (esferas fusionadas + lomo arqueado)
-        addSphere(g, 2.0, 0, 3.35, 0.4, elephantSkinMat, 16).scale.set(0.95, 0.88, 1.25);
-        addSphere(g, 1.75, 0, 3.15, -1.35, elephantSkinMat, 14).scale.set(0.95, 0.85, 1.0);
-        // Cabeza enorme con frente ancha pintada de rojo tribal + orejas orgánicas
-        addSphere(g, 1.48, 0, 3.72, 2.35, elephantSkinMat, 16).scale.set(1.0, 1.08, 0.95);
-        addSphere(g, 1.15, -1.65, 3.75, 1.78, makeMat(0x3a3733, 0.92), 12).scale.set(0.85, 1.1, 0.16);
-        addSphere(g, 1.15, 1.65, 3.75, 1.78, makeMat(0x3a3733, 0.92), 12).scale.set(0.85, 1.1, 0.16);
-
-        // Trompa curvada en 3 segmentos con pintura roja tribal (foto)
-        addCyl(g, 0.48, 0.36, 1.1, 0, 2.85, 3.45, elephantSkinMat, 12).rotation.x = 0.25;
-        addCyl(g, 0.36, 0.26, 1.0, 0, 1.92, 3.72, elephantSkinMat, 12).rotation.x = 0.08;
-        addCyl(g, 0.26, 0.18, 0.75, 0, 1.15, 3.62, elephantSkinMat, 10).rotation.x = -0.35;
-        addBox(g, 0.58, 1.65, 0.2, 0, 3.2, 3.72, redPaint);
-
-        // 4 colmillos curvos con anillas metálicas y pinchos (exactos a la foto)
+        addSphere(fallbackMumakil, 2.0, 0, 3.35, 0.4, elephantSkinMat, 16).scale.set(0.95, 0.88, 1.25);
+        addSphere(fallbackMumakil, 1.75, 0, 3.15, -1.35, elephantSkinMat, 14).scale.set(0.95, 0.85, 1.0);
+        addSphere(fallbackMumakil, 1.48, 0, 3.72, 2.35, elephantSkinMat, 16).scale.set(1.0, 1.08, 0.95);
+        addCyl(fallbackMumakil, 0.48, 0.36, 1.1, 0, 2.85, 3.45, elephantSkinMat, 12).rotation.x = 0.25;
+        addCyl(fallbackMumakil, 0.36, 0.26, 1.0, 0, 1.92, 3.72, elephantSkinMat, 12).rotation.x = 0.08;
         for (const sx of [-0.88, 0.88]) {
-          const t1 = addCyl(g, 0.14, 0.28, 2.2, sx, 2.95, 3.65, ivory, 12);
+          const t1 = addCyl(fallbackMumakil, 0.14, 0.28, 2.2, sx, 2.95, 3.65, ivory, 12);
           t1.rotation.x = 1.25; t1.rotation.z = -sx * 0.22;
-          const t2 = addCyl(g, 0.04, 0.14, 1.5, sx * 1.28, 2.8, 5.15, ivory, 10);
-          t2.rotation.x = 0.72; t2.rotation.z = -sx * 0.35;
-          // Anillas de hierro con pinchos en los colmillos
-          addCyl(g, 0.24, 0.24, 0.18, sx * 1.12, 2.75, 4.45, iron, 8).rotation.x = 1.1;
-          addCyl(g, 0.03, 0.08, 0.55, sx * 1.38, 2.75, 4.45, iron, 6).rotation.z = -sx * 1.4;
-          // Colmillo interior más corto
-          const ti = addCyl(g, 0.05, 0.18, 2.1, sx * 0.52, 2.25, 3.45, ivory, 10);
-          ti.rotation.x = 1.35; ti.rotation.z = -sx * 0.12;
         }
+        addBox(fallbackMumakil, 2.8, 1.45, 3.2, 0, 5.05, -0.1, wood);
+        addBox(fallbackMumakil, 3.1, 0.24, 3.5, 0, 5.8, -0.1, redPaint);
+        addBox(fallbackMumakil, 1.9, 1.2, 2.0, 0, 6.45, -0.1, wood);
 
-        // Torre de guerra Haradrim (Howdah) de 2 pisos con proas puntiagudas y 4 arqueros arriba
-        addBox(g, 2.8, 1.45, 3.2, 0, 5.05, -0.1, wood);
-        addBox(g, 3.1, 0.24, 3.5, 0, 5.8, -0.1, redPaint);
-        addBox(g, 1.9, 1.2, 2.0, 0, 6.45, -0.1, wood);
-        for (const [px, pz] of [[-1.35, 1.4], [1.35, 1.4], [-1.35, -1.6], [1.35, -1.6]]) {
-          addCyl(g, 0.04, 0.1, 1.8, px, 6.3, pz, iron, 6);
-        }
-        // Arqueros Haradrim apostados en la torre
-        for (const [ax, az] of [[-0.85, 0.9], [0.85, 0.9], [-0.5, -0.9], [0.5, -0.9]]) {
-          addCyl(g, 0.16, 0.2, 0.65, ax, 6.1, az, makeMat(0x2b1815), 8);
-          addSphere(g, 0.16, ax, 6.52, az, makeMat(0x8c231c), 8); // Turbante Haradrim
-        }
-        addBox(g, 0.1, 1.5, 0.7, 0, 7.65, -0.1, redPaint); // Estandarte superior
-        g.userData = { legs };
+        g.userData = { legs, glbInst: null, isStaticCharger: true };
+        conectarModeloGLBConRespaldo(orc.glbKey || "olifante", glbSlot, fallbackMumakil, (inst) => {
+          g.userData.glbInst = inst;
+        }, 1.0);
         return finalizeEnemyGroup(g);
       }
 
@@ -2569,85 +2742,73 @@
       }
 
       if (role === "balrog") {
-        // EL BALROG · DAÑO DE DURIN 3D REALISTA (Foto 4: anatomía demoníaca con grietas de lava, cuernos de carnero en espiral, melena de fuego vivo, alas con garras y látigo de fuego)
+        // NIVEL 1 BOSS · BALROG DE MORIA: modelos/Ballrog.fbx (animado con AnimationMixer + respaldo demoníaco)
+        const fallbackBalrog = new THREE.Group();
+        g.add(fallbackBalrog);
+        const glbSlot = new THREE.Group();
+        glbSlot.visible = false;
+        g.add(glbSlot);
+
         const lavaMat = makeMat(0xff6b1a, 0.2, 0.1, 0xff5500, 2.0);
         const flameMat = makeMat(0xffd166, 0.12, 0.0, 0xff8c1a, 2.2);
         const hornMat = makeMat(0x281f1b, 0.6, 0.25);
         const wingMat = makeMat(0x100a0c, 0.96);
 
-        const balrogLight = new THREE.PointLight(0xff6b22, 6.8, 30);
-        balrogLight.position.set(0, 4.0, 1.6);
+        const balrogLight = new THREE.PointLight(0xff6b22, 5.6, 26);
+        balrogLight.position.set(0, 3.8, 1.4);
         g.add(balrogLight);
 
-        // Piernas poderosas articuladas con garras
         const legs = [];
         for (const sx of [-0.88, 0.88]) {
           const leg = new THREE.Group();
           leg.position.set(sx, 2.05, 0);
           addCapsule(leg, 0.48, 0.95, 0, -0.55, 0.05, balrogBodyMat);
           addCyl(leg, 0.42, 0.5, 0.95, 0, -1.5, 0.1, balrogBodyMat, 12);
-          g.add(leg);
+          fallbackBalrog.add(leg);
           legs.push(leg);
         }
-
-        // Torso colosal musculado con textura de lava incandescente + cola demoníaca
-        addCyl(g, 1.45, 0.98, 2.35, 0, 3.15, 0, balrogBodyMat, 16);
-        addSphere(g, 0.72, -1.42, 4.05, 0, balrogBodyMat, 12); // Hombro izq
-        addSphere(g, 0.72, 1.42, 4.05, 0, balrogBodyMat, 12);  // Hombro der
-        addCyl(g, 0.16, 0.55, 2.8, 0, 1.5, -1.8, balrogBodyMat, 10).rotation.x = -1.2;
-
-        // Melena de llamas vivas en múltiples picos ardientes (foto)
+        addCyl(fallbackBalrog, 1.45, 0.98, 2.35, 0, 3.15, 0, balrogBodyMat, 16);
+        addSphere(fallbackBalrog, 0.72, -1.42, 4.05, 0, balrogBodyMat, 12);
+        addSphere(fallbackBalrog, 0.72, 1.42, 4.05, 0, balrogBodyMat, 12);
         for (const [fx, fy, fz, fh] of [[-0.9, 5.7, -0.4, 2.0], [-0.4, 6.2, -0.5, 2.5], [0, 6.5, -0.5, 2.8], [0.4, 6.2, -0.5, 2.5], [0.9, 5.7, -0.4, 2.0]]) {
-          addCyl(g, 0.04, 0.52, fh, fx, fy, fz, fx === 0 ? flameMat : lavaMat, 8);
+          addCyl(fallbackBalrog, 0.04, 0.52, fh, fx, fy, fz, fx === 0 ? flameMat : lavaMat, 8);
         }
-
-        // Cabeza demoníaca, ojos y fauces ardientes + ENORMES CUERNOS DE CARNERO EN ESPIRAL (3 segmentos)
-        addSphere(g, 0.94, 0, 4.75, 0.35, makeMat(0x160f0d, 0.78), 16).scale.set(0.95, 1.05, 1.15);
-        addBox(g, 0.24, 0.14, 0.18, -0.32, 4.95, 1.24, flameMat);
-        addBox(g, 0.24, 0.14, 0.18, 0.32, 4.95, 1.24, flameMat);
-        addSphere(g, 0.42, 0, 4.35, 1.18, lavaMat, 10); // Fauces rugiendo llamas
+        addSphere(fallbackBalrog, 0.94, 0, 4.75, 0.35, makeMat(0x160f0d, 0.78), 16).scale.set(0.95, 1.05, 1.15);
         for (const sx of [-1, 1]) {
-          addCyl(g, 0.22, 0.34, 1.35, sx * 1.05, 5.2, 0.18, hornMat, 10).rotation.z = -sx * 1.05;
-          addCyl(g, 0.16, 0.22, 1.25, sx * 1.72, 4.75, 0.48, hornMat, 10).rotation.set(0.65, 0, -sx * 0.35);
-          addCyl(g, 0.04, 0.16, 1.15, sx * 1.55, 4.15, 0.95, hornMat, 8).rotation.set(1.25, 0, sx * 0.4);
+          addCyl(fallbackBalrog, 0.22, 0.34, 1.35, sx * 1.05, 5.2, 0.18, hornMat, 10).rotation.z = -sx * 1.05;
         }
-
-        // Enormes alas de sombra con huesos y garras superiores (foto)
         const leftWing = new THREE.Group();
         leftWing.position.set(-1.2, 4.1, -0.8);
         addBox(leftWing, 4.6, 2.9, 0.2, -2.3, 0.2, -0.2, wingMat);
-        addCyl(leftWing, 0.12, 0.2, 4.8, -2.4, 1.65, -0.1, hornMat, 8).rotation.z = Math.PI / 2;
         leftWing.rotation.y = 0.4;
-        g.add(leftWing);
-
+        fallbackBalrog.add(leftWing);
         const rightWing = new THREE.Group();
         rightWing.position.set(1.2, 4.1, -0.8);
         addBox(rightWing, 4.6, 2.9, 0.2, 2.3, 0.2, -0.2, wingMat);
-        addCyl(rightWing, 0.12, 0.2, 4.8, 2.4, 1.65, -0.1, hornMat, 8).rotation.z = Math.PI / 2;
         rightWing.rotation.y = -0.4;
-        g.add(rightWing);
-
-        // Brazos musculados + Látigo de fuego ondulante + Espada ardiente
-        addCapsule(g, 0.42, 1.2, -1.7, 3.2, 0.4, balrogBodyMat, 0.5, 0, 0.2);
-        addCapsule(g, 0.42, 1.2, 1.7, 3.2, 0.4, balrogBodyMat, 0.5, 0, -0.2);
+        fallbackBalrog.add(rightWing);
         const whip = new THREE.Group();
         whip.position.set(1.8, 2.85, 0.95);
         for (let s = 0; s < 5; s++) {
-          const seg = addCapsule(whip, 0.16 - s * 0.02, 0.72, Math.sin(s * 0.9) * 0.35, 0, 0.4 + s * 0.85, s % 2 === 0 ? lavaMat : flameMat, Math.PI / 2, 0, 0);
+          addCapsule(whip, 0.16 - s * 0.02, 0.72, Math.sin(s * 0.9) * 0.35, 0, 0.4 + s * 0.85, s % 2 === 0 ? lavaMat : flameMat, Math.PI / 2, 0, 0);
         }
-        g.add(whip);
-        addBox(g, 0.28, 0.12, 3.6, -1.85, 2.75, 2.1, flameMat);
+        fallbackBalrog.add(whip);
 
-        g.userData = { legs, whip, leftWing, rightWing };
+        g.userData = { legs, whip, leftWing, rightWing, glbInst: null };
+        conectarModeloGLBConRespaldo(orc.glbKey || "ballrog", glbSlot, fallbackBalrog, (inst) => {
+          g.userData.glbInst = inst;
+        }, 1.0);
         return finalizeEnemyGroup(g);
       }
 
       if (role === "sauron") {
-        // SAURON, EL SEÑOR OSCURO (Jefe Final del Nivel 5 · Mordor):
-        // Colosal armadura gótica negra acanalada (~4.1m), corona de púas afiladas, capa real oscura, el Anillo Único incandescente y la Maza Negra de 6 hojas
+        // NIVEL 5 BOSS · SAURON, EL SEÑOR OSCURO: modelos/Sauron.fbx + modelos/Sauron_Maza.glb en mano derecha (con respaldo gótico)
         const sauronRoot = new THREE.Group();
         sauronRoot.scale.set(1.48, 1.48, 1.48);
         g.add(sauronRoot);
+        const glbSlot = new THREE.Group();
+        glbSlot.visible = false;
+        g.add(glbSlot);
 
         const darkIronMat = makeMat(0x14171d, 0.24, 0.92);
         const flutedSteelMat = makeMat(0x252b35, 0.20, 0.94);
@@ -2661,60 +2822,41 @@
         const leftLeg = addOrganicLeg(sauronRoot, -0.24, darkIronMat, flutedSteelMat);
         const rightLeg = addOrganicLeg(sauronRoot, 0.24, darkIronMat, flutedSteelMat);
 
-        // Faldón acorazado, cota de malla negra y peto gótico con nervaduras y brasa interior
         addCyl(sauronRoot, 0.44, 0.58, 0.52, 0, 0.88, 0, darkIronMat, 14);
         addCyl(sauronRoot, 0.54, 0.40, 1.06, 0, 1.44, 0, flutedSteelMat, 16);
         addBox(sauronRoot, 0.24, 0.58, 0.08, 0, 1.46, 0.44, emberCoreMat);
         addOrganicCloak(sauronRoot, 0.62, 1.05, 1.98, 1.72, wraithClothMat);
 
-        // Hombreras góticas con púas de acero negro
         for (const sx of [-1, 1]) {
           addSphere(sauronRoot, 0.30, sx * 0.56, 1.82, 0.02, flutedSteelMat, 12);
           addCyl(sauronRoot, 0.015, 0.08, 0.46, sx * 0.66, 2.12, 0.02, flutedSteelMat, 6).rotation.z = -sx * 0.32;
-          addCyl(sauronRoot, 0.012, 0.06, 0.34, sx * 0.76, 1.98, -0.06, darkIronMat, 6).rotation.z = -sx * 0.62;
         }
-
-        // Yelmo-Corona icónico de Sauron con hendidura ocular ardiente y 7 altas agujas de hierro negro
         addCyl(sauronRoot, 0.26, 0.32, 0.52, 0, 2.22, 0.02, darkIronMat, 12);
         addBox(sauronRoot, 0.30, 0.46, 0.36, 0, 2.24, 0.14, flutedSteelMat);
-        addBox(sauronRoot, 0.24, 0.05, 0.08, 0, 2.28, 0.33, emberCoreMat); // Brillo ardiente tras el yelmo
-        addCyl(sauronRoot, 0.015, 0.11, 1.08, 0, 2.94, 0.14, flutedSteelMat, 6); // Aguja central alta
+        addBox(sauronRoot, 0.24, 0.05, 0.08, 0, 2.28, 0.33, emberCoreMat);
+        addCyl(sauronRoot, 0.015, 0.11, 1.08, 0, 2.94, 0.14, flutedSteelMat, 6);
         for (const [cx, cz, ch, tilt] of [
           [-0.16, 0.12, 0.76, 0.12], [0.16, 0.12, 0.76, -0.12],
-          [-0.26, 0.02, 0.68, 0.22], [0.26, 0.02, 0.68, -0.22],
-          [-0.18, -0.14, 0.58, 0.15], [0.18, -0.14, 0.58, -0.15]
+          [-0.26, 0.02, 0.68, 0.22], [0.26, 0.02, 0.68, -0.22]
         ]) {
-          const sp = addCyl(sauronRoot, 0.012, 0.075, ch, cx, 2.66, cz, flutedSteelMat, 6);
-          sp.rotation.z = tilt;
+          addCyl(sauronRoot, 0.012, 0.075, ch, cx, 2.66, cz, flutedSteelMat, 6).rotation.z = tilt;
         }
-
-        // Brazo izquierdo acorazado
         addCapsule(sauronRoot, 0.15, 0.50, -0.62, 1.50, 0.12, darkIronMat, 0.28, 0, 0.14);
 
-        // Brazo derecho articulado con el Anillo Único brillante y la colosal Maza Negra de 6 cuchillas
         const weaponPivot = new THREE.Group();
         weaponPivot.position.set(0.62, 1.66, 0.14);
         sauronRoot.add(weaponPivot);
         addCapsule(weaponPivot, 0.16, 0.44, 0, -0.10, 0.18, flutedSteelMat, Math.PI / 2, 0, 0);
-        // El Anillo Único brillando en su mano acorazada
         const oneRing = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.024, 8, 16), oneRingMat);
         oneRing.position.set(0, -0.10, 0.40);
         weaponPivot.add(oneRing);
-        // Empuñadura larga + cabeza de Maza Negra de 6 hojas con núcleo de fuego
-        const maceShaft = addCyl(weaponPivot, 0.05, 0.06, 2.15, 0, -0.10, 1.05, darkIronMat, 10);
-        maceShaft.rotation.x = Math.PI / 2;
+        addCyl(weaponPivot, 0.05, 0.06, 2.15, 0, -0.10, 1.05, darkIronMat, 10).rotation.x = Math.PI / 2;
         addSphere(weaponPivot, 0.22, 0, -0.10, 1.88, emberCoreMat, 10);
-        for (let b = 0; b < 6; b++) {
-          const ang = (b / 6) * Math.PI * 2;
-          const flange = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.44, 0.62), flutedSteelMat);
-          flange.position.set(Math.cos(ang) * 0.20, -0.10 + Math.sin(ang) * 0.20, 1.88);
-          flange.rotation.z = ang + Math.PI / 2;
-          weaponPivot.add(flange);
-        }
-        const maceSpike = addCyl(weaponPivot, 0.01, 0.09, 0.42, 0, -0.10, 2.32, flutedSteelMat, 6);
-        maceSpike.rotation.x = Math.PI / 2;
 
         g.userData = { leftLeg, rightLeg, weaponPivot, glbInst: null };
+        conectarModeloGLBConRespaldo(orc.glbKey || "sauron", glbSlot, sauronRoot, (inst) => {
+          g.userData.glbInst = inst;
+        }, 1.0);
         return finalizeEnemyGroup(g);
       }
 
@@ -2772,23 +2914,21 @@
         }
 
         const wraithGlbKey = orc.glbKey || (role === "witch_king" ? "rey_brujo" : "espectro");
-        const wraithScale = isOrthancSpecter ? 1.18 : (role === "witch_king" ? 1.08 : (orc.isBoss ? 1.08 : 0.96));
         g.userData = { horse: null, rider, weaponPivot, glbInst: null, isFloatingBoss: true };
         conectarModeloGLBConRespaldo(
           wraithGlbKey,
           glbSlot,
           fallbackWraith,
           (inst) => { g.userData.glbInst = inst; },
-          wraithScale
+          1.0
         );
         return finalizeEnemyGroup(g);
       }
 
-      // ENEMIGOS Y JEFES 3D (Troll de las Cavernas -> troll.glb, Lurtz -> uruk_hai.glb, Orcos/Uruks/Guardias Negros -> uruk.glb y uruk_hai.glb)
+      // ENEMIGOS Y JEFES FBX (Orco_Moria.fbx, Uruk.fbx, Uruk_Hai.fbx, Lurtz.fbx, Troll.fbx, Orco.fbx, Capitan_Orco.fbx)
       const isTrollEnemy = role === "troll" || role === "brute" || role === "cave_troll";
       const isLurtzBoss = role === "lurtz";
-      const glbEnemyKey = orc.glbKey || (isTrollEnemy ? "troll" : (isLurtzBoss || role === "berserker" || role === "black_guard" ? "uruk_hai" : (role === "archer" ? "uruk" : "uruk_hai")));
-      const extraBossScale = role === "cave_troll" ? 1.24 : (isLurtzBoss ? 1.28 : (role === "black_guard" ? 1.12 : (role === "berserker" ? 1.10 : 1.0)));
+      const glbEnemyKey = orc.glbKey || (isTrollEnemy ? "troll" : (isLurtzBoss ? "lurtz" : (role === "black_guard" ? "capitan_orco" : "orco")));
 
       const fallbackOrc = new THREE.Group();
       g.add(fallbackOrc);
@@ -2858,7 +2998,7 @@
       g.userData = { leftLeg, rightLeg, weaponPivot, glbInst: null };
       conectarModeloGLBConRespaldo(glbEnemyKey, glbEnemySlot, fallbackOrc, (inst) => {
         g.userData.glbInst = inst;
-      }, extraBossScale);
+      }, 1.0);
       return finalizeEnemyGroup(g);
     }
 
@@ -2884,15 +3024,17 @@
     }
 
     // =========================================================================
-    // CARGA ÚNICA DE modelos/arbol.glb CON GLTFLoader Y CLONADO EFICIENTE
+    // GESTOR DE MODELOS 3D (.FBX DE MIXAMO + .GLB) Y ARMAS BAJO DEMANDA POR NIVEL
+    // - Importa GLTFLoader, FBXLoader y SkeletonUtils para clonar sin romper esqueletos
+    // - Carga únicamente los modelos del nivel actual y libera los anteriores con .dispose()
+    // - Acopla armas a los huesos de las manos (RightHand / LeftHand) con acoplarArma()
     // =========================================================================
     const gltfLoader = new GLTFLoader();
+    const fbxLoader = new FBXLoader();
     let modeloArbolBase = null;
     let roomTreesGroup = null;
     let currentTreePlacements = [];
-    let ultimoPorcentajeArbol = 0;
 
-    // Materiales ligeros de respaldo solo mientras termina de descargar arbol.glb (o si falla la carga)
     const fallbackTrunkMat = new THREE.MeshStandardMaterial({ color: 0x3b281b, roughness: 0.94, metalness: 0.02, flatShading: true });
     const fallbackLeafMats = [
       new THREE.MeshStandardMaterial({ color: 0x2f5927, roughness: 0.86, metalness: 0.02, flatShading: true }),
@@ -2903,233 +3045,566 @@
     function poblarArbolesEnMapa() {
       if (!roomTreesGroup) return;
       clearGroup(roomTreesGroup);
-
       for (const p of currentTreePlacements) {
-        if (modeloArbolBase) {
-          // Clona el modelo GLB ya cargado en memoria (compartiendo geometría y materiales para ir fluido a 60 FPS)
-          const arbolClon = modeloArbolBase.clone();
-          arbolClon.position.set(p.tx, p.ty + (AJUSTES_MODELOS.arbol.alturaY || 0), p.tz);
-          arbolClon.rotation.set(
-            p.leanX * 0.45 + THREE.MathUtils.degToRad(AJUSTES_MODELOS.arbol.rotacion.x || 0),
-            p.rotY + THREE.MathUtils.degToRad(AJUSTES_MODELOS.arbol.rotacion.y || 0),
-            p.leanZ * 0.45 + THREE.MathUtils.degToRad(AJUSTES_MODELOS.arbol.rotacion.z || 0)
-          );
-          arbolClon.scale.setScalar(AJUSTES_MODELOS.arbol.escala * p.tScale);
-          roomTreesGroup.add(arbolClon);
-        } else {
-          // Árbol provisional mientras termina la descarga asíncrona del archivo .glb
-          const h = 4.5 * p.tScale;
-          const treeGrp = new THREE.Group();
-          treeGrp.position.set(p.tx, p.ty, p.tz);
-          treeGrp.rotation.set(p.leanX, p.rotY, p.leanZ);
-          addCyl(treeGrp, 0.16 * p.tScale, 0.36 * p.tScale, h, 0, h * 0.48, 0, fallbackTrunkMat, 6);
-          addLowPolyIco(treeGrp, 1.55 * p.tScale, 0, h + 0.4 * p.tScale, 0, fallbackLeafMats[p.idx % 3], p.idx * 37 + 1, 1, 0.24, 1.2, 0.86, 1.15);
-          roomTreesGroup.add(treeGrp);
-        }
+        const h = 4.5 * p.tScale;
+        const treeGrp = new THREE.Group();
+        treeGrp.position.set(p.tx, p.ty, p.tz);
+        treeGrp.rotation.set(p.leanX, p.rotY, p.leanZ);
+        addCyl(treeGrp, 0.16 * p.tScale, 0.36 * p.tScale, h, 0, h * 0.48, 0, fallbackTrunkMat, 6);
+        addLowPolyIco(treeGrp, 1.55 * p.tScale, 0, h + 0.4 * p.tScale, 0, fallbackLeafMats[p.idx % 3], p.idx * 37 + 1, 1, 0.24, 1.2, 0.86, 1.15);
+        roomTreesGroup.add(treeGrp);
       }
     }
 
-    function cargarModeloArbolUnico() {
-      const avisoCargaLenta = setTimeout(() => {
-        if (!modeloArbolBase) {
-          console.warn(
-            `[El Rey de Gondor] El archivo "${RUTA_MODELO_ARBOL}" está tardando en cargar (${ultimoPorcentajeArbol}% descargado). Esperando respuesta...`
-          );
-        }
-      }, 3500);
+    // Lista exacta de modelos y armas requeridos por cada uno de los 5 niveles (carga bajo demanda)
+    const MODELOS_POR_NIVEL = {
+      1: ["orco_moria", "ballrog", "espada_orco"],
+      2: ["uruk", "uruk_hai", "lurtz", "espada_uruk", "arco"],
+      3: ["troll", "espectro", "espectro_espada"],
+      4: ["olifante", "rey_brujo", "espectro_espada"],
+      5: ["orco", "capitan_orco", "sauron", "espada_orco", "sauron_maza"]
+    };
 
-      gltfLoader.load(
-        RUTA_MODELO_ARBOL,
-        (gltf) => {
-          clearTimeout(avisoCargaLenta);
-          const escenaArbol = gltf.scene;
+    const modelosGLBCache = {};       // Caché activa de personajes (.fbx / .glb) del nivel actual
+    const armas3DCache = {};          // Caché activa de armas (.glb / .fbx) del nivel actual
+    const promesasModelos3D = {};     // Evita descargas duplicadas simultáneas
+    const promesasArmas3D = {};
+    const contenedoresPendientesGLB = {};
+    let nivelModelosActivo = 0;
 
-          // Configura todas las mallas internas del GLB para proyectar/recibir sombras limpias (sin auto-sombreado rayado)
-          escenaArbol.traverse((nodo) => {
-            if (nodo.isMesh) {
-              nodo.castShadow = true;
-              nodo.receiveShadow = true;
-              if (nodo.material) {
-                nodo.material.shadowSide = THREE.FrontSide;
-                if (typeof nodo.material.roughness === "number") {
-                  nodo.material.roughness = Math.min(0.88, nodo.material.roughness);
-                }
-                // Oscurece el disco plano del corte inferior del tronco (mat19) para que en laderas nunca asome un corte claro
-                if (nodo.material.name === "mat19" && nodo.material.color) {
-                  nodo.material.color.setHex(0x2a170e);
-                }
-              }
-            }
-          });
-
-          // Calcula su tamaño real y el centro exacto de la base del tronco para que toque bien el suelo (y = 0)
-          escenaArbol.updateMatrixWorld(true);
-          const caja = new THREE.Box3().setFromObject(escenaArbol);
-          const tamano = new THREE.Vector3();
-          const centro = new THREE.Vector3();
-          caja.getSize(tamano);
-          caja.getCenter(centro);
-
-          let sumBaseX = 0, sumBaseZ = 0, numBase = 0;
-          const corteBaseY = caja.min.y + tamano.y * 0.08;
-          const vTmp = new THREE.Vector3();
-          escenaArbol.traverse((nodo) => {
-            if (nodo.isMesh && nodo.geometry && nodo.geometry.attributes.position) {
-              const pos = nodo.geometry.attributes.position;
-              for (let i = 0; i < pos.count; i++) {
-                vTmp.fromBufferAttribute(pos, i).applyMatrix4(nodo.matrixWorld);
-                if (vTmp.y <= corteBaseY) {
-                  sumBaseX += vTmp.x;
-                  sumBaseZ += vTmp.z;
-                  numBase++;
-                }
-              }
-            }
-          });
-          const baseX = numBase > 0 ? sumBaseX / numBase : centro.x;
-          const baseZ = numBase > 0 ? sumBaseZ / numBase : centro.z;
-
-          // Normaliza a una altura base natural (~7.2 m) para que ESCALA_ARBOL = 1.0 se vea proporcionado junto a Aragorn
-          const alturaBaseNatural = 7.2;
-          const factorBase = tamano.y > 0.001 ? alturaBaseNatural / tamano.y : 1.0;
-
-          // Pivote en la base del tronco (-caja.min.y) con hundimiento (-0.24m) para que las raíces asienten firmes incluso en colinas inclinadas
-          const pivoteBase = new THREE.Group();
-          escenaArbol.scale.setScalar(factorBase);
-          escenaArbol.position.set(
-            -baseX * factorBase,
-            -caja.min.y * factorBase - 0.24,
-            -baseZ * factorBase
-          );
-          addContactShadow(pivoteBase, 1.55);
-          pivoteBase.add(escenaArbol);
-
-          modeloArbolBase = pivoteBase;
-          marcarActivoCompartido(modeloArbolBase);
-          console.log(`[El Rey de Gondor] Modelo 3D "${RUTA_MODELO_ARBOL}" cargado correctamente (ESCALA_ARBOL = ${ESCALA_ARBOL}).`);
-          poblarArbolesEnMapa();
-        },
-        (progreso) => {
-          if (progreso.total > 0) {
-            ultimoPorcentajeArbol = Math.round((progreso.loaded / progreso.total) * 100);
-          }
-        },
-        (error) => {
-          clearTimeout(avisoCargaLenta);
-          console.error(`[El Rey de Gondor] Error al cargar el modelo 3D "${RUTA_MODELO_ARBOL}":`, error);
-          if (window.location.protocol === "file:") {
-            console.error(
-              "[El Rey de Gondor] Nota: Al abrir index.html con doble clic (file://), el navegador bloquea la carga de archivos locales .glb por seguridad (CORS). Ábrelo desde GitHub Pages o un servidor local (ej. Live Server)."
-            );
-          }
-        }
-      );
+    function contarMallasVisibles(raiz) {
+      if (!raiz) return 0;
+      let total = 0;
+      raiz.traverse((n) => {
+        if (n.isMesh && n.geometry) total++;
+      });
+      return total;
     }
-    cargarModeloArbolUnico();
 
-    // =========================================================================
-    // CARGA ÚNICA DE modelos/caballo.glb CON ANIMACIONES Y SkeletonUtils.clone()
-    // =========================================================================
-    function cargarModeloCaballoUnico() {
-      let ultimoPorcentajeCaballo = 0;
-      const avisoCaballoLento = setTimeout(() => {
-        if (!modeloCaballoGLTF) {
-          console.warn(
-            `[El Rey de Gondor] El archivo "${RUTA_MODELO_CABALLO}" está tardando en cargar (${ultimoPorcentajeCaballo}% descargado). Esperando respuesta...`
-          );
-        }
-      }, 3500);
+    function tieneEsqueletoHumanoide(raiz) {
+      if (!raiz) return false;
+      let found = false;
+      raiz.traverse((n) => {
+        if (n.isSkinnedMesh || (n.isBone && /Hips/i.test(n.name))) found = true;
+      });
+      return found;
+    }
 
-      gltfLoader.load(
-        RUTA_MODELO_CABALLO,
-        (gltf) => {
-          clearTimeout(avisoCaballoLento);
-          const escenaCaballo = gltf.scene;
-          escenaCaballo.traverse((nodo) => {
-            if (nodo.isMesh) {
-              nodo.castShadow = true;
-              nodo.receiveShadow = true;
-              nodo.frustumCulled = false;
+    // Evita que animaciones Mixamo con Root Motion desplacen la malla lejos de su colisión física
+    function estabilizarClipMixamoInPlace(clip, nombreForzado = null) {
+      if (!clip) return null;
+      const clonClip = clip.clone();
+      if (nombreForzado) clonClip.name = nombreForzado;
+      for (const track of clonClip.tracks) {
+        if (/(^|:|_|\/)Hips\.position$/i.test(track.name) || /mixamorig.*Hips\.position$/i.test(track.name)) {
+          const vals = track.values;
+          if (vals && vals.length >= 3) {
+            const x0 = vals[0];
+            const z0 = vals[2];
+            for (let i = 0; i < vals.length; i += 3) {
+              vals[i] = x0;
+              vals[i + 2] = z0;
             }
-          });
+          }
+        }
+      }
+      return clonClip;
+    }
 
-          escenaCaballo.updateMatrixWorld(true);
-          const caja = new THREE.Box3().setFromObject(escenaCaballo);
-          const tamano = new THREE.Vector3();
-          const centro = new THREE.Vector3();
-          caja.getSize(tamano);
-          caja.getCenter(centro);
+    // Configura materiales y sombras: sombras activas SOLO en personajes principales (NO en armas pequeñas)
+    function prepararMallasModelo(escena, esArma = false) {
+      let hasSkin = false;
+      escena.traverse((nodo) => {
+        if (nodo.isSkinnedMesh) hasSkin = true;
+        if (nodo.isMesh) {
+          nodo.castShadow = !esArma;
+          nodo.receiveShadow = !esArma;
+          if (!esArma) nodo.frustumCulled = false;
+          const mats = Array.isArray(nodo.material) ? nodo.material : [nodo.material];
+          for (const m of mats) {
+            if (!m) continue;
+            m.shadowSide = THREE.FrontSide;
+            if (m.map) {
+              m.map.colorSpace = THREE.SRGBColorSpace;
+              // Algunos FBX de Mixamo exportan DiffuseColor casi negro multiplicando la textura; restauramos blanco puro
+              if (m.color && (m.color.r + m.color.g + m.color.b) < 0.08) {
+                m.color.setHex(0xffffff);
+              }
+            }
+            if (typeof m.shininess === "number") {
+              m.shininess = Math.min(28, m.shininess);
+            }
+          }
+        }
+      });
+      return hasSkin;
+    }
 
-          // Normalizamos a una alzada natural (~3.05 m hasta las orejas) para que ESCALA_CABALLO = 1.0 encaje perfecto con Aragorn
-          const alturaObjetivo = 3.05;
-          const factorBase = tamano.y > 0.001 ? alturaObjetivo / tamano.y : 1.0;
-          const backY = alturaObjetivo * 0.60;      // Altura exacta del lomo para apoyar la silla
-          const riderSeatY = backY - 0.36;          // Altura del asiento de Aragorn a horcajadas
+    function liberarEscenaCompletaGPU(raiz) {
+      if (!raiz) return;
+      raiz.traverse((n) => {
+        if (n.geometry) {
+          delete n.geometry.userData?.sharedAsset;
+          n.geometry.dispose();
+        }
+        if (n.material) {
+          const mats = Array.isArray(n.material) ? n.material : [n.material];
+          for (const m of mats) {
+            if (!m) continue;
+            delete m.userData?.sharedAsset;
+            for (const k of ["map", "bumpMap", "normalMap", "roughnessMap", "metalnessMap", "alphaMap", "emissiveMap"]) {
+              if (m[k] && typeof m[k].dispose === "function") {
+                delete m[k].userData?.sharedAsset;
+                m[k].dispose();
+              }
+            }
+            if (typeof m.dispose === "function") m.dispose();
+          }
+        }
+      });
+    }
 
-          marcarActivoCompartido(escenaCaballo);
-          modeloCaballoGLTF = {
-            scene: escenaCaballo,
-            animations: gltf.animations || [],
-            factorBase,
-            minY: caja.min.y,
-            centerX: centro.x,
-            centerZ: centro.z,
-            backY,
-            riderSeatY
+    function cargarArchivo3DPromesa(ruta, tipo = "fbx", rutaAlternativa = null) {
+      return new Promise((resolve, reject) => {
+        const intentar = (urlActual, permitirAlternativa) => {
+          const encoded = encodeURI(urlActual);
+          const onOk = (res) => resolve(tipo === "glb" ? res : { scene: res, animations: res.animations || [] });
+          const onErr = (err) => {
+            if (permitirAlternativa && rutaAlternativa && rutaAlternativa !== urlActual) {
+              console.warn(`[El Rey de Gondor] Probando ruta alternativa "${rutaAlternativa}" para "${urlActual}"...`);
+              intentar(rutaAlternativa, false);
+              return;
+            }
+            reject(err);
+          };
+          if (tipo === "glb") {
+            gltfLoader.load(encoded, onOk, undefined, onErr);
+          } else {
+            fbxLoader.load(encoded, onOk, undefined, onErr);
+          }
+        };
+        intentar(ruta, Boolean(rutaAlternativa));
+      });
+    }
+
+    function calcularCajaPersonaje(escena, cfg) {
+      escena.updateMatrixWorld(true);
+      const caja = new THREE.Box3().setFromObject(escena);
+      const tamano = new THREE.Vector3();
+      const centro = new THREE.Vector3();
+      caja.getSize(tamano);
+      caja.getCenter(centro);
+
+      let sumX = 0, sumZ = 0, countBase = 0;
+      const cortePiesY = caja.min.y + tamano.y * 0.14;
+      const vTmp = new THREE.Vector3();
+      escena.traverse((nodo) => {
+        if (nodo.isMesh && nodo.geometry && nodo.geometry.attributes.position) {
+          const pos = nodo.geometry.attributes.position;
+          const step = Math.max(1, Math.floor(pos.count / 1200));
+          for (let i = 0; i < pos.count; i += step) {
+            vTmp.fromBufferAttribute(pos, i).applyMatrix4(nodo.matrixWorld);
+            if (vTmp.y <= cortePiesY) {
+              sumX += vTmp.x;
+              sumZ += vTmp.z;
+              countBase++;
+            }
+          }
+        }
+      });
+      const baseX = countBase > 0 ? sumX / countBase : centro.x;
+      const baseZ = countBase > 0 ? sumZ / countBase : centro.z;
+
+      // En Mixamo (.fbx), los personajes miden ~180 cm y usan escala base 0.01 en AJUSTES_MODELOS;
+      // normalizamos suavemente a la proporción de nuestro mundo (~2.55 m a escala 0.01) para que encajen con puertas y cámara
+      let factorBase = 1.0;
+      if (cfg.tipo === "fbx") {
+        const alturaNativa = tamano.y > 0.001 ? tamano.y : 180;
+        factorBase = (180 / alturaNativa) * 1.42;
+      } else {
+        const alturaObjetivo = cfg.alturaBase || 2.55;
+        factorBase = tamano.y > 0.001 ? alturaObjetivo / tamano.y : 1.0;
+      }
+
+      return {
+        factorBase,
+        minY: Number.isFinite(caja.min.y) ? caja.min.y : 0,
+        baseX: Number.isFinite(baseX) ? baseX : 0,
+        baseZ: Number.isFinite(baseZ) ? baseZ : 0
+      };
+    }
+
+    // =========================================================================
+    // UNIÓN DE ARMAS A LOS HUESOS DE LAS MANOS (RightHand / LeftHand / mixamorigRightHand)
+    // =========================================================================
+    function buscarHuesoMano(modeloPersonaje, mano = "derecha") {
+      if (!modeloPersonaje) return null;
+      const esIzquierda = mano === "izquierda" || mano === "left";
+      const regexExacto = esIzquierda
+        ? /(^|:|_|mixamorig)LeftHand$/i
+        : /(^|:|_|mixamorig)RightHand$/i;
+      const regexAlternativo = esIzquierda
+        ? /(LeftHand|Hand_L|L_Hand|Bip01_L_Hand)/i
+        : /(RightHand|Hand_R|R_Hand|Bip01_R_Hand)/i;
+      const regexDedos = /(Thumb|Index|Middle|Ring|Pinky|End|Finger)/i;
+
+      let huesoExacto = null;
+      let huesoAlt = null;
+      modeloPersonaje.traverse((n) => {
+        if (!n.name || regexDedos.test(n.name)) return;
+        if ((n.isBone || n.type === "Bone") && regexExacto.test(n.name) && !huesoExacto) {
+          huesoExacto = n;
+        } else if ((n.isBone || n.type === "Bone") && regexAlternativo.test(n.name) && !huesoAlt) {
+          huesoAlt = n;
+        }
+      });
+      if (huesoExacto || huesoAlt) return huesoExacto || huesoAlt;
+
+      // Segunda pasada por si algún exportador FBX convirtió los huesos en nodos Object3D estándar
+      modeloPersonaje.traverse((n) => {
+        if (!n.name || regexDedos.test(n.name)) return;
+        if (regexExacto.test(n.name) && !huesoExacto) huesoExacto = n;
+        else if (regexAlternativo.test(n.name) && !huesoAlt) huesoAlt = n;
+      });
+      return huesoExacto || huesoAlt;
+    }
+
+    function asegurarArmaCargada(claveArma) {
+      const cfg = AJUSTES_MODELOS[claveArma];
+      if (!cfg || !cfg.ruta) return Promise.resolve(null);
+      if (armas3DCache[claveArma]) return Promise.resolve(armas3DCache[claveArma]);
+      if (promesasArmas3D[claveArma]) return promesasArmas3D[claveArma];
+
+      promesasArmas3D[claveArma] = cargarArchivo3DPromesa(cfg.ruta, cfg.tipo || "glb", cfg.rutaAlternativa || null)
+        .then(async (res) => {
+          let escenaArma = res.scene;
+          // Protección: si un archivo de arma .fbx (ej. Espada.fbx) contiene por error un personaje entero con esqueleto, usa su arma .glb de respaldo
+          if (tieneEsqueletoHumanoide(escenaArma) && cfg.rutaRespaldoArma) {
+            console.warn(
+              `[El Rey de Gondor] Aviso: "${cfg.ruta}" contiene un personaje con esqueleto completo en vez de solo un arma. Usando respaldo "${cfg.rutaRespaldoArma}" para la mano.`
+            );
+            liberarEscenaCompletaGPU(escenaArma);
+            const resResp = await cargarArchivo3DPromesa(cfg.rutaRespaldoArma, "glb");
+            escenaArma = resResp.scene;
+          }
+
+          prepararMallasModelo(escenaArma, true); // Sombras desactivadas en armas pequeñas para máximo rendimiento
+          escenaArma.updateMatrixWorld(true);
+          const caja = new THREE.Box3().setFromObject(escenaArma);
+          const tam = new THREE.Vector3();
+          const cen = new THREE.Vector3();
+          caja.getSize(tam);
+          caja.getCenter(cen);
+
+          // Alinea automáticamente el eje más largo del arma con +Y y sitúa el agarre en (0,0,0)
+          let maxAxis = "y";
+          let maxLen = tam.y;
+          if (tam.x > maxLen) { maxAxis = "x"; maxLen = tam.x; }
+          if (tam.z > maxLen) { maxAxis = "z"; maxLen = tam.z; }
+          const largoObjetivo = cfg.largoBase || 1.35;
+          const factorLargo = maxLen > 0.0001 ? largoObjetivo / maxLen : 1.0;
+
+          const pivoteNormalizado = new THREE.Group();
+          const orientGroup = new THREE.Group();
+          escenaArma.scale.setScalar(factorLargo);
+
+          // Para arcos y varas agarra cerca del centro; para espadas, hachas y mazas agarra en la empuñadura (~20% desde la base)
+          const fracAgarre = (cfg.esArco || cfg.esVara) ? 0.50 : 0.20;
+          let offX = -cen.x * factorLargo;
+          let offY = -cen.y * factorLargo;
+          let offZ = -cen.z * factorLargo;
+          if (maxAxis === "y") {
+            offY = -(caja.min.y + tam.y * fracAgarre) * factorLargo;
+          } else if (maxAxis === "z") {
+            offZ = -(caja.min.z + tam.z * fracAgarre) * factorLargo;
+            orientGroup.rotation.x = -Math.PI / 2;
+          } else {
+            offX = -(caja.min.x + tam.x * fracAgarre) * factorLargo;
+            orientGroup.rotation.z = Math.PI / 2;
+          }
+          escenaArma.position.set(offX, offY, offZ);
+          orientGroup.add(escenaArma);
+          pivoteNormalizado.add(orientGroup);
+
+          marcarActivoCompartido(pivoteNormalizado);
+          const entry = { template: pivoteNormalizado, cfg };
+          armas3DCache[claveArma] = entry;
+          delete promesasArmas3D[claveArma];
+          console.log(`[El Rey de Gondor] Arma 3D "${cfg.ruta}" lista para acoplar.`);
+          return entry;
+        })
+        .catch((err) => {
+          delete promesasArmas3D[claveArma];
+          console.warn(`[El Rey de Gondor] No se pudo cargar el arma "${cfg.ruta}" (se mantiene respaldo):`, err);
+          return null;
+        });
+
+      return promesasArmas3D[claveArma];
+    }
+
+    const _boneWorldScaleTmp = new THREE.Vector3();
+    function acoplarArma(modeloPersonaje, claveArma, mano = "derecha", onAcoplada = null) {
+      if (!modeloPersonaje || !claveArma) return null;
+      const contenedorArma = new THREE.Group();
+      contenedorArma.name = `Arma_${claveArma}_${mano}`;
+
+      const hueso = buscarHuesoMano(modeloPersonaje, mano);
+      const destino = hueso || modeloPersonaje;
+      destino.add(contenedorArma);
+
+      asegurarArmaCargada(claveArma).then((datosArma) => {
+        if (!datosArma || !contenedorArma.parent) return;
+        const cfg = datosArma.cfg;
+        const clonArma = datosArma.template.clone(true);
+        clonArma.traverse((n) => {
+          if (n.isMesh) {
+            n.castShadow = false;
+            n.receiveShadow = false;
+          }
+        });
+
+        // Compensa la escala del hueso padre de Mixamo (0.01) para que el arma tenga su tamaño real en metros
+        destino.updateWorldMatrix(true, false);
+        destino.getWorldScale(_boneWorldScaleTmp);
+        const parentScale = Math.max(0.0001, Math.abs(_boneWorldScaleTmp.y) || Math.abs(_boneWorldScaleTmp.x) || 1.0);
+        const userScale = cfg.tipo === "fbx" ? ((cfg.escala || 0.01) * 100.0) : (cfg.escala || 1.0);
+        const compScale = userScale / parentScale;
+
+        clonArma.scale.setScalar(compScale);
+        const px = ((cfg.posicion && cfg.posicion.x) || 0) / parentScale;
+        const py = (((cfg.posicion && cfg.posicion.y) || 0) + (cfg.alturaY || 0)) / parentScale;
+        const pz = ((cfg.posicion && cfg.posicion.z) || 0) / parentScale;
+        clonArma.position.set(px, py, pz);
+        clonArma.rotation.set(
+          THREE.MathUtils.degToRad((cfg.rotacion && cfg.rotacion.x) || 0),
+          THREE.MathUtils.degToRad((cfg.rotacion && cfg.rotacion.y) || 0),
+          THREE.MathUtils.degToRad((cfg.rotacion && cfg.rotacion.z) || 0)
+        );
+
+        clearGroup(contenedorArma);
+        contenedorArma.add(clonArma);
+        if (onAcoplada) onAcoplada(contenedorArma, hueso);
+      });
+
+      return contenedorArma;
+    }
+
+    // =========================================================================
+    // CARGA DE ARAGORN (3 ANIMACIONES FBX) Y PERSONAJES FBX / GLB BAJO DEMANDA
+    // =========================================================================
+    function cargarAragornUnicoFBX() {
+      const clave = "aragorn";
+      if (modelosGLBCache[clave]) return Promise.resolve(modelosGLBCache[clave]);
+      if (promesasModelos3D[clave]) return promesasModelos3D[clave];
+      const cfg = AJUSTES_MODELOS.aragorn;
+
+      promesasModelos3D[clave] = Promise.all([
+        cargarArchivo3DPromesa(cfg.ruta, "fbx").catch((e) => {
+          console.warn(`[El Rey de Gondor] Aviso al cargar "${cfg.ruta}":`, e);
+          return null;
+        }),
+        cargarArchivo3DPromesa(cfg.rutaAnimEspada, "fbx").catch((e) => {
+          console.warn(`[El Rey de Gondor] Aviso al cargar "${cfg.rutaAnimEspada}":`, e);
+          return null;
+        }),
+        cargarArchivo3DPromesa(cfg.rutaAnimArco, "fbx").catch((e) => {
+          console.warn(`[El Rey de Gondor] Aviso al cargar "${cfg.rutaAnimArco}":`, e);
+          return null;
+        })
+      ]).then(([resCorrer, resEspada, resArco]) => {
+        delete promesasModelos3D[clave];
+        if (!resCorrer && !resEspada && !resArco) {
+          console.warn("[El Rey de Gondor] No se pudieron cargar los FBX de Aragorn; usando figura de respaldo.");
+          return null;
+        }
+
+        // Extrae únicamente los clips de animación y libera enseguida las mallas sobrantes para ahorrar memoria
+        const clips = [];
+        const clipCorrer = resCorrer && resCorrer.animations[0] ? estabilizarClipMixamoInPlace(resCorrer.animations[0], "correr") : null;
+        const clipEspada = resEspada && resEspada.animations[0] ? estabilizarClipMixamoInPlace(resEspada.animations[0], "espada") : null;
+        const clipArco = resArco && resArco.animations[0] ? estabilizarClipMixamoInPlace(resArco.animations[0], "arco") : null;
+        if (clipCorrer) clips.push(clipCorrer);
+        if (clipEspada) clips.push(clipEspada);
+        if (clipArco) clips.push(clipArco);
+
+        // Usa Aragorn_correr.fbx como malla base (o Aragorn_Espada.fbx si Aragorn_correr.fbx fue exportado de Mixamo "Without Skin")
+        let fuenteMalla = null;
+        if (resCorrer && contarMallasVisibles(resCorrer.scene) > 0) {
+          fuenteMalla = resCorrer;
+        } else if (resEspada && contarMallasVisibles(resEspada.scene) > 0) {
+          console.info('[El Rey de Gondor] "Aragorn_correr.fbx" contiene solo esqueleto/clip; usando malla 3D de "Aragorn_Espada.fbx" + los 3 clips de animación.');
+          fuenteMalla = resEspada;
+        } else if (resArco && contarMallasVisibles(resArco.scene) > 0) {
+          fuenteMalla = resArco;
+        }
+
+        for (const cand of [resCorrer, resEspada, resArco]) {
+          if (cand && cand !== fuenteMalla && cand.scene) {
+            liberarEscenaCompletaGPU(cand.scene);
+          }
+        }
+        if (!fuenteMalla) return null;
+
+        const escena = fuenteMalla.scene;
+        const hasSkin = prepararMallasModelo(escena, false);
+        const metricas = calcularCajaPersonaje(escena, cfg);
+        marcarActivoCompartido(escena);
+
+        modelosGLBCache[clave] = {
+          scene: escena,
+          animations: clips,
+          clipCorrer,
+          clipEspada,
+          clipArco,
+          hasSkin,
+          ...metricas
+        };
+
+        // Precarga las dos armas de Aragorn (Espada_Aragorn.glb y Arco.glb)
+        asegurarArmaCargada("espada_aragorn");
+        asegurarArmaCargada("arco");
+
+        console.log(`[El Rey de Gondor] Aragorn FBX listo con ${clips.length} animaciones (correr, espada, arco).`);
+        notificarContenedoresPendientes(clave);
+        return modelosGLBCache[clave];
+      });
+
+      return promesasModelos3D[clave];
+    }
+
+    function asegurarModeloPersonajeCargado(clave) {
+      if (clave === "aragorn") return cargarAragornUnicoFBX();
+      const cfg = AJUSTES_MODELOS[clave];
+      if (!cfg || !cfg.ruta) return Promise.resolve(null);
+      if (modelosGLBCache[clave]) return Promise.resolve(modelosGLBCache[clave]);
+      if (promesasModelos3D[clave]) return promesasModelos3D[clave];
+
+      const nivelAlIniciar = nivelModelosActivo;
+      promesasModelos3D[clave] = cargarArchivo3DPromesa(cfg.ruta, cfg.tipo || "fbx", cfg.rutaAlternativa || null)
+        .then(async (res) => {
+          delete promesasModelos3D[clave];
+          let escena = res.scene;
+          const animsOriginales = (res.animations || []).map((c) => estabilizarClipMixamoInPlace(c));
+
+          // Si un FBX fue exportado desde Mixamo "Without Skin" (0 mallas visibles):
+          if (contarMallasVisibles(escena) === 0) {
+            if (cfg.rutaMallaRespaldo) {
+              console.warn(
+                `[El Rey de Gondor] "${cfg.ruta}" fue exportado sin malla ("Without Skin"); aplicando su animación sobre "${cfg.rutaMallaRespaldo}".`
+              );
+              liberarEscenaCompletaGPU(escena);
+              const resDonante = await cargarArchivo3DPromesa(cfg.rutaMallaRespaldo, "fbx");
+              escena = resDonante.scene;
+            } else {
+              console.warn(
+                `[El Rey de Gondor] Aviso: "${cfg.ruta}" no contiene malla 3D (exportado "Without Skin" en Mixamo). Usando figura provisional de respaldo para evitar personaje invisible.`
+              );
+              liberarEscenaCompletaGPU(escena);
+              return null;
+            }
+          }
+
+          // Si el jugador cambió de nivel mientras terminaba la descarga, libera de inmediato para no acumular RAM
+          const esCompaneroActivo = Boolean(companion && companion.id === clave);
+          const listaNivelActual = MODELOS_POR_NIVEL[nivelModelosActivo] || [];
+          if (nivelAlIniciar !== nivelModelosActivo && !esCompaneroActivo && !listaNivelActual.includes(clave)) {
+            liberarEscenaCompletaGPU(escena);
+            return null;
+          }
+
+          const hasSkin = prepararMallasModelo(escena, false);
+          const metricas = calcularCajaPersonaje(escena, cfg);
+          marcarActivoCompartido(escena);
+
+          modelosGLBCache[clave] = {
+            scene: escena,
+            animations: animsOriginales,
+            hasSkin,
+            ...metricas
           };
 
-          console.log(
-            `[El Rey de Gondor] Modelo 3D "${RUTA_MODELO_CABALLO}" cargado correctamente con ${(gltf.animations || []).length} animaciones (ESCALA_CABALLO = ${ESCALA_CABALLO}).`
+          if (cfg.armaDerecha) asegurarArmaCargada(cfg.armaDerecha);
+          if (cfg.armaIzquierda) asegurarArmaCargada(cfg.armaIzquierda);
+
+          console.log(`[El Rey de Gondor] Modelo "${cfg.ruta}" cargado bajo demanda (${animsOriginales.length} clips).`);
+          notificarContenedoresPendientes(clave);
+          return modelosGLBCache[clave];
+        })
+        .catch((error) => {
+          delete promesasModelos3D[clave];
+          console.warn(
+            `[El Rey de Gondor] Aviso al cargar "${cfg.ruta}". Se usa la figura provisional de respaldo:`,
+            error
           );
+          return null;
+        });
 
-          // Actualiza al instante a Brego (montura de Aragorn, Brego en el prado y corceles activos)
-          for (const container of activeHorseContainers) {
-            aplicarGLBEnContenedorCaballo(container);
-          }
-          activeHorseContainers.clear();
-        },
-        (progreso) => {
-          if (progreso.total > 0) {
-            ultimoPorcentajeCaballo = Math.round((progreso.loaded / progreso.total) * 100);
-          }
-        },
-        (error) => {
-          clearTimeout(avisoCaballoLento);
-          console.error(`[El Rey de Gondor] Error al cargar el modelo 3D "${RUTA_MODELO_CABALLO}":`, error);
-          if (window.location.protocol === "file:") {
-            console.error(
-              "[El Rey de Gondor] Nota: Al abrir index.html con doble clic (file://), el navegador bloquea la carga de archivos locales .glb por seguridad (CORS). Ábrelo desde GitHub Pages o un servidor local."
-            );
-          }
-        }
-      );
+      return promesasModelos3D[clave];
     }
-    cargarModeloCaballoUnico();
 
-    // =========================================================================
-    // CARGA ÚNICA Y CLONADO (.clone()) DE PERSONAJES, ENEMIGOS Y JEFES (.GLB)
-    // Soporta animaciones incluidas (AnimationMixer), sombras y respaldo seguro
-    // =========================================================================
-    const modelosGLBCache = {};
-    const contenedoresPendientesGLB = {
-      aragorn: new Set(),
-      uruk: new Set(),
-      uruk_hai: new Set(),
-      troll: new Set(),
-      rey_brujo: new Set(),
-      espectro: new Set(),
-      legolas: new Set(),
-      faramir: new Set(),
-      gimli: new Set(),
-      gandalf: new Set()
-    };
+    function notificarContenedoresPendientes(clave) {
+      const setPend = contenedoresPendientesGLB[clave];
+      if (!setPend) return;
+      for (const entry of setPend) {
+        if (entry.slotGroup && entry.slotGroup.parent) {
+          aplicarEntradaGLB(clave, entry);
+        }
+      }
+      setPend.clear();
+    }
+
+    // Carga únicamente los modelos del nivel indicado y libera con .dispose() los de niveles anteriores
+    function gestionarModelosBajoDemandaNivel(nivelId) {
+      nivelModelosActivo = nivelId;
+      const clavesRequeridas = new Set(["aragorn", ...(MODELOS_POR_NIVEL[nivelId] || [])]);
+      const armasRequeridas = new Set(["espada_aragorn", "arco"]);
+
+      for (const c of clavesRequeridas) {
+        const cfg = AJUSTES_MODELOS[c];
+        if (cfg && cfg.esArma) armasRequeridas.add(c);
+        if (cfg && cfg.armaDerecha) armasRequeridas.add(cfg.armaDerecha);
+        if (cfg && cfg.armaIzquierda) armasRequeridas.add(cfg.armaIzquierda);
+      }
+      if (companion && companion.id && AJUSTES_MODELOS[companion.id]) {
+        clavesRequeridas.add(companion.id);
+        const cComp = AJUSTES_MODELOS[companion.id];
+        if (cComp.armaDerecha) armasRequeridas.add(cComp.armaDerecha);
+        if (cComp.armaIzquierda) armasRequeridas.add(cComp.armaIzquierda);
+      }
+
+      // Libera memoria GPU (.dispose()) de personajes de niveles anteriores
+      for (const claveCache of Object.keys(modelosGLBCache)) {
+        if (!clavesRequeridas.has(claveCache)) {
+          const viejo = modelosGLBCache[claveCache];
+          if (viejo && viejo.scene) liberarEscenaCompletaGPU(viejo.scene);
+          delete modelosGLBCache[claveCache];
+          if (contenedoresPendientesGLB[claveCache]) contenedoresPendientesGLB[claveCache].clear();
+        }
+      }
+      // Libera memoria GPU (.dispose()) de armas de niveles anteriores
+      for (const claveArma of Object.keys(armas3DCache)) {
+        if (!armasRequeridas.has(claveArma)) {
+          const viejaArma = armas3DCache[claveArma];
+          if (viejaArma && viejaArma.template) liberarEscenaCompletaGPU(viejaArma.template);
+          delete armas3DCache[claveArma];
+        }
+      }
+
+      // Inicia carga bajo demanda de Aragorn + solo los modelos del nivel actual
+      cargarAragornUnicoFBX();
+      for (const claveNivel of (MODELOS_POR_NIVEL[nivelId] || [])) {
+        const cfg = AJUSTES_MODELOS[claveNivel];
+        if (cfg && cfg.esArma) asegurarArmaCargada(claveNivel);
+        else asegurarModeloPersonajeCargado(claveNivel);
+      }
+    }
 
     function crearInstanciaClonadaGLB(clave, extraScale = 1.0) {
       const datos = modelosGLBCache[clave];
       const cfg = AJUSTES_MODELOS[clave];
       if (!datos || !cfg) return null;
 
-      // Usa SkeletonUtils.clone si tiene esqueleto (skinned mesh) o .clone() directo para mallas estáticas
+      // Clona con SkeletonUtils.clone() para personajes animados .fbx sin romper esqueletos ni duplicar geometría en GPU
       const clon = datos.hasSkin ? SkeletonUtils.clone(datos.scene) : datos.scene.clone(true);
       clon.traverse((nodo) => {
         if (nodo.isMesh) {
@@ -3139,16 +3614,13 @@
         }
       });
 
-      // 1. Pivote de normalización: centra los pies en (0, 0, 0) y ajusta a alturaBase natural
+      const f = datos.factorBase * (cfg.escala || (cfg.tipo === "fbx" ? 0.01 : 1.0)) * extraScale;
       const normPivot = new THREE.Group();
-      const f = datos.factorBase;
       clon.scale.setScalar(f);
       clon.position.set(-datos.baseX * f, -datos.minY * f, -datos.baseZ * f);
       normPivot.add(clon);
 
-      // 2. Pivote de ajustes rápidos del usuario (escala, alturaY y rotación X/Y/Z en grados)
       const ajustePivot = new THREE.Group();
-      ajustePivot.scale.setScalar((cfg.escala || 1.0) * extraScale);
       ajustePivot.position.y = cfg.alturaY || 0;
       ajustePivot.rotation.set(
         THREE.MathUtils.degToRad((cfg.rotacion && cfg.rotacion.x) || 0),
@@ -3157,51 +3629,102 @@
       );
       ajustePivot.add(normPivot);
 
-      // 3. Pivote exterior de animación (balanceo al caminar, flotación del Rey Brujo e inclinación al atacar)
       const animPivot = new THREE.Group();
       animPivot.add(ajustePivot);
+
+      // Acopla automáticamente las armas configuradas a los huesos RightHand / LeftHand del personaje
+      let armaDerechaObj = null;
+      let armaIzquierdaObj = null;
+      if (cfg.armaDerecha) {
+        armaDerechaObj = acoplarArma(clon, cfg.armaDerecha, "derecha");
+      }
+      if (cfg.armaIzquierda) {
+        armaIzquierdaObj = acoplarArma(clon, cfg.armaIzquierda, "izquierda");
+        if (clave === "aragorn" && armaIzquierdaObj) {
+          armaIzquierdaObj.visible = false; // Aragorn solo muestra el arco en la mano izquierda mientras dispara
+        }
+      }
 
       let mixer = null;
       let playClip = null;
       if (datos.animations && datos.animations.length > 0) {
         mixer = new THREE.AnimationMixer(clon);
         const clips = datos.animations;
-        const findClip = (regex) => clips.find((c) => regex.test(c.name));
-        const clipMap = {
-          idle: findClip(/idle|stand|wait|breath/i) || clips[0],
-          walk: findClip(/walk|run|move|march/i) || clips[0],
-          attack: findClip(/attack|slash|hit|strike|smash|swing/i) || clips[0]
-        };
-        let activeAction = null;
-        let activeKind = null;
-        playClip = (kind, timeScale = 1.0) => {
-          const targetClip = clipMap[kind] || clips[0];
-          if (!targetClip) return;
-          const nextAction = mixer.clipAction(targetClip);
-          nextAction.timeScale = timeScale;
-          if (activeKind === kind) return;
-          if (activeAction && activeAction !== nextAction) {
+
+        if (clave === "aragorn") {
+          // Controlador específico para las 3 animaciones Mixamo de Aragorn (correr, espada, arco)
+          const clipMap = {
+            correr: datos.clipCorrer || clips[0],
+            espada: datos.clipEspada || clips[0],
+            arco: datos.clipArco || clips[0]
+          };
+          let activeAction = null;
+          let activeKind = null;
+          playClip = (kind, timeScale = 1.0) => {
+            if (kind === "idle") {
+              const baseClip = clipMap.correr;
+              if (!baseClip) return;
+              const idleAct = mixer.clipAction(baseClip);
+              if (activeKind !== "idle") {
+                if (activeAction && activeAction !== idleAct) {
+                  idleAct.reset().play();
+                  activeAction.crossFadeTo(idleAct, 0.16, false);
+                } else if (!activeAction) {
+                  idleAct.play();
+                }
+                activeAction = idleAct;
+                activeKind = "idle";
+              }
+              idleAct.timeScale = 0; // Postura firme sin correr en el sitio cuando Aragorn está quieto
+              return;
+            }
+            const targetClip = clipMap[kind] || clips[0];
+            if (!targetClip) return;
+            const nextAction = mixer.clipAction(targetClip);
+            nextAction.timeScale = timeScale;
+            if (activeKind === kind) return;
             nextAction.reset().play();
-            activeAction.crossFadeTo(nextAction, 0.16, false);
-          } else {
-            nextAction.reset().play();
-          }
-          activeAction = nextAction;
-          activeKind = kind;
-        };
-        playClip("idle", 1.0);
-        mixer.update(Math.random() * 0.8);
+            if (activeAction && activeAction !== nextAction) {
+              activeAction.crossFadeTo(nextAction, 0.14, false);
+            }
+            activeAction = nextAction;
+            activeKind = kind;
+          };
+          playClip("correr", 1.0);
+          mixer.update(0.05);
+          playClip("idle", 0);
+        } else {
+          // Enemigos, Bosses y Compañeros .fbx: reproduce automáticamente animations[0] en bucle con AnimationMixer
+          const mainClip = clips[0];
+          const mainAction = mixer.clipAction(mainClip);
+          mainAction.play();
+          mixer.update(Math.random() * 0.75);
+          playClip = (kind, timeScale = 1.0) => {
+            mainAction.timeScale = timeScale;
+          };
+        }
       }
 
-      return { root: animPivot, ajustePivot, mixer, playClip, clave };
+      return {
+        root: animPivot,
+        ajustePivot,
+        clon,
+        mixer,
+        playClip,
+        clave,
+        armaDerechaObj,
+        armaIzquierdaObj
+      };
     }
 
     function conectarModeloGLBConRespaldo(clave, slotGroup, fallbackGroup, onApplied = null, extraScale = 1.0) {
       const entry = { slotGroup, fallbackGroup, onApplied, extraScale };
       if (modelosGLBCache[clave]) {
         aplicarEntradaGLB(clave, entry);
-      } else if (contenedoresPendientesGLB[clave]) {
+      } else {
+        if (!contenedoresPendientesGLB[clave]) contenedoresPendientesGLB[clave] = new Set();
         contenedoresPendientesGLB[clave].add(entry);
+        asegurarModeloPersonajeCargado(clave);
       }
       return entry;
     }
@@ -3214,114 +3737,6 @@
       entry.slotGroup.visible = true;
       if (entry.fallbackGroup) entry.fallbackGroup.visible = false;
       if (entry.onApplied) entry.onApplied(inst);
-    }
-
-    function cargarModeloPersonajeUnico(clave) {
-      const cfg = AJUSTES_MODELOS[clave];
-      if (!cfg || !cfg.ruta) return;
-      const url = encodeURI(cfg.ruta);
-
-      gltfLoader.load(
-        url,
-        (gltf) => {
-          const escena = gltf.scene;
-          let hasSkin = false;
-          const nodosPedestal = [];
-
-          escena.traverse((nodo) => {
-            if (nodo.isSkinnedMesh) hasSkin = true;
-            if (nodo.isMesh) {
-              // Elimina la base/peana cuadrada de exposición en uruk_hai.glb para que sus botas pisen directo el suelo
-              const matName = (nodo.material && nodo.material.name) || "";
-              if (cfg.ocultarBasePedestal && (nodo.name === "Object_4" || matName.includes("yOLOoRC"))) {
-                nodosPedestal.push(nodo);
-                return;
-              }
-              nodo.castShadow = true;
-              nodo.receiveShadow = true;
-              nodo.frustumCulled = false;
-              const mats = Array.isArray(nodo.material) ? nodo.material : [nodo.material];
-              for (const m of mats) {
-                if (!m) continue;
-                m.shadowSide = THREE.FrontSide;
-                if (m.map) m.map.colorSpace = THREE.SRGBColorSpace;
-              }
-            }
-          });
-          for (const np of nodosPedestal) {
-            if (np.parent) np.parent.remove(np);
-          }
-
-          escena.updateMatrixWorld(true);
-          const caja = new THREE.Box3().setFromObject(escena);
-          const tamano = new THREE.Vector3();
-          const centro = new THREE.Vector3();
-          caja.getSize(tamano);
-          caja.getCenter(centro);
-
-          // Calcula el centro horizontal apoyado en los pies (12% inferior) para que armas largas no desplacen el eje
-          let sumX = 0, sumZ = 0, countBase = 0;
-          const cortePiesY = caja.min.y + tamano.y * 0.12;
-          const vTmp = new THREE.Vector3();
-          escena.traverse((nodo) => {
-            if (nodo.isMesh && nodo.geometry && nodo.geometry.attributes.position) {
-              const pos = nodo.geometry.attributes.position;
-              const step = Math.max(1, Math.floor(pos.count / 1500));
-              for (let i = 0; i < pos.count; i += step) {
-                vTmp.fromBufferAttribute(pos, i).applyMatrix4(nodo.matrixWorld);
-                if (vTmp.y <= cortePiesY) {
-                  sumX += vTmp.x;
-                  sumZ += vTmp.z;
-                  countBase++;
-                }
-              }
-            }
-          });
-          const baseX = countBase > 0 ? sumX / countBase : centro.x;
-          const baseZ = countBase > 0 ? sumZ / countBase : centro.z;
-          const alturaObjetivo = cfg.alturaBase || 2.5;
-          const factorBase = tamano.y > 0.001 ? alturaObjetivo / tamano.y : 1.0;
-
-          marcarActivoCompartido(escena);
-          modelosGLBCache[clave] = {
-            scene: escena,
-            animations: gltf.animations || [],
-            hasSkin,
-            factorBase,
-            minY: caja.min.y,
-            baseX,
-            baseZ
-          };
-
-          console.log(
-            `[El Rey de Gondor] Modelo 3D "${cfg.ruta}" cargado correctamente (${(gltf.animations || []).length} animaciones, escala = ${cfg.escala}).`
-          );
-
-          if (contenedoresPendientesGLB[clave]) {
-            for (const entry of contenedoresPendientesGLB[clave]) {
-              aplicarEntradaGLB(clave, entry);
-            }
-            contenedoresPendientesGLB[clave].clear();
-          }
-        },
-        undefined,
-        (error) => {
-          console.error(
-            `[El Rey de Gondor] Error al cargar el modelo 3D "${cfg.ruta}". Se mantiene la figura geométrica de respaldo:`,
-            error
-          );
-          if (window.location.protocol === "file:") {
-            console.error(
-              "[El Rey de Gondor] Nota: Al abrir index.html con doble clic (file://), el navegador bloquea archivos locales .glb por CORS. Ábrelo desde GitHub Pages o un servidor local (Live Server)."
-            );
-          }
-        }
-      );
-    }
-
-    // Inicia la carga única en paralelo de Aragorn, Compañeros (Legolas, Faramir, Gimli, Gandalf), Enemigos y Jefes (.glb)
-    for (const claveModelo of ["aragorn", "uruk", "uruk_hai", "troll", "rey_brujo", "espectro", "legolas", "faramir", "gimli", "gandalf"]) {
-      cargarModeloPersonajeUnico(claveModelo);
     }
 
     // Caché de texturas procedurales PBR compartidas entre los 5 niveles (no se destruyen al hacer dispose() de un mapa)
@@ -4694,6 +5109,13 @@
       roomPortalMesh.userData = { portalRing, graceCore };
       roomPortalMesh.visible = Boolean(room.portalActive);
       grupoEscenario.add(roomPortalMesh);
+
+      // Optimización de sombras para altos FPS: proyectan sombra SOLO los personajes principales (no props pequeños del mapa)
+      grupoEscenario.traverse((nodo) => {
+        if (nodo.isMesh && (!roomHorseMesh || !roomHorseMesh.getObjectById(nodo.id))) {
+          nodo.castShadow = false;
+        }
+      });
     }
 
     function buildRoom3D() {
@@ -4928,8 +5350,9 @@
     }
 
     function createOrcEntity(x, y, levelData, role = "warrior", customHp = null, customName = null, campId = 0, glbKey = null) {
-      const isBoss = ["cave_troll", "lurtz", "orthanc_specter", "witch_king", "sauron"].includes(role);
+      const isBoss = ["balrog", "cave_troll", "lurtz", "orthanc_specter", "witch_king", "sauron"].includes(role);
       const isWarg = role === "warg";
+      const isMumakil = role === "mumakil";
       const isWraithEnemy = role === "wraith";
       const isTroll = role === "troll" || role === "brute" || role === "cave_troll";
       const isBerserker = role === "berserker";
@@ -4938,39 +5361,44 @@
 
       let hp = levelData.orcHp;
       if (isBoss) hp = customHp || levelData.bossHp;
-      else if (isTroll) hp = Math.round(levelData.orcHp * 1.90);
-      else if (isBlackGuard) hp = Math.round(levelData.orcHp * 1.42);
-      else if (isWraithEnemy) hp = Math.round(levelData.orcHp * 1.38);
-      else if (isBerserker) hp = Math.round(levelData.orcHp * 1.24);
+      else if (isMumakil) hp = Math.round(levelData.orcHp * 1.45);
+      else if (isTroll) hp = Math.round(levelData.orcHp * 1.36);
+      else if (isBlackGuard) hp = Math.round(levelData.orcHp * 1.38);
+      else if (isWraithEnemy) hp = Math.round(levelData.orcHp * 1.35);
+      else if (isBerserker) hp = Math.round(levelData.orcHp * 1.22);
       else if (isWarg) hp = Math.round(levelData.orcHp * 1.15);
       else if (isArcher) hp = Math.round(levelData.orcHp * 0.86);
 
       let speed = levelData.orcSpeed * (0.96 + Math.random() * 0.20);
       if (isWarg) speed = levelData.orcSpeed * 3.96;
+      else if (isMumakil) speed = levelData.orcSpeed * 0.94;
       else if (isBerserker) speed = levelData.orcSpeed * 1.38;
       else if (isBlackGuard) speed = levelData.orcSpeed * 1.08;
+      else if (role === "balrog") speed = levelData.orcSpeed * 1.04;
       else if (role === "lurtz") speed = levelData.orcSpeed * 1.18;
       else if (role === "orthanc_specter") speed = levelData.orcSpeed * 1.20;
       else if (role === "witch_king") speed = levelData.orcSpeed * 1.15;
       else if (role === "sauron") speed = levelData.orcSpeed * 1.06;
       else if (role === "cave_troll") speed = levelData.orcSpeed * 0.98;
       else if (isWraithEnemy) speed = levelData.orcSpeed * 1.16;
-      else if (isTroll) speed = levelData.orcSpeed * 0.78;
+      else if (isTroll) speed = levelData.orcSpeed * 0.88;
 
-      const radius = role === "sauron" ? 31 : role === "cave_troll" ? 30 : isTroll ? 25 : (role === "witch_king" || role === "lurtz" || role === "orthanc_specter") ? 23 : (isWraithEnemy || isWarg) ? 21 : (isBlackGuard || isBerserker) ? 19 : 17;
-      const damage = role === "sauron" ? Math.round(levelData.orcDamage * 1.72) : role === "cave_troll" ? Math.round(levelData.orcDamage * 1.52) : (role === "witch_king" || role === "lurtz" || role === "orthanc_specter") ? Math.round(levelData.orcDamage * 1.46) : isTroll ? Math.round(levelData.orcDamage * 1.38) : isBlackGuard ? Math.round(levelData.orcDamage * 1.34) : isBerserker ? Math.round(levelData.orcDamage * 1.30) : (isWarg || isWraithEnemy) ? Math.round(levelData.orcDamage * 1.24) : levelData.orcDamage;
+      const radius = role === "balrog" ? 32 : isMumakil ? 30 : role === "sauron" ? 31 : role === "cave_troll" ? 30 : isTroll ? 25 : (role === "witch_king" || role === "lurtz" || role === "orthanc_specter") ? 23 : (isWraithEnemy || isWarg) ? 21 : (isBlackGuard || isBerserker) ? 19 : 17;
+      const damage = role === "sauron" ? Math.round(levelData.orcDamage * 1.72) : role === "balrog" ? Math.round(levelData.orcDamage * 1.56) : role === "cave_troll" ? Math.round(levelData.orcDamage * 1.52) : (role === "witch_king" || role === "lurtz" || role === "orthanc_specter") ? Math.round(levelData.orcDamage * 1.46) : isMumakil ? Math.round(levelData.orcDamage * 1.35) : isTroll ? Math.round(levelData.orcDamage * 1.32) : isBlackGuard ? Math.round(levelData.orcDamage * 1.34) : isBerserker ? Math.round(levelData.orcDamage * 1.30) : (isWarg || isWraithEnemy) ? Math.round(levelData.orcDamage * 1.24) : levelData.orcDamage;
 
       const resolvedGlbKey = glbKey || (
-        role === "sauron" ? null
+        role === "balrog" ? "ballrog"
+        : role === "sauron" ? "sauron"
         : role === "witch_king" ? "rey_brujo"
         : (role === "orthanc_specter" || isWraithEnemy) ? "espectro"
+        : role === "lurtz" ? "lurtz"
+        : isMumakil ? "olifante"
         : isTroll ? "troll"
-        : (role === "lurtz" || isBerserker || isBlackGuard) ? "uruk_hai"
-        : isArcher ? "uruk"
-        : (!isBoss && !isWarg ? ((Math.abs(Math.round(x + y)) % 2 === 0) ? "uruk_hai" : "uruk") : null)
+        : isBlackGuard ? "capitan_orco"
+        : "orco"
       );
 
-      const basePoise = role === "sauron" ? 165 : isBoss ? 135 : (isTroll ? 74 : (isBlackGuard ? 58 : 42));
+      const basePoise = role === "sauron" ? 165 : isBoss ? 135 : (isMumakil ? 82 : (isTroll ? 70 : (isBlackGuard ? 58 : 42)));
 
       return {
         x, y, homeX: x, homeY: y, campId, aggroed: false, roomStage: 1,
@@ -5016,7 +5444,7 @@
       orc.mesh = createEnemy3D(orc);
       addContactShadow(
         orc.mesh,
-        orc.role === "sauron" ? 1.55 : (orc.role === "troll" || orc.role === "brute" || orc.role === "cave_troll") ? 1.45 : orc.isBoss ? 1.25 : 0.82
+        orc.role === "mumakil" ? 2.2 : (orc.role === "balrog" || orc.role === "sauron") ? 1.65 : (orc.role === "troll" || orc.role === "brute" || orc.role === "cave_troll") ? 1.45 : orc.isBoss ? 1.25 : 0.82
       );
       const oy = Math.max(WATER_Y - 0.14, getTerrainHeight2D(orc.x, orc.y));
       orc.mesh.position.set(to3DX(orc.x), oy, to3DZ(orc.y));
@@ -5096,106 +5524,107 @@
     }
 
     function spawnSala1Enemies(room, levelData) {
-      // SALA 1 (Vanguardia: wz entre 33 y 72) — Contiene la Gracia inicial al sur y 3 o 4 enemigos custodiando la barrera norte (wz = 32)
+      // SALA 1 (Vanguardia: wz entre 33 y 72) — Clona los modelos exactos del nivel actual
       const add1 = (wx, wz, role, name = null, glbKey = null) =>
         spawnEnemyInRoomStage(room, levelData, 1, wx, wz, role, null, name, 1, glbKey, false);
 
       if (levelData.bioma === "moria") {
-        // Nivel 1 - Minas de Moria: 3 Orcos de Moria
-        add1(-4.4, 43.0, "warrior", "Orco de Moria", "uruk");
-        add1(4.4, 42.5, "warrior", "Orco de Moria", "uruk_hai");
-        add1(0.0, 38.2, "archer", "Arquero de Moria", "uruk");
+        // Nivel 1 (Moria): Enemigos modelos/Orco_Moria.fbx (clonados + Espada_Orco.glb)
+        add1(-4.4, 43.0, "warrior", "Orco de Moria", "orco_moria");
+        add1(4.4, 42.5, "warrior", "Orco de Moria", "orco_moria");
+        add1(0.0, 38.2, "warrior", "Orco de Moria", "orco_moria");
       } else if (levelData.bioma === "isengard") {
-        // Nivel 2 - Isengard: 3 enemigos (Orcos de la Mano Blanca y Wargo)
-        add1(-4.6, 43.2, "warrior", "Orco de la Mano Blanca", "uruk");
-        add1(4.6, 42.6, "warrior", "Uruk-hai de Isengard", "uruk_hai");
-        add1(0.0, 38.5, "warg", "Wargo de Isengard");
+        // Nivel 2 (Isengard): Enemigos modelos/Uruk.fbx y modelos/Uruk_Hai.fbx (clonados + Espada_Uruk.glb)
+        add1(-4.6, 43.2, "warrior", "Uruk de Isengard", "uruk");
+        add1(4.6, 42.6, "warrior", "Uruk-hai", "uruk_hai");
+        add1(0.0, 38.4, "warrior", "Uruk de Isengard", "uruk");
       } else if (levelData.bioma === "minas_tirith") {
-        // Nivel 3 - Minas Tirith: 4 enemigos (Orcos acorazados y Arquero)
-        add1(-5.2, 43.6, "warrior", "Orco Acorazado", "uruk_hai");
-        add1(5.2, 43.6, "warrior", "Orco Acorazado", "uruk_hai");
-        add1(-1.4, 40.2, "warrior", "Orco Acorazado", "uruk");
-        add1(2.6, 37.8, "archer", "Arquero de Asedio", "uruk");
+        // Nivel 3 (Minas Tirith): Enemigos modelos/Troll.fbx (clonados)
+        add1(-5.4, 43.4, "troll", "Troll de Asedio", "troll");
+        add1(5.4, 43.0, "troll", "Troll de Asedio", "troll");
+        add1(0.0, 38.2, "troll", "Troll de Asedio", "troll");
       } else if (levelData.bioma === "helm") {
-        // Nivel 4 - Abismo de Helm: 4 enemigos (Uruk-hai pesados y Berserker)
-        add1(-5.2, 43.6, "warrior", "Uruk-hai Pesado", "uruk_hai");
-        add1(5.2, 43.6, "warrior", "Uruk-hai Pesado", "uruk_hai");
-        add1(-1.8, 39.8, "berserker", "Berserker Uruk-hai", "uruk_hai");
-        add1(2.8, 37.8, "warrior", "Uruk-hai Pesado", "uruk_hai");
+        // Nivel 4 (Abismo de Helm): Enemigos modelos/Olifante.glb (estático clonado con .clone() y movimiento de embestida/avance)
+        add1(-6.0, 43.8, "mumakil", "Olifante de Guerra", "olifante");
+        add1(6.0, 43.2, "mumakil", "Olifante de Guerra", "olifante");
+        add1(0.0, 38.0, "mumakil", "Olifante de Guerra", "olifante");
       } else {
-        // Nivel 5 - Mordor: 4 Guardias Negros de Barad-dûr
-        add1(-5.2, 43.6, "black_guard", "Guardia Negro de Barad-dûr", "uruk_hai");
-        add1(5.2, 43.6, "black_guard", "Guardia Negro de Barad-dûr", "uruk_hai");
-        add1(0.0, 40.2, "black_guard", "Guardia Negro de Barad-dûr", "uruk_hai");
-        add1(3.0, 37.6, "archer", "Arquero de Barad-dûr", "uruk");
+        // Nivel 5 (Mordor): Enemigos modelos/Orco.fbx y modelos/Capitan_Orco.fbx (clonados + Espada_Orco.glb)
+        add1(-5.2, 43.6, "warrior", "Orco de Mordor", "orco");
+        add1(5.2, 43.6, "black_guard", "Capitán Orco", "capitan_orco");
+        add1(-1.6, 40.0, "warrior", "Orco de Mordor", "orco");
+        add1(2.8, 37.6, "black_guard", "Capitán Orco", "capitan_orco");
       }
     }
 
     function spawnSala2Enemies(room, levelData) {
-      // SALA 2 (Emboscada: wz entre -25 y +31) — Se genera SOLO al abrirse la barrera de la Sala 1 (4 o 5 enemigos)
+      // SALA 2 (Emboscada: wz entre -25 y +31) — Se genera SOLO al abrirse la barrera de la Sala 1
       if (room.room2Spawned) return;
       room.room2Spawned = true;
       const add2 = (wx, wz, role, name = null, campId = 2, glbKey = null) =>
         spawnEnemyInRoomStage(room, levelData, 2, wx, wz, role, null, name, campId, glbKey, true);
 
       if (levelData.bioma === "moria") {
-        // Nivel 1 - Minas de Moria: 4 Orcos de Moria (guerreros y arqueros entre los pilares enanos)
-        add2(-4.5, 17.5, "warrior", "Orco de Moria", 2, "uruk_hai");
-        add2(5.2, 16.0, "archer", "Arquero de Moria", 2, "uruk");
-        add2(-8.2, -3.5, "warrior", "Orco de Moria", 3, "uruk_hai");
-        add2(7.5, -14.5, "archer", "Arquero de Moria", 3, "uruk");
+        // Nivel 1 (Moria): 4 Orco_Moria.fbx clonados
+        add2(-4.5, 17.5, "warrior", "Orco de Moria", 2, "orco_moria");
+        add2(5.2, 16.0, "warrior", "Orco de Moria", 2, "orco_moria");
+        add2(-8.2, -3.5, "warrior", "Orco de Moria", 3, "orco_moria");
+        add2(7.5, -14.5, "warrior", "Orco de Moria", 3, "orco_moria");
       } else if (levelData.bioma === "isengard") {
-        // Nivel 2 - Isengard: 5 enemigos (Orcos de la Mano Blanca, Wargos y Uruk-hai)
-        add2(-4.8, 17.5, "warrior", "Uruk-hai de la Mano Blanca", 2, "uruk_hai");
-        add2(5.5, 16.0, "warg", "Wargo de Isengard", 2);
-        add2(-9.2, 1.5, "warrior", "Orco de la Mano Blanca", 3, "uruk");
-        add2(8.6, -4.5, "warg", "Wargo de Isengard", 3);
-        add2(0.0, -15.5, "archer", "Arquero de la Mano Blanca", 3, "uruk");
+        // Nivel 2 (Isengard): 5 Uruk.fbx y Uruk_Hai.fbx clonados
+        add2(-4.8, 17.5, "warrior", "Uruk-hai", 2, "uruk_hai");
+        add2(5.5, 16.0, "warrior", "Uruk de Isengard", 2, "uruk");
+        add2(-9.2, 1.5, "warrior", "Uruk de Isengard", 3, "uruk");
+        add2(8.6, -4.5, "warrior", "Uruk-hai", 3, "uruk_hai");
+        add2(0.0, -15.5, "warrior", "Uruk de Isengard", 3, "uruk");
       } else if (levelData.bioma === "minas_tirith") {
-        // Nivel 3 - Minas Tirith: 5 enemigos (Orcos acorazados y Arqueros)
-        add2(-5.0, 17.5, "warrior", "Orco Acorazado", 2, "uruk_hai");
-        add2(5.2, 16.8, "archer", "Arquero de Asedio", 2, "uruk");
-        add2(-9.5, 1.0, "warrior", "Orco Acorazado", 3, "uruk_hai");
-        add2(9.2, -3.5, "archer", "Arquero de Asedio", 3, "uruk");
-        add2(0.0, -15.5, "warrior", "Capitán de Asedio", 3, "uruk_hai");
+        // Nivel 3 (Minas Tirith): 4 Troll.fbx clonados
+        add2(-5.4, 17.5, "troll", "Troll de Asedio", 2, "troll");
+        add2(5.4, 16.5, "troll", "Troll de Asedio", 2, "troll");
+        add2(-8.8, -1.0, "troll", "Troll de Asedio", 3, "troll");
+        add2(0.0, -15.0, "troll", "Troll de Asedio", 3, "troll");
       } else if (levelData.bioma === "helm") {
-        // Nivel 4 - Abismo de Helm: 5 enemigos (Uruk-hai pesados, Berserkers y Ballestero)
-        add2(-5.0, 17.5, "warrior", "Uruk-hai Pesado", 2, "uruk_hai");
-        add2(5.0, 16.5, "berserker", "Berserker Uruk-hai", 2, "uruk_hai");
-        add2(-8.8, 1.0, "berserker", "Berserker Uruk-hai", 3, "uruk_hai");
-        add2(8.8, -3.5, "warrior", "Uruk-hai Pesado", 3, "uruk_hai");
-        add2(0.0, -15.5, "archer", "Ballestero Uruk-hai", 3, "uruk");
+        // Nivel 4 (Abismo de Helm): 4 Olifante.glb clonados con .clone() y embestida
+        add2(-6.2, 17.5, "mumakil", "Olifante de Guerra", 2, "olifante");
+        add2(6.2, 16.0, "mumakil", "Olifante de Guerra", 2, "olifante");
+        add2(-8.5, -1.5, "mumakil", "Olifante de Guerra", 3, "olifante");
+        add2(0.0, -15.0, "mumakil", "Olifante de Guerra", 3, "olifante");
       } else {
-        // Nivel 5 - Mordor: 5 Guardias Negros de Barad-dûr
-        add2(-5.0, 18.0, "black_guard", "Guardia Negro de Barad-dûr", 2, "uruk_hai");
-        add2(5.0, 18.0, "black_guard", "Guardia Negro de Barad-dûr", 2, "uruk_hai");
-        add2(-8.5, 1.5, "black_guard", "Guardia Negro de Barad-dûr", 3, "uruk_hai");
-        add2(8.5, -4.0, "archer", "Arquero Negro de Barad-dûr", 3, "uruk");
-        add2(0.0, -15.5, "black_guard", "Campeón de Barad-dûr", 3, "uruk_hai");
+        // Nivel 5 (Mordor): 5 Orco.fbx y Capitan_Orco.fbx clonados
+        add2(-5.0, 18.0, "black_guard", "Capitán Orco", 2, "capitan_orco");
+        add2(5.0, 18.0, "warrior", "Orco de Mordor", 2, "orco");
+        add2(-8.5, 1.5, "black_guard", "Capitán Orco", 3, "capitan_orco");
+        add2(8.5, -4.0, "warrior", "Orco de Mordor", 3, "orco");
+        add2(0.0, -15.5, "black_guard", "Capitán Orco", 3, "capitan_orco");
       }
     }
 
     function spawnSala3Boss(room, levelData) {
-      // SALA 3 (Arena del Jefe: wz < -27) — El Boss se genera SOLO cuando Aragorn cruza la Puerta de Niebla dorada
+      // SALA 3 (Arena del Jefe: wz < -27) — Bosses .fbx de los 5 niveles
       if (room.bossSpawned) return null;
       room.bossSpawned = true;
-      let bossRole = "cave_troll";
-      let bossGlb = "troll";
-      if (levelData.bossType === "cave_troll") {
-        bossRole = "cave_troll";
-        bossGlb = "troll";
+      let bossRole = "balrog";
+      let bossGlb = "ballrog";
+      if (levelData.bossType === "balrog") {
+        // Nivel 1: Balrog de Moria (modelos/Ballrog.fbx)
+        bossRole = "balrog";
+        bossGlb = "ballrog";
       } else if (levelData.bossType === "lurtz") {
+        // Nivel 2: Capitán Uruk-hai Lurtz (modelos/Lurtz.fbx / Lurtz_Capitan.fbx + Espada_Uruk.glb + Arco.glb)
         bossRole = "lurtz";
-        bossGlb = "uruk_hai";
+        bossGlb = "lurtz";
       } else if (levelData.bossType === "orthanc_specter") {
+        // Nivel 3: Espectro de Orthanc (modelos/Espectro.fbx + Espectro_Espada.glb)
         bossRole = "orthanc_specter";
         bossGlb = "espectro";
       } else if (levelData.bossType === "witch_king") {
+        // Nivel 4: El Rey Brujo de Angmar (modelos/Rey_Brujo.fbx + Espectro_Espada.glb)
         bossRole = "witch_king";
         bossGlb = "rey_brujo";
       } else if (levelData.bossType === "sauron") {
+        // Nivel 5: Sauron, el Señor Oscuro (modelos/Sauron.fbx + Sauron_Maza.glb)
         bossRole = "sauron";
-        bossGlb = null;
+        bossGlb = "sauron";
       }
       const boss = spawnEnemyInRoomStage(room, levelData, 3, 0, -51.5, bossRole, levelData.bossHp, levelData.bossName, 99, bossGlb, true);
       boss.aggroed = true;
@@ -5206,6 +5635,8 @@
       const levelData = NIVELES[levelIndex];
       activeBiomeType = levelData.bioma || "moria";
       finalVictoryTimer = 0;
+      // Carga bajo demanda SOLO los modelos y armas de este nivel y libera (.dispose()) los del nivel anterior
+      gestionarModelosBajoDemandaNivel(levelData.id);
       const { platforms, obstacles, crates } = createOpenWorldStructures();
 
       const room = {
@@ -5288,7 +5719,11 @@
     }
 
     function setCompanion(id) {
-      if (companionMesh) { entityGroup.remove(companionMesh); companionMesh = null; }
+      if (companionMesh) {
+        entityGroup.remove(companionMesh);
+        disposeObjeto3D(companionMesh);
+        companionMesh = null;
+      }
       if (!id) { companion = null; return; }
       const data = SHOP_COMPANIONS.find((c) => c.id === id);
       companion = {
@@ -5299,6 +5734,8 @@
         dodgeTimer: 0, dodgeCooldown: 0, dodgeDirX: 0, dodgeDirY: 0,
         isBlocking: false, strafeDir: 1, strafeTimer: 1.2, levelsRemaining: 1
       };
+      // Carga bajo demanda el compañero comprado (Gandalf.fbx, Gimli.fbx, Legolas.fbx o Faramir.fbx) y su arma
+      asegurarModeloPersonajeCargado(id);
       companionMesh = createCompanion3D(id);
       entityGroup.add(companionMesh);
     }
@@ -5835,7 +6272,6 @@
 
       roomTransitionAlpha = 0.35;
       spawnParticles(aragorn.x, aragorn.y, 20, ["#ffe07d", "#ffd166", "#ffffff"]);
-      const lvl = getCurrentLevel();
       showBanner(
         awakenedBossName || lvl.bossName,
         "¡La puerta de niebla se ha cerrado tras de ti! · Derrota al Jefe para abrir el paso",
@@ -5947,6 +6383,7 @@
         addFloatingText(aragorn.x, aragorn.y, "¡Ataque en salto!", "#ffd966", 13);
       }
       aragorn.swordTimer = aragorn.swordDurationCur;
+      aragorn.fbxSwordAnimTimer = Math.max(0.46, aragorn.swordDurationCur * 2.3);
       aragorn.swordSwingId += 1;
       // Apunta al objetivo fijado o hacia donde mira la cámara / el cursor
       if (lockedTarget && lockedTarget.hp > 0) {
@@ -5997,6 +6434,8 @@
     }
 
     function getEnemyChestHeight3D(orc) {
+      if (orc.role === "mumakil") return 3.05;
+      if (orc.role === "balrog") return 2.75;
       if (orc.role === "sauron") return 2.55;
       if (orc.role === "troll" || orc.role === "brute" || orc.role === "cave_troll") return 2.45;
       if (orc.role === "witch_king" || orc.role === "lurtz" || orc.role === "orthanc_specter") return 1.98;
@@ -6144,6 +6583,7 @@
 
     function fireArrow() {
       if (gameState !== "playing" || aragorn.arrows <= 0) return;
+      aragorn.fbxBowAnimTimer = 0.45;
       const ratio = Math.min(aragorn.bowCharge / getBowMaxCharge(), 1);
       const aim = computeBowAim3D(ratio);
       aragorn.aimAngle = aim.aimAngle2D;
@@ -7336,7 +7776,7 @@
           const orc = room.orcs[j];
           if (Math.hypot(a.x - orc.x, a.y - orc.y) < orc.radius + 15) {
             const oy = Math.max(WATER_Y - 0.14, getTerrainHeight2D(orc.x, orc.y)) + (orc.bossJumpZ || 0);
-            const enemyTop = oy + (orc.role === "sauron" ? 5.1 : (orc.role === "troll" || orc.role === "brute" || orc.role === "cave_troll") ? 4.7 : (orc.role === "witch_king" || orc.role === "orthanc_specter" || orc.role === "lurtz") ? 3.85 : orc.role === "wraith" ? 3.25 : 2.75);
+            const enemyTop = oy + (orc.role === "mumakil" ? 6.0 : orc.role === "balrog" ? 5.2 : orc.role === "sauron" ? 5.1 : (orc.role === "troll" || orc.role === "brute" || orc.role === "cave_troll") ? 4.7 : (orc.role === "witch_king" || orc.role === "orthanc_specter" || orc.role === "lurtz") ? 3.85 : orc.role === "wraith" ? 3.25 : 2.75);
             if (a.y3 >= oy - 0.45 && a.y3 <= enemyTop + 0.65) {
               const l = Math.hypot(a.vx, a.vy) || 1;
               if (damageOrc(orc, a.damage, a.vx / l, a.vy / l, 185, "arrow", a.isCrit, a.isCrit ? 28 : 16)) room.orcs.splice(j, 1);
@@ -7818,31 +8258,56 @@
             spawnEnemyShot(orc.x, orc.y, Math.cos(a) * sp, Math.sin(a) * sp, Math.max(9, Math.round(orc.damage * 0.85)), projStyle);
           }
         } else if (!orc.isBoss) {
-          const atkRange = (orc.role === "troll" || orc.role === "brute") ? 64 : orc.role === "wraith" ? 58 : (orc.role === "black_guard" || orc.role === "berserker") ? 52 : 48;
-          const isFastMelee = orc.role === "warg" || orc.role === "berserker";
-          if (orc.state === "walk") {
-            if (dist <= atkRange) {
-              orc.state = "windup";
-              orc.stateTimer = isFastMelee ? CONFIG.orcWindupTime * 0.65 : CONFIG.orcWindupTime;
-              orc.vx = 0; orc.vy = 0;
+          // Olifante (modelos/Olifante.glb): avance implacable + embestida frontal periódica
+          if (orc.role === "mumakil") {
+            orc.specialCooldown -= dt;
+            if (orc.specialCooldown <= 0 && dist < 340 && dist > 85) {
+              orc.specialCooldown = 3.2 + Math.random() * 1.1;
+              orc.mumakChargeTimer = 0.72;
+              orc.chargeDirX = dx / dist;
+              orc.chargeDirY = dy / dist;
+              spawnParticles(orc.x, orc.y, 10, ["#d8c39e", "#ff9e5e"]);
+            }
+            if (orc.mumakChargeTimer && orc.mumakChargeTimer > 0) {
+              orc.mumakChargeTimer -= dt;
+              orc.vx = orc.chargeDirX * (orc.speed * 2.18);
+              orc.vy = orc.chargeDirY * (orc.speed * 2.18);
+              orc.walkCycle += dt * 16;
+              if (dist <= orc.radius + target.radius + 16 && orc.chargeHitCooldown <= 0) {
+                orc.chargeHitCooldown = 0.55;
+                if (target === companion && companion) damageCompanion(orc.damage, orc);
+                else damageAragorn(orc.damage, orc);
+              }
+            }
+          }
+
+          if (!(orc.role === "mumakil" && orc.mumakChargeTimer > 0)) {
+            const atkRange = orc.role === "mumakil" ? 76 : (orc.role === "troll" || orc.role === "brute") ? 64 : orc.role === "wraith" ? 58 : (orc.role === "black_guard" || orc.role === "berserker") ? 52 : 48;
+            const isFastMelee = orc.role === "warg" || orc.role === "berserker";
+            if (orc.state === "walk") {
+              if (dist <= atkRange) {
+                orc.state = "windup";
+                orc.stateTimer = isFastMelee ? CONFIG.orcWindupTime * 0.65 : CONFIG.orcWindupTime;
+                orc.vx = 0; orc.vy = 0;
+              } else {
+                orc.vx = (dx / dist) * orc.speed; orc.vy = (dy / dist) * orc.speed;
+                orc.walkCycle += dt * (orc.role === "warg" ? 22 : (orc.role === "mumakil" ? 8.5 : (orc.role === "berserker" ? 13.5 : 10)));
+              }
+            } else if (orc.state === "windup") {
+              orc.stateTimer -= dt;
+              if (orc.stateTimer <= 0) { orc.state = "attack"; orc.stateTimer = CONFIG.orcAttackDuration; orc.hasDealtDamage = false; }
+            } else if (orc.state === "attack") {
+              orc.stateTimer -= dt;
+              if (!orc.hasDealtDamage && dist <= atkRange + 20) {
+                orc.hasDealtDamage = true;
+                if (target === companion && companion) damageCompanion(orc.damage, orc);
+                else damageAragorn(orc.damage, orc);
+              }
+              if (orc.stateTimer <= 0) { orc.state = "cooldown"; orc.stateTimer = isFastMelee ? CONFIG.orcAttackCooldown * 0.72 : CONFIG.orcAttackCooldown; }
             } else {
-              orc.vx = (dx / dist) * orc.speed; orc.vy = (dy / dist) * orc.speed;
-              orc.walkCycle += dt * (orc.role === "warg" ? 22 : (orc.role === "berserker" ? 13.5 : 10));
+              orc.stateTimer -= dt;
+              if (orc.stateTimer <= 0) orc.state = "walk";
             }
-          } else if (orc.state === "windup") {
-            orc.stateTimer -= dt;
-            if (orc.stateTimer <= 0) { orc.state = "attack"; orc.stateTimer = CONFIG.orcAttackDuration; orc.hasDealtDamage = false; }
-          } else if (orc.state === "attack") {
-            orc.stateTimer -= dt;
-            if (!orc.hasDealtDamage && dist <= atkRange + 20) {
-              orc.hasDealtDamage = true;
-              if (target === companion && companion) damageCompanion(orc.damage, orc);
-              else damageAragorn(orc.damage, orc);
-            }
-            if (orc.stateTimer <= 0) { orc.state = "cooldown"; orc.stateTimer = isFastMelee ? CONFIG.orcAttackCooldown * 0.72 : CONFIG.orcAttackCooldown; }
-          } else {
-            orc.stateTimer -= dt;
-            if (orc.stateTimer <= 0) orc.state = "walk";
           }
         }
 
@@ -8252,9 +8717,17 @@
       }
       u.cloak.rotation.x = 0.15 + (!aragorn.grounded ? 0.48 : (isMoving ? 0.35 + Math.sin(aragorn.walkCycle) * 0.1 : 0));
 
-      u.swordGroup.visible = aragorn.weapon === "sword";
-      u.bowGroup.visible = aragorn.weapon === "bow";
-      if (u.sheathedHilt) u.sheathedHilt.visible = aragorn.weapon === "bow";
+      // Muestra el arco en la mano izquierda y oculta la espada SOLO mientras Aragorn dispara / tensa el arco
+      const disparandoArcoAhora = Boolean(
+        (aragorn.weapon === "bow" && (aragorn.isChargingBow || aragorn.isAimingBow)) ||
+        (aragorn.fbxBowAnimTimer && aragorn.fbxBowAnimTimer > 0)
+      );
+      if (aragorn.fbxSwordAnimTimer > 0) aragorn.fbxSwordAnimTimer = Math.max(0, aragorn.fbxSwordAnimTimer - dt);
+      if (aragorn.fbxBowAnimTimer > 0) aragorn.fbxBowAnimTimer = Math.max(0, aragorn.fbxBowAnimTimer - dt);
+
+      u.swordGroup.visible = !u.glbInst && !disparandoArcoAhora;
+      u.bowGroup.visible = !u.glbInst && disparandoArcoAhora;
+      if (u.sheathedHilt) u.sheathedHilt.visible = !u.glbInst && disparandoArcoAhora;
       u.blockAura.visible = aragorn.isBlocking && aragorn.weapon === "sword";
       if (u.blockAura.visible) {
         u.blockAura.material.color.setHex(aragorn.parryWindowTimer > 0 ? 0xffd966 : 0x70cbff);
@@ -8304,31 +8777,23 @@
         u.armPivot.rotation.x = 0;
       }
 
-      // Animación de modelos/aragorn.glb (usa AnimationMixer si trae clips o balanceo natural a pie / sobre Brego e inclinación al atacar)
+      // Animación Mixamo de Aragorn (correr, espada, arco) + alternancia Espada_Aragorn.glb (mano der) / Arco.glb (mano izq solo mientras dispara)
       if (u.glbInst) {
         const gi = u.glbInst;
+        if (gi.armaDerechaObj) gi.armaDerechaObj.visible = !disparandoArcoAhora;
+        if (gi.armaIzquierdaObj) gi.armaIzquierdaObj.visible = disparandoArcoAhora;
+
         if (gi.mixer && gi.playClip) {
-          if (aragorn.swordTimer > 0) gi.playClip("attack", 1.35);
-          else if (isMoving && !aragorn.mounted) gi.playClip("walk", isSprintHeld() ? 1.25 : 1.0);
-          else gi.playClip("idle", 1.0);
-          gi.mixer.update(dt);
-        } else if (gi.root) {
-          const walkBob = (!aragorn.mounted && isMoving && aragorn.grounded) ? Math.abs(Math.sin(aragorn.walkCycle)) * 0.075 : 0;
-          const horseBob = (aragorn.mounted && isMoving && aragorn.grounded) ? Math.sin(aragorn.walkCycle) * 0.045 : 0;
-          const swayZ = (!aragorn.mounted && isMoving && aragorn.grounded) ? Math.sin(aragorn.walkCycle) * 0.045 : 0;
-          let leanX = (!aragorn.mounted && isMoving) ? (isSprintHeld() ? 0.10 : 0.05) : 0;
-          let twistY = 0;
-          if (aragorn.swordTimer > 0) {
-            leanX += 0.14;
-            twistY = u.armPivot.rotation.y * 0.26;
-          } else if (aragorn.isBlocking) {
-            leanX = -0.06;
-            twistY = -0.25;
-          } else if (!aragorn.grounded && aragorn.dashTimer <= 0) {
-            leanX = -0.08;
+          if (aragorn.swordTimer > 0 || (aragorn.fbxSwordAnimTimer && aragorn.fbxSwordAnimTimer > 0)) {
+            gi.playClip("espada", aragorn.isHeavyAttack ? 1.45 : 1.75);
+          } else if (disparandoArcoAhora) {
+            gi.playClip("arco", aragorn.isChargingBow ? 0.90 : 1.25);
+          } else if (isMoving && !aragorn.mounted) {
+            gi.playClip("correr", isSprintHeld() ? 1.28 : 1.0);
+          } else {
+            gi.playClip("idle", 0);
           }
-          gi.root.position.y = walkBob + horseBob;
-          gi.root.rotation.set(leanX, twistY, swayZ);
+          gi.mixer.update(dt);
         }
       }
 
@@ -8461,84 +8926,45 @@
           }
         }
 
-        // Animación de modelos GLB de enemigos y Jefes (AnimationMixer si incluye clips, o poses expresivas de telegrafiado/salto/embestida/Fase 2)
+        // Animación de modelos .FBX (AnimationMixer con animations[0]) y movimiento de embestida/avance para Olifante.glb estático
         if (ou.glbInst) {
           const gi = ou.glbInst;
           const orcSpd = Math.hypot(orc.vx, orc.vy);
           const orcMoving = orcSpd > 6;
           if (gi.mixer && gi.playClip) {
-            if (orc.state === "windup" || orc.state === "attack") gi.playClip("attack", orc.phaseTwoActive ? 1.38 : 1.2);
-            else if (orcMoving) gi.playClip("walk", orc.phaseTwoActive ? 1.28 : 1.1);
-            else gi.playClip("idle", 1.0);
+            const animSpd = (orc.state === "windup" || orc.state === "attack")
+              ? (orc.phaseTwoActive ? 1.50 : 1.32)
+              : (orcMoving ? (orc.phaseTwoActive ? 1.28 : 1.05) : 0.68);
+            gi.playClip("loop", animSpd);
             gi.mixer.update(dt);
           } else if (gi.root) {
             const ph = orc.animPhase || 0;
-            const isFloatingWraith = (gi.clave === "rey_brujo" || gi.clave === "espectro") && ou.isFloatingBoss;
+            const isOlifante = gi.clave === "olifante" || orc.role === "mumakil";
+            const isChargingOlifante = Boolean(isOlifante && orc.mumakChargeTimer && orc.mumakChargeTimer > 0);
             let bobY = 0, tiltX = 0, twistY = 0, swayZ = 0;
 
-            if (isFloatingWraith) {
-              // Flotación espectral suave para El Rey Brujo + elevación e inclinación al atacar
-              bobY = Math.sin(worldTime * 2.35 + ph) * 0.17;
-              swayZ = Math.sin(worldTime * 1.65 + ph) * 0.045;
-              if (orcMoving) tiltX += 0.09;
-            } else {
-              // Balanceo de marcha al caminar para uruk.glb, uruk_hai.glb y troll.glb
-              const isHeavy = gi.clave === "troll";
+            if (isOlifante) {
+              // Movimiento pesado de avance y embestida para modelos/Olifante.glb (modelo estático .glb sin esqueleto)
               if (orcMoving) {
-                bobY = Math.abs(Math.sin(orc.walkCycle)) * (isHeavy ? 0.105 : 0.068);
-                swayZ = Math.sin(orc.walkCycle) * (isHeavy ? 0.072 : 0.055);
-                twistY = Math.sin(orc.walkCycle) * 0.055;
+                bobY = Math.abs(Math.sin(orc.walkCycle)) * (isChargingOlifante ? 0.19 : 0.12);
+                swayZ = Math.sin(orc.walkCycle) * (isChargingOlifante ? 0.08 : 0.05);
+                tiltX = isChargingOlifante ? 0.18 : 0.06;
+              } else {
+                bobY = Math.sin(worldTime * 1.8 + ph) * 0.025;
+              }
+              if (orc.state === "windup") tiltX = -0.14;
+              else if (orc.state === "attack") tiltX = 0.24;
+            } else {
+              if (orcMoving) {
+                bobY = Math.abs(Math.sin(orc.walkCycle)) * 0.07;
+                swayZ = Math.sin(orc.walkCycle) * 0.055;
+                twistY = Math.sin(orc.walkCycle) * 0.05;
                 tiltX = 0.05;
               } else {
-                bobY = Math.sin(worldTime * 2.2 + ph) * 0.016;
+                bobY = Math.sin(worldTime * 2.2 + ph) * 0.018;
               }
             }
-
-            if (orc.isBoss) {
-              if (orc.bossState === "phase_transition") {
-                // Pausa dramática rugiendo al entrar en Fase 2
-                tiltX = -0.32;
-                bobY += isFloatingWraith ? 0.34 : 0.08;
-                swayZ += Math.sin(worldTime * 34) * 0.05;
-              } else if (orc.bossState === "prepare") {
-                if (orc.bossAttackType === "heavy_slash") {
-                  // Levanta el arma / torso hacia atrás durante 0.8s cargando el tajo pesado
-                  tiltX = -0.36;
-                  twistY = -0.45;
-                  bobY += isFloatingWraith ? 0.22 : 0.06;
-                } else {
-                  // Se agacha visiblemente antes del salto expansivo o de la embestida rápida
-                  tiltX = 0.32;
-                  bobY -= isFloatingWraith ? 0.10 : 0.26;
-                }
-              } else if (orc.bossState === "attack") {
-                if (orc.bossAttackType === "heavy_slash") {
-                  const p = 1 - Math.max(0, orc.bossTimer) / Math.max(0.05, orc.bossMaxTimer || 0.3);
-                  tiltX = 0.34;
-                  twistY = -0.55 + p * 1.25;
-                } else if (orc.bossAttackType === "jump_shockwave") {
-                  tiltX = 0.24;
-                } else {
-                  // Embestida rápida inclinada hacia delante
-                  tiltX = 0.42;
-                }
-              } else if (orc.bossState === "recover") {
-                // Ventana de recuperación (1 a 1.5s): postura agotada ligeramente inclinada
-                tiltX = 0.16;
-                bobY -= 0.04;
-              }
-            } else {
-              if (orc.state === "windup") {
-                tiltX = -0.24;
-                bobY += isFloatingWraith ? 0.14 : 0.04;
-              } else if (orc.state === "attack") {
-                tiltX = 0.35;
-              }
-            }
-
-            if (orc.hitFlashTimer > 0) {
-              tiltX -= 0.16;
-            }
+            if (orc.hitFlashTimer > 0) tiltX -= 0.14;
             gi.root.position.y = bobY;
             gi.root.rotation.set(tiltX, twistY, swayZ);
           }
@@ -8645,7 +9071,7 @@
         const dHero = Math.hypot(orc.x - aragorn.x, orc.y - aragorn.y);
         if (dHero > 1150 && lockedTarget !== orc) continue;
         const oy = Math.max(WATER_Y - 0.14, getTerrainHeight2D(orc.x, orc.y)) + (orc.bossJumpZ || 0);
-        const h = orc.role === "sauron" ? 5.0 : (orc.role === "troll" || orc.role === "brute" || orc.role === "cave_troll") ? 4.8 : (orc.role === "witch_king" || orc.role === "orthanc_specter" || orc.role === "lurtz") ? 3.9 : orc.role === "wraith" ? 3.35 : 2.95;
+        const h = orc.role === "mumakil" ? 6.1 : orc.role === "balrog" ? 5.2 : orc.role === "sauron" ? 5.0 : (orc.role === "troll" || orc.role === "brute" || orc.role === "cave_troll") ? 4.8 : (orc.role === "witch_king" || orc.role === "orthanc_specter" || orc.role === "lurtz") ? 3.9 : orc.role === "wraith" ? 3.35 : 2.95;
         const sp = project3DToScreen(to3DX(orc.x), oy + h, to3DZ(orc.y));
         if (sp.visible) {
           // Los enemigos comunes muestran su barra encima; el Jefe usa la gran barra épica inferior estilo Elden Ring
@@ -9100,7 +9526,7 @@
         }
       }
 
-      // Etiqueta de nivel y sala actual arriba a la derecha + Minimapa si fue comprado en la tienda
+      // Etiqueta de nivel, sala actual y contador de FPS arriba a la derecha + Minimapa si fue comprado en la tienda
       const lvl = getCurrentLevel();
       const zoneInfo = getCurrentZoneInfo(room);
       const badgeW = 304, badgeH = 44, badgeX = CONFIG.width - badgeW - 14, badgeY = 14;
@@ -9115,6 +9541,20 @@
       ctx.font = "600 11px 'Segoe UI', sans-serif";
       ctx.fillStyle = zoneInfo.color;
       ctx.fillText(zoneInfo.short, badgeX + badgeW / 2, badgeY + 35);
+
+      // Contador de FPS en tiempo real (esquina superior derecha junto al cartel de nivel)
+      const fpsW = 74, fpsH = 24, fpsX = badgeX - fpsW - 8, fpsY = 14;
+      ctx.save();
+      ctx.fillStyle = "rgba(8, 14, 22, 0.82)";
+      ctx.fillRect(fpsX, fpsY, fpsW, fpsH);
+      ctx.strokeStyle = currentFps >= 50 ? "rgba(110, 231, 160, 0.55)" : (currentFps >= 30 ? "rgba(255, 217, 102, 0.55)" : "rgba(255, 118, 102, 0.65)");
+      ctx.lineWidth = 1.1;
+      ctx.strokeRect(fpsX, fpsY, fpsW, fpsH);
+      ctx.font = "700 11.5px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = currentFps >= 50 ? "#8ce99a" : (currentFps >= 30 ? "#ffd966" : "#ff857a");
+      ctx.fillText(`${currentFps} FPS`, fpsX + fpsW / 2, fpsY + 16);
+      ctx.restore();
 
       drawMinimap();
 
@@ -9455,14 +9895,28 @@
     }
 
     // =========================================================================
-    // 9. BUCLE PRINCIPAL DEL JUEGO 3D
+    // 9. BUCLE PRINCIPAL DEL JUEGO 3D Y CONTADOR DE FPS
     // =========================================================================
     let lastTime = 0;
+    let currentFps = 60;
+    let fpsFrameAcc = 0;
+    let fpsTimeAcc = 0;
 
     function gameLoop(ts) {
-      const dt = Math.min((ts - lastTime) / 1000, 0.05);
+      const rawDt = lastTime > 0 ? (ts - lastTime) / 1000 : 0.016;
+      const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
       lastTime = ts;
       worldTime += dt;
+
+      if (rawDt > 0 && rawDt < 1.0) {
+        fpsFrameAcc += 1;
+        fpsTimeAcc += rawDt;
+        if (fpsTimeAcc >= 0.35) {
+          currentFps = Math.round(fpsFrameAcc / fpsTimeAcc);
+          fpsFrameAcc = 0;
+          fpsTimeAcc = 0;
+        }
+      }
 
       pollXboxGamepad(dt);
 
