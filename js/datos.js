@@ -271,3 +271,137 @@
         rotacion: { x: 0, y: 0, z: 0 }
       }
     };
+
+    export const CONFIG = {
+      width: 1280,                 // Resolución de pantalla / HUD 2D
+      height: 720,
+      worldWidth: 4000,            // Mundo abierto continuo (160m x 176m en 3D)
+      worldHeight: 4400,
+      wallThickness: 95,
+      doorSize: 120,
+      worldScale: 0.04,            // 25 unidades = 1 metro 3D
+
+      walkSpeed: 280,
+      horseSpeed: 465,
+      blockSpeedMultiplier: 0.45,
+      dashSpeed: 620,
+      dashDuration: 0.16,
+      dashCooldown: 0.8,
+      horseChargeSpeed: 720,
+      horseChargeDuration: 0.25,
+      horseChargeDamage: 28,
+
+      baseMaxHp: 100,
+      invulnDuration: 0.55,
+      swordDuration: 0.16,
+      swordCooldown: 0.28,
+      swordReach: 74,
+      baseSwordDamage: 26,
+      swordKnockback: 310,
+
+      startingArrows: 12,
+      bowMaxCharge: 0.85,
+      arrowMinSpeed: 440,
+      arrowMaxSpeed: 960,
+
+      orcWindupTime: 0.35,
+      orcAttackDuration: 0.18,
+      orcAttackCooldown: 0.48,
+      arrowDropChance: 0.36,
+      arrowPickupAmount: 2
+    };
+
+    // Lista oficial de los 5 niveles del juego (NIVELES)
+    export const NIVELES = [
+      {
+        id: 1,
+        bioma: "moria",
+        name: "Minas de Moria",
+        faction: "moria",
+        floorHex: 0x22242c,
+        wallHex: 0x2f323d,
+        rockHex: 0x3c404d,
+        fogHex: 0x07060a,
+        ambientHex: 0x565061,
+        dirLightHex: 0x8896b8,
+        orcHp: 84,
+        orcDamage: 16,
+        orcSpeed: 134,
+        bossName: "Balrog de Moria",
+        bossType: "balrog",
+        bossHp: 430
+      },
+      {
+        id: 2,
+        bioma: "isengard",
+        name: "Isengard",
+        faction: "isengard",
+        floorHex: 0x26201b,
+        wallHex: 0x292d33,
+        rockHex: 0x3a3734,
+        fogHex: 0x29221c,
+        ambientHex: 0x6e6259,
+        dirLightHex: 0xffa65c,
+        orcHp: 108,
+        orcDamage: 19,
+        orcSpeed: 145,
+        bossName: "Capitán Uruk-hai (Lurtz)",
+        bossType: "lurtz",
+        bossHp: 510
+      },
+      {
+        id: 3,
+        bioma: "minas_tirith",
+        name: "Minas Tirith",
+        faction: "siege",
+        floorHex: 0xd8d4ca,
+        wallHex: 0xe6e2d8,
+        rockHex: 0xc2bdb2,
+        fogHex: 0x7a6d64,
+        ambientHex: 0x948d88,
+        dirLightHex: 0xffd5ad,
+        orcHp: 136,
+        orcDamage: 22,
+        orcSpeed: 152,
+        bossName: "Espectro de Orthanc",
+        bossType: "orthanc_specter",
+        bossHp: 640
+      },
+      {
+        id: 4,
+        bioma: "helm",
+        name: "Abismo de Helm",
+        faction: "helm_uruk",
+        floorHex: 0x343c47,
+        wallHex: 0x4b5563,
+        rockHex: 0x5c6675,
+        fogHex: 0x0f1826,
+        ambientHex: 0x546880,
+        dirLightHex: 0x9ec5f5,
+        orcHp: 165,
+        orcDamage: 26,
+        orcSpeed: 162,
+        bossName: "El Rey Brujo de Angmar",
+        bossType: "witch_king",
+        bossHp: 780
+      },
+      {
+        id: 5,
+        bioma: "mordor",
+        name: "Mordor",
+        faction: "barad_dur",
+        floorHex: 0x1c1210,
+        wallHex: 0x241513,
+        rockHex: 0x3d221d,
+        fogHex: 0x360f08,
+        ambientHex: 0x8f4632,
+        dirLightHex: 0xff6e2e,
+        orcHp: 196,
+        orcDamage: 30,
+        orcSpeed: 170,
+        bossName: "Sauron, el Señor Oscuro",
+        bossType: "sauron",
+        bossHp: 980
+      }
+    ];
+    const LEVELS = NIVELES;
