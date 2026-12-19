@@ -646,7 +646,7 @@
 
     const renderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: true });
     renderer.setSize(CONFIG.width, CONFIG.height, false);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -688,17 +688,16 @@
     const dirLight = new THREE.DirectionalLight(0xffbe73, 2.15);
     dirLight.position.set(-28, 40, -34);
     dirLight.castShadow = true;
-    const maxShadowMapSize = Math.min(4096, (renderer.capabilities && renderer.capabilities.maxTextureSize) || 2048);
-    dirLight.shadow.mapSize.set(maxShadowMapSize, maxShadowMapSize);
-    dirLight.shadow.camera.left = -36;
-    dirLight.shadow.camera.right = 36;
-    dirLight.shadow.camera.top = 36;
-    dirLight.shadow.camera.bottom = -36;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    dirLight.shadow.camera.left = -34;
+    dirLight.shadow.camera.right = 34;
+    dirLight.shadow.camera.top = 34;
+    dirLight.shadow.camera.bottom = -34;
     dirLight.shadow.camera.near = 2;
-    dirLight.shadow.camera.far = 135;
-    dirLight.shadow.bias = -0.0005;
-    dirLight.shadow.normalBias = 0.042;
-    dirLight.shadow.radius = 2.1;
+    dirLight.shadow.camera.far = 130;
+    dirLight.shadow.bias = -0.0006;
+    dirLight.shadow.normalBias = 0.045;
+    dirLight.shadow.radius = 1.6;
     scene.add(dirLight);
     scene.add(dirLight.target);
 
@@ -729,8 +728,11 @@
       polygonOffset: true,
       polygonOffsetFactor: -2
     });
+    const CONTACT_SHADOW_GEO = new THREE.PlaneGeometry(2, 2);
     function addContactShadow(parent, radius = 0.85) {
-      const disc = new THREE.Mesh(new THREE.PlaneGeometry(radius * 2, radius * 2), contactShadowMat);
+      const disc = new THREE.Mesh(CONTACT_SHADOW_GEO, contactShadowMat);
+      disc.userData.keepGeo = true;
+      disc.scale.set(radius, radius, 1);
       disc.rotation.x = -Math.PI / 2;
       disc.position.y = 0.035;
       disc.renderOrder = 1;
@@ -853,8 +855,11 @@
 
       const tex = new THREE.CanvasTexture(c);
       tex.colorSpace = THREE.SRGBColorSpace;
+      tex.userData = { sharedAsset: true };
+      paintedSkyTexCache[levelId] = tex;
       return tex;
     }
+    const paintedSkyTexCache = {};
 
     const skyGroup = new THREE.Group();
     const skyDomeMat = new THREE.MeshBasicMaterial({ map: createPaintedSkyTexture(1), side: THREE.BackSide, fog: false, depthWrite: false });
@@ -884,8 +889,11 @@
       g.fillRect(0, 0, 64, 64);
       const tex = new THREE.CanvasTexture(c);
       tex.colorSpace = THREE.SRGBColorSpace;
+      tex.userData = { sharedAsset: true };
+      paintedSkyTexCache[levelId] = tex;
       return tex;
     }
+    const paintedSkyTexCache = {};
 
     const ambCount = 170;
     const ambPositions = new Float32Array(ambCount * 3);
@@ -2522,17 +2530,15 @@
       telegraphBeacon.position.set(0.35, beaconY, 0.45);
       telegraphBeacon.visible = false;
       const coreOrb = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.36, 0),
-        new THREE.MeshBasicMaterial({ color: 0xfff3b0, transparent: true, opacity: 0.92 })
+        new THREE.OctahedronGeometry(0.38, 0),
+        new THREE.MeshBasicMaterial({ color: 0xfff3b0, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false })
       );
       const haloRing = new THREE.Mesh(
-        new THREE.RingGeometry(0.45, 0.72, 20),
-        new THREE.MeshBasicMaterial({ color: 0xff922b, side: THREE.DoubleSide, transparent: true, opacity: 0.85, depthWrite: false })
+        new THREE.RingGeometry(0.45, 0.76, 20),
+        new THREE.MeshBasicMaterial({ color: 0xff922b, side: THREE.DoubleSide, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false })
       );
       telegraphBeacon.add(coreOrb);
       telegraphBeacon.add(haloRing);
-      const telegraphLight = new THREE.PointLight(0xffb703, 0, 14, 1.4);
-      telegraphBeacon.add(telegraphLight);
       bossGroup.add(telegraphBeacon);
 
       // 2. Arco visual 3D de barrido amplio para el Tajo Pesado del Boss
@@ -2546,19 +2552,19 @@
       bossSlashArc.visible = false;
       bossGroup.add(bossSlashArc);
 
-      // 3. Aura ardiente roja / fuego de Fase 2 (se activa al bajar del 50% de vida)
+      // 3. Aura ardiente roja / fuego de Fase 2 (sin PointLight dinámica para evitar recompilar shaders al 50% de vida)
       const phaseTwoAura = new THREE.Group();
       phaseTwoAura.visible = false;
       const fireRing = new THREE.Mesh(
-        new THREE.RingGeometry(1.15, 1.72, 28),
-        new THREE.MeshBasicMaterial({ color: 0xff3b1f, side: THREE.DoubleSide, transparent: true, opacity: 0.78, depthWrite: false })
+        new THREE.RingGeometry(1.15, 1.76, 28),
+        new THREE.MeshBasicMaterial({ color: 0xff3b1f, side: THREE.DoubleSide, transparent: true, opacity: 0.82, blending: THREE.AdditiveBlending, depthWrite: false })
       );
       fireRing.rotation.x = -Math.PI / 2;
       fireRing.position.y = 0.08;
       phaseTwoAura.add(fireRing);
 
       const embers = [];
-      const emberMat = new THREE.MeshBasicMaterial({ color: 0xff7b1a, transparent: true, opacity: 0.88 });
+      const emberMat = new THREE.MeshBasicMaterial({ color: 0xff7b1a, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
       for (let e = 0; e < 6; e++) {
         const flameCone = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.72, 6), emberMat);
         const ang = (e / 6) * Math.PI * 2;
@@ -2568,13 +2574,10 @@
         phaseTwoAura.add(flameCone);
         embers.push(flameCone);
       }
-      const phaseLight = new THREE.PointLight(0xff3311, 5.2, 20, 1.35);
-      phaseLight.position.set(0, 2.2, 0.4);
-      phaseTwoAura.add(phaseLight);
       bossGroup.add(phaseTwoAura);
 
       bossGroup.userData.telegraphBeacon = telegraphBeacon;
-      bossGroup.userData.telegraphLight = telegraphLight;
+      bossGroup.userData.telegraphLight = null;
       bossGroup.userData.coreOrb = coreOrb;
       bossGroup.userData.haloRing = haloRing;
       bossGroup.userData.bossSlashArc = bossSlashArc;
@@ -2585,7 +2588,13 @@
     // --- MODELOS 3D REALISTAS Y ORGÁNICOS DE TODAS LAS CRIATURAS Y JEFES ---
     function createEnemy3D(orc) {
       const finalizeEnemyGroup = (grp) => {
-        if (orc.isBoss) attachBossCombatVisuals3D(grp, orc);
+        if (orc.isBoss) {
+          attachBossCombatVisuals3D(grp, orc);
+        } else {
+          grp.traverse((n) => {
+            if (n.isMesh) n.castShadow = false;
+          });
+        }
         return grp;
       };
       const g = new THREE.Group();
@@ -2633,44 +2642,41 @@
       }
 
       if (role === "mumakil") {
-        // NIVEL 4 (ABISMO DE HELM) · OLIFANTE: modelos/Olifante.glb (estático clonado con .clone() + respaldo geométrico)
+        // NIVEL 4 (ABISMO DE HELM) · OLIFANTE: modelos/Olifante.glb (si ya está en caché, clona directo sin construir respaldo pesado)
+        const mumakKey = orc.glbKey || "olifante";
         const fallbackMumakil = new THREE.Group();
         g.add(fallbackMumakil);
         const glbSlot = new THREE.Group();
         glbSlot.visible = false;
         g.add(glbSlot);
 
-        const redPaint = makeMat(0xb0221c, 0.62);
-        const ivory = makeMat(0xebe0c8, 0.4);
-        const wood = new THREE.MeshStandardMaterial({ map: woodCrateTex, roughness: 0.85 });
-        const iron = makeMat(0x282d34, 0.38, 0.82);
-
         const legs = [];
-        for (const [lx, lz] of [[-1.35, 1.4], [1.35, 1.4], [-1.35, -1.4], [1.35, -1.4]]) {
-          const leg = new THREE.Group();
-          leg.position.set(lx, 2.4, lz);
-          addCyl(leg, 0.66, 0.56, 1.25, 0, -0.6, 0, elephantSkinMat, 14);
-          addCyl(leg, 0.56, 0.72, 1.15, 0, -1.78, 0, elephantSkinMat, 14);
-          fallbackMumakil.add(leg);
-          legs.push(leg);
+        if (!modelosGLBCache[mumakKey]) {
+          const redPaint = makeMat(0xb0221c, 0.62);
+          const ivory = makeMat(0xebe0c8, 0.4);
+          const wood = new THREE.MeshStandardMaterial({ map: woodCrateTex, roughness: 0.85 });
+          for (const [lx, lz] of [[-1.35, 1.4], [1.35, 1.4], [-1.35, -1.4], [1.35, -1.4]]) {
+            const leg = new THREE.Group();
+            leg.position.set(lx, 2.4, lz);
+            addCyl(leg, 0.66, 0.56, 1.25, 0, -0.6, 0, elephantSkinMat, 12);
+            addCyl(leg, 0.56, 0.72, 1.15, 0, -1.78, 0, elephantSkinMat, 12);
+            fallbackMumakil.add(leg);
+            legs.push(leg);
+          }
+          addSphere(fallbackMumakil, 2.0, 0, 3.35, 0.4, elephantSkinMat, 14).scale.set(0.95, 0.88, 1.25);
+          addSphere(fallbackMumakil, 1.48, 0, 3.72, 2.35, elephantSkinMat, 14).scale.set(1.0, 1.08, 0.95);
+          for (const sx of [-0.88, 0.88]) {
+            const t1 = addCyl(fallbackMumakil, 0.14, 0.28, 2.2, sx, 2.95, 3.65, ivory, 10);
+            t1.rotation.x = 1.25; t1.rotation.z = -sx * 0.22;
+          }
+          addBox(fallbackMumakil, 2.8, 1.45, 3.2, 0, 5.05, -0.1, wood);
+          addBox(fallbackMumakil, 3.1, 0.24, 3.5, 0, 5.8, -0.1, redPaint);
         }
-        addSphere(fallbackMumakil, 2.0, 0, 3.35, 0.4, elephantSkinMat, 16).scale.set(0.95, 0.88, 1.25);
-        addSphere(fallbackMumakil, 1.75, 0, 3.15, -1.35, elephantSkinMat, 14).scale.set(0.95, 0.85, 1.0);
-        addSphere(fallbackMumakil, 1.48, 0, 3.72, 2.35, elephantSkinMat, 16).scale.set(1.0, 1.08, 0.95);
-        addCyl(fallbackMumakil, 0.48, 0.36, 1.1, 0, 2.85, 3.45, elephantSkinMat, 12).rotation.x = 0.25;
-        addCyl(fallbackMumakil, 0.36, 0.26, 1.0, 0, 1.92, 3.72, elephantSkinMat, 12).rotation.x = 0.08;
-        for (const sx of [-0.88, 0.88]) {
-          const t1 = addCyl(fallbackMumakil, 0.14, 0.28, 2.2, sx, 2.95, 3.65, ivory, 12);
-          t1.rotation.x = 1.25; t1.rotation.z = -sx * 0.22;
-        }
-        addBox(fallbackMumakil, 2.8, 1.45, 3.2, 0, 5.05, -0.1, wood);
-        addBox(fallbackMumakil, 3.1, 0.24, 3.5, 0, 5.8, -0.1, redPaint);
-        addBox(fallbackMumakil, 1.9, 1.2, 2.0, 0, 6.45, -0.1, wood);
 
         g.userData = { legs, glbInst: null, isStaticCharger: true };
-        conectarModeloGLBConRespaldo(orc.glbKey || "olifante", glbSlot, fallbackMumakil, (inst) => {
+        conectarModeloGLBConRespaldo(mumakKey, glbSlot, fallbackMumakil, (inst) => {
           g.userData.glbInst = inst;
-        }, 1.0);
+        }, 1.0, Boolean(orc.isBoss));
         return finalizeEnemyGroup(g);
       }
 
@@ -2742,67 +2748,66 @@
       }
 
       if (role === "balrog") {
-        // NIVEL 1 BOSS · BALROG DE MORIA: modelos/Ballrog.fbx (animado con AnimationMixer + respaldo demoníaco)
+        // NIVEL 1 BOSS · BALROG DE MORIA: modelos/Ballrog.fbx (sin PointLight dinámica para evitar recompilar shaders al entrar/morir)
+        const balrogKey = orc.glbKey || "ballrog";
         const fallbackBalrog = new THREE.Group();
         g.add(fallbackBalrog);
         const glbSlot = new THREE.Group();
         glbSlot.visible = false;
         g.add(glbSlot);
 
-        const lavaMat = makeMat(0xff6b1a, 0.2, 0.1, 0xff5500, 2.0);
-        const flameMat = makeMat(0xffd166, 0.12, 0.0, 0xff8c1a, 2.2);
-        const hornMat = makeMat(0x281f1b, 0.6, 0.25);
-        const wingMat = makeMat(0x100a0c, 0.96);
-
-        const balrogLight = new THREE.PointLight(0xff6b22, 5.6, 26);
-        balrogLight.position.set(0, 3.8, 1.4);
-        g.add(balrogLight);
-
         const legs = [];
-        for (const sx of [-0.88, 0.88]) {
-          const leg = new THREE.Group();
-          leg.position.set(sx, 2.05, 0);
-          addCapsule(leg, 0.48, 0.95, 0, -0.55, 0.05, balrogBodyMat);
-          addCyl(leg, 0.42, 0.5, 0.95, 0, -1.5, 0.1, balrogBodyMat, 12);
-          fallbackBalrog.add(leg);
-          legs.push(leg);
+        let whip = null, leftWing = null, rightWing = null;
+        if (!modelosGLBCache[balrogKey]) {
+          const lavaMat = makeMat(0xff6b1a, 0.2, 0.1, 0xff5500, 2.0);
+          const flameMat = makeMat(0xffd166, 0.12, 0.0, 0xff8c1a, 2.2);
+          const hornMat = makeMat(0x281f1b, 0.6, 0.25);
+          const wingMat = makeMat(0x100a0c, 0.96);
+
+          for (const sx of [-0.88, 0.88]) {
+            const leg = new THREE.Group();
+            leg.position.set(sx, 2.05, 0);
+            addCapsule(leg, 0.48, 0.95, 0, -0.55, 0.05, balrogBodyMat);
+            addCyl(leg, 0.42, 0.5, 0.95, 0, -1.5, 0.1, balrogBodyMat, 12);
+            fallbackBalrog.add(leg);
+            legs.push(leg);
+          }
+          addCyl(fallbackBalrog, 1.45, 0.98, 2.35, 0, 3.15, 0, balrogBodyMat, 14);
+          for (const [fx, fy, fz, fh] of [[-0.9, 5.7, -0.4, 2.0], [0, 6.5, -0.5, 2.8], [0.9, 5.7, -0.4, 2.0]]) {
+            addCyl(fallbackBalrog, 0.04, 0.52, fh, fx, fy, fz, fx === 0 ? flameMat : lavaMat, 8);
+          }
+          addSphere(fallbackBalrog, 0.94, 0, 4.75, 0.35, makeMat(0x160f0d, 0.78), 14).scale.set(0.95, 1.05, 1.15);
+          for (const sx of [-1, 1]) {
+            addCyl(fallbackBalrog, 0.22, 0.34, 1.35, sx * 1.05, 5.2, 0.18, hornMat, 10).rotation.z = -sx * 1.05;
+          }
+          leftWing = new THREE.Group();
+          leftWing.position.set(-1.2, 4.1, -0.8);
+          addBox(leftWing, 4.6, 2.9, 0.2, -2.3, 0.2, -0.2, wingMat);
+          leftWing.rotation.y = 0.4;
+          fallbackBalrog.add(leftWing);
+          rightWing = new THREE.Group();
+          rightWing.position.set(1.2, 4.1, -0.8);
+          addBox(rightWing, 4.6, 2.9, 0.2, 2.3, 0.2, -0.2, wingMat);
+          rightWing.rotation.y = -0.4;
+          fallbackBalrog.add(rightWing);
+          whip = new THREE.Group();
+          whip.position.set(1.8, 2.85, 0.95);
+          for (let s = 0; s < 4; s++) {
+            addCapsule(whip, 0.16 - s * 0.02, 0.72, Math.sin(s * 0.9) * 0.35, 0, 0.4 + s * 0.85, s % 2 === 0 ? lavaMat : flameMat, Math.PI / 2, 0, 0);
+          }
+          fallbackBalrog.add(whip);
         }
-        addCyl(fallbackBalrog, 1.45, 0.98, 2.35, 0, 3.15, 0, balrogBodyMat, 16);
-        addSphere(fallbackBalrog, 0.72, -1.42, 4.05, 0, balrogBodyMat, 12);
-        addSphere(fallbackBalrog, 0.72, 1.42, 4.05, 0, balrogBodyMat, 12);
-        for (const [fx, fy, fz, fh] of [[-0.9, 5.7, -0.4, 2.0], [-0.4, 6.2, -0.5, 2.5], [0, 6.5, -0.5, 2.8], [0.4, 6.2, -0.5, 2.5], [0.9, 5.7, -0.4, 2.0]]) {
-          addCyl(fallbackBalrog, 0.04, 0.52, fh, fx, fy, fz, fx === 0 ? flameMat : lavaMat, 8);
-        }
-        addSphere(fallbackBalrog, 0.94, 0, 4.75, 0.35, makeMat(0x160f0d, 0.78), 16).scale.set(0.95, 1.05, 1.15);
-        for (const sx of [-1, 1]) {
-          addCyl(fallbackBalrog, 0.22, 0.34, 1.35, sx * 1.05, 5.2, 0.18, hornMat, 10).rotation.z = -sx * 1.05;
-        }
-        const leftWing = new THREE.Group();
-        leftWing.position.set(-1.2, 4.1, -0.8);
-        addBox(leftWing, 4.6, 2.9, 0.2, -2.3, 0.2, -0.2, wingMat);
-        leftWing.rotation.y = 0.4;
-        fallbackBalrog.add(leftWing);
-        const rightWing = new THREE.Group();
-        rightWing.position.set(1.2, 4.1, -0.8);
-        addBox(rightWing, 4.6, 2.9, 0.2, 2.3, 0.2, -0.2, wingMat);
-        rightWing.rotation.y = -0.4;
-        fallbackBalrog.add(rightWing);
-        const whip = new THREE.Group();
-        whip.position.set(1.8, 2.85, 0.95);
-        for (let s = 0; s < 5; s++) {
-          addCapsule(whip, 0.16 - s * 0.02, 0.72, Math.sin(s * 0.9) * 0.35, 0, 0.4 + s * 0.85, s % 2 === 0 ? lavaMat : flameMat, Math.PI / 2, 0, 0);
-        }
-        fallbackBalrog.add(whip);
 
         g.userData = { legs, whip, leftWing, rightWing, glbInst: null };
-        conectarModeloGLBConRespaldo(orc.glbKey || "ballrog", glbSlot, fallbackBalrog, (inst) => {
+        conectarModeloGLBConRespaldo(balrogKey, glbSlot, fallbackBalrog, (inst) => {
           g.userData.glbInst = inst;
-        }, 1.0);
+        }, 1.0, true);
         return finalizeEnemyGroup(g);
       }
 
       if (role === "sauron") {
-        // NIVEL 5 BOSS · SAURON, EL SEÑOR OSCURO: modelos/Sauron.fbx + modelos/Sauron_Maza.glb en mano derecha (con respaldo gótico)
+        // NIVEL 5 BOSS · SAURON, EL SEÑOR OSCURO: modelos/Sauron.fbx + modelos/Sauron_Maza.glb (sin PointLight dinámica)
+        const sauronKey = orc.glbKey || "sauron";
         const sauronRoot = new THREE.Group();
         sauronRoot.scale.set(1.48, 1.48, 1.48);
         g.add(sauronRoot);
@@ -2810,68 +2815,48 @@
         glbSlot.visible = false;
         g.add(glbSlot);
 
-        const darkIronMat = makeMat(0x14171d, 0.24, 0.92);
-        const flutedSteelMat = makeMat(0x252b35, 0.20, 0.94);
-        const emberCoreMat = makeMat(0xff5500, 0.15, 0.15, 0xff3b00, 2.2);
-        const oneRingMat = makeMat(0xffd700, 0.12, 0.98, 0xff9500, 2.0);
+        let leftLeg = null, rightLeg = null, weaponPivot = null;
+        if (!modelosGLBCache[sauronKey]) {
+          const darkIronMat = makeMat(0x14171d, 0.24, 0.92);
+          const flutedSteelMat = makeMat(0x252b35, 0.20, 0.94);
+          const emberCoreMat = makeMat(0xff5500, 0.15, 0.15, 0xff3b00, 2.2);
+          const oneRingMat = makeMat(0xffd700, 0.12, 0.98, 0xff9500, 2.0);
 
-        const sauronLight = new THREE.PointLight(0xff4500, 4.8, 22, 1.35);
-        sauronLight.position.set(0, 3.1, 0.8);
-        g.add(sauronLight);
+          leftLeg = addOrganicLeg(sauronRoot, -0.24, darkIronMat, flutedSteelMat);
+          rightLeg = addOrganicLeg(sauronRoot, 0.24, darkIronMat, flutedSteelMat);
+          addCyl(sauronRoot, 0.44, 0.58, 0.52, 0, 0.88, 0, darkIronMat, 12);
+          addCyl(sauronRoot, 0.54, 0.40, 1.06, 0, 1.44, 0, flutedSteelMat, 14);
+          addBox(sauronRoot, 0.24, 0.58, 0.08, 0, 1.46, 0.44, emberCoreMat);
+          addOrganicCloak(sauronRoot, 0.62, 1.05, 1.98, 1.72, wraithClothMat);
+          addBox(sauronRoot, 0.30, 0.46, 0.36, 0, 2.24, 0.14, flutedSteelMat);
+          addBox(sauronRoot, 0.24, 0.05, 0.08, 0, 2.28, 0.33, emberCoreMat);
+          addCyl(sauronRoot, 0.015, 0.11, 1.08, 0, 2.94, 0.14, flutedSteelMat, 6);
 
-        const leftLeg = addOrganicLeg(sauronRoot, -0.24, darkIronMat, flutedSteelMat);
-        const rightLeg = addOrganicLeg(sauronRoot, 0.24, darkIronMat, flutedSteelMat);
-
-        addCyl(sauronRoot, 0.44, 0.58, 0.52, 0, 0.88, 0, darkIronMat, 14);
-        addCyl(sauronRoot, 0.54, 0.40, 1.06, 0, 1.44, 0, flutedSteelMat, 16);
-        addBox(sauronRoot, 0.24, 0.58, 0.08, 0, 1.46, 0.44, emberCoreMat);
-        addOrganicCloak(sauronRoot, 0.62, 1.05, 1.98, 1.72, wraithClothMat);
-
-        for (const sx of [-1, 1]) {
-          addSphere(sauronRoot, 0.30, sx * 0.56, 1.82, 0.02, flutedSteelMat, 12);
-          addCyl(sauronRoot, 0.015, 0.08, 0.46, sx * 0.66, 2.12, 0.02, flutedSteelMat, 6).rotation.z = -sx * 0.32;
+          weaponPivot = new THREE.Group();
+          weaponPivot.position.set(0.62, 1.66, 0.14);
+          sauronRoot.add(weaponPivot);
+          const oneRing = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.024, 8, 14), oneRingMat);
+          oneRing.position.set(0, -0.10, 0.40);
+          weaponPivot.add(oneRing);
+          addCyl(weaponPivot, 0.05, 0.06, 2.15, 0, -0.10, 1.05, darkIronMat, 8).rotation.x = Math.PI / 2;
+          addSphere(weaponPivot, 0.22, 0, -0.10, 1.88, emberCoreMat, 8);
         }
-        addCyl(sauronRoot, 0.26, 0.32, 0.52, 0, 2.22, 0.02, darkIronMat, 12);
-        addBox(sauronRoot, 0.30, 0.46, 0.36, 0, 2.24, 0.14, flutedSteelMat);
-        addBox(sauronRoot, 0.24, 0.05, 0.08, 0, 2.28, 0.33, emberCoreMat);
-        addCyl(sauronRoot, 0.015, 0.11, 1.08, 0, 2.94, 0.14, flutedSteelMat, 6);
-        for (const [cx, cz, ch, tilt] of [
-          [-0.16, 0.12, 0.76, 0.12], [0.16, 0.12, 0.76, -0.12],
-          [-0.26, 0.02, 0.68, 0.22], [0.26, 0.02, 0.68, -0.22]
-        ]) {
-          addCyl(sauronRoot, 0.012, 0.075, ch, cx, 2.66, cz, flutedSteelMat, 6).rotation.z = tilt;
-        }
-        addCapsule(sauronRoot, 0.15, 0.50, -0.62, 1.50, 0.12, darkIronMat, 0.28, 0, 0.14);
-
-        const weaponPivot = new THREE.Group();
-        weaponPivot.position.set(0.62, 1.66, 0.14);
-        sauronRoot.add(weaponPivot);
-        addCapsule(weaponPivot, 0.16, 0.44, 0, -0.10, 0.18, flutedSteelMat, Math.PI / 2, 0, 0);
-        const oneRing = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.024, 8, 16), oneRingMat);
-        oneRing.position.set(0, -0.10, 0.40);
-        weaponPivot.add(oneRing);
-        addCyl(weaponPivot, 0.05, 0.06, 2.15, 0, -0.10, 1.05, darkIronMat, 10).rotation.x = Math.PI / 2;
-        addSphere(weaponPivot, 0.22, 0, -0.10, 1.88, emberCoreMat, 10);
 
         g.userData = { leftLeg, rightLeg, weaponPivot, glbInst: null };
-        conectarModeloGLBConRespaldo(orc.glbKey || "sauron", glbSlot, sauronRoot, (inst) => {
+        conectarModeloGLBConRespaldo(sauronKey, glbSlot, sauronRoot, (inst) => {
           g.userData.glbInst = inst;
-        }, 1.0);
+        }, 1.0, true);
         return finalizeEnemyGroup(g);
       }
 
       if (role === "witch_king" || role === "orthanc_specter" || role === "wraith") {
-        // EL REY BRUJO (rey brujo.glb) Y EL ESPECTRO DE ORTHANC (espectro.glb, flotante y oscuro) CON RESPALDO GEOMÉTRICO
+        // EL REY BRUJO Y EL ESPECTRO DE ORTHANC (sin PointLight dinámica)
         const isOrthancSpecter = role === "orthanc_specter";
-        const darkSteel = makeMat(0x3a434d, 0.3, 0.88);
-        const morgulBlade = isOrthancSpecter
-          ? makeMat(0xc4b5fd, 0.16, 0.88, 0x7c3aed, 1.55)
-          : makeMat(0xb8fff0, 0.18, 0.88, 0x40c097, 1.2);
-        const crownMat = makeMat(0x9aa8b8, 0.22, 0.92);
+        const wraithGlbKey = orc.glbKey || (role === "witch_king" ? "rey_brujo" : "espectro");
 
         const rider = new THREE.Group();
         if (isOrthancSpecter) {
-          rider.position.y = 0.32; // Flota visiblemente sobre las losas de mármol
+          rider.position.y = 0.32;
           const darkHalo = new THREE.Mesh(
             new THREE.RingGeometry(0.55, 1.38, 24),
             new THREE.MeshBasicMaterial({ color: 0x2e1a47, side: THREE.DoubleSide, transparent: true, opacity: 0.62, depthWrite: false })
@@ -2888,44 +2873,39 @@
         glbSlot.visible = false;
         rider.add(glbSlot);
 
-        // Figura geométrica de respaldo por si rey brujo.glb o espectro.glb tarda o falla al cargar
-        addCyl(fallbackWraith, 0.44, 0.86, 2.05, 0, 1.08, 0, wraithClothMat, 14);
-        addOrganicCloak(fallbackWraith, 0.58, 0.94, 1.92, 1.15, wraithClothMat);
-        addSphere(fallbackWraith, 0.48, 0, 2.34, -0.05, wraithClothMat, 14).scale.set(0.95, 1.15, 1.15);
-        addSphere(fallbackWraith, 0.28, 0, 2.32, 0.28, makeMat(0x000000, 1.0, 0.0), 12);
-        if (role === "witch_king") {
-          addCyl(fallbackWraith, 0.03, 0.16, 1.35, 0, 3.05, 0.08, crownMat, 8);
-          for (const cx of [-0.26, -0.14, 0.14, 0.26]) {
-            addCyl(fallbackWraith, 0.02, 0.09, 0.82, cx, 2.82, 0.12, crownMat, 6);
+        let weaponPivot = null;
+        if (!modelosGLBCache[wraithGlbKey]) {
+          const darkSteel = makeMat(0x3a434d, 0.3, 0.88);
+          const morgulBlade = isOrthancSpecter
+            ? makeMat(0xc4b5fd, 0.16, 0.88, 0x7c3aed, 1.55)
+            : makeMat(0xb8fff0, 0.18, 0.88, 0x40c097, 1.2);
+          const crownMat = makeMat(0x9aa8b8, 0.22, 0.92);
+          addCyl(fallbackWraith, 0.44, 0.86, 2.05, 0, 1.08, 0, wraithClothMat, 12);
+          addOrganicCloak(fallbackWraith, 0.58, 0.94, 1.92, 1.15, wraithClothMat);
+          addSphere(fallbackWraith, 0.48, 0, 2.34, -0.05, wraithClothMat, 12).scale.set(0.95, 1.15, 1.15);
+          if (role === "witch_king") {
+            addCyl(fallbackWraith, 0.03, 0.16, 1.35, 0, 3.05, 0.08, crownMat, 8);
           }
-        }
-        addCapsule(fallbackWraith, 0.16, 0.45, -0.58, 1.5, 0.2, darkSteel, 0.5, 0, 0.15);
-        const weaponPivot = new THREE.Group();
-        weaponPivot.position.set(0.58, 1.7, 0.15);
-        addCapsule(weaponPivot, 0.16, 0.38, 0, -0.1, 0.12, darkSteel, Math.PI / 2, 0, 0);
-        addCyl(weaponPivot, 0.04, 0.04, 0.72, 0, -0.1, 0.36, darkSteel, 8).rotation.z = Math.PI / 2;
-        addBox(weaponPivot, 0.12, 0.05, 2.35, 0, -0.1, 1.55, morgulBlade);
-        fallbackWraith.add(weaponPivot);
-
-        if (role === "witch_king" || isOrthancSpecter || orc.isBoss) {
-          const bossLight = new THREE.PointLight(isOrthancSpecter ? 0x7c4dff : 0x5ef2d6, 3.9, 18, 1.4);
-          bossLight.position.set(0, 2.4, 0.6);
-          g.add(bossLight);
+          weaponPivot = new THREE.Group();
+          weaponPivot.position.set(0.58, 1.7, 0.15);
+          addBox(weaponPivot, 0.12, 0.05, 2.35, 0, -0.1, 1.55, morgulBlade);
+          fallbackWraith.add(weaponPivot);
         }
 
-        const wraithGlbKey = orc.glbKey || (role === "witch_king" ? "rey_brujo" : "espectro");
         g.userData = { horse: null, rider, weaponPivot, glbInst: null, isFloatingBoss: true };
         conectarModeloGLBConRespaldo(
           wraithGlbKey,
           glbSlot,
           fallbackWraith,
           (inst) => { g.userData.glbInst = inst; },
-          1.0
+          1.0,
+          Boolean(orc.isBoss)
         );
         return finalizeEnemyGroup(g);
       }
 
       // ENEMIGOS Y JEFES FBX (Orco_Moria.fbx, Uruk.fbx, Uruk_Hai.fbx, Lurtz.fbx, Troll.fbx, Orco.fbx, Capitan_Orco.fbx)
+      // Si el modelo ya está en caché, clona directamente sin construir las texturas <canvas> de respaldo (0 ms de tirón al abrir Sala 2)
       const isTrollEnemy = role === "troll" || role === "brute" || role === "cave_troll";
       const isLurtzBoss = role === "lurtz";
       const glbEnemyKey = orc.glbKey || (isTrollEnemy ? "troll" : (isLurtzBoss ? "lurtz" : (role === "black_guard" ? "capitan_orco" : "orco")));
@@ -2936,69 +2916,40 @@
       glbEnemySlot.visible = false;
       g.add(glbEnemySlot);
 
-      const pal = {
-        moria:     { skin: "#4f6148", armor: 0x2a2723, helm: 0x1e221d, eye: "#ff3b2f" },
-        isengard:  { skin: "#5c2e26", armor: 0x1a1d22, helm: 0x262c34, eye: "#ffaa2b" },
-        siege:     { skin: "#5a645c", armor: 0x2d353e, helm: 0x45505c, eye: "#ff4040" },
-        helm_uruk: { skin: "#4f251f", armor: 0x1c2128, helm: 0x2d3540, eye: "#ff5c2b" },
-        barad_dur: { skin: "#383c36", armor: 0x121419, helm: 0x1c1f26, eye: "#ff4500" }
-      }[orc.faction] || { skin: "#4f6148", armor: 0x2a2723, helm: 0x1e221d, eye: "#ff3b2f" };
+      let leftLeg = null, rightLeg = null, weaponPivot = null;
+      if (!modelosGLBCache[glbEnemyKey]) {
+        const pal = {
+          moria:     { skin: 0x4f6148, armor: 0x2a2723, helm: 0x1e221d },
+          isengard:  { skin: 0x5c2e26, armor: 0x1a1d22, helm: 0x262c34 },
+          siege:     { skin: 0x5a645c, armor: 0x2d353e, helm: 0x45505c },
+          helm_uruk: { skin: 0x4f251f, armor: 0x1c2128, helm: 0x2d3540 },
+          barad_dur: { skin: 0x383c36, armor: 0x121419, helm: 0x1c1f26 }
+        }[orc.faction] || { skin: 0x4f6148, armor: 0x2a2723, helm: 0x1e221d };
 
-      const isUrukBuild = orc.faction === "isengard" || orc.faction === "helm_uruk" || orc.faction === "barad_dur";
-      const fbScale = role === "cave_troll" ? 1.95 : (isTrollEnemy ? 1.58 : (isLurtzBoss ? 1.42 : (role === "black_guard" ? 1.22 : (isUrukBuild ? 1.16 : 1.02))));
-      fallbackOrc.scale.set(fbScale, fbScale, fbScale);
+        const isUrukBuild = orc.faction === "isengard" || orc.faction === "helm_uruk" || orc.faction === "barad_dur";
+        const fbScale = role === "cave_troll" ? 1.95 : (isTrollEnemy ? 1.58 : (isLurtzBoss ? 1.42 : (role === "black_guard" ? 1.22 : (isUrukBuild ? 1.16 : 1.02))));
+        fallbackOrc.scale.set(fbScale, fbScale, fbScale);
 
-      const skinHex = parseInt(pal.skin.slice(1), 16);
-      const skinMat = makeMat(skinHex, 0.82);
-      const hexStrArm = "#" + pal.armor.toString(16).padStart(6, "0");
-      const armorMat = makeLeatherMaterial(hexStrArm, "#0d0d0f", "#454952", 2, 2, true);
-      const helmMat = makeMat(pal.helm, 0.30, 0.82);
+        const skinMat = makeMat(pal.skin, 0.82);
+        const armorMat = makeMat(pal.armor, 0.65, 0.35);
+        const helmMat = makeMat(pal.helm, 0.30, 0.82);
 
-      const leftLeg = addOrganicLeg(fallbackOrc, -0.22, skinMat, aragornBracerMat);
-      const rightLeg = addOrganicLeg(fallbackOrc, 0.22, skinMat, aragornBracerMat);
+        leftLeg = addOrganicLeg(fallbackOrc, -0.22, skinMat, aragornBracerMat);
+        rightLeg = addOrganicLeg(fallbackOrc, 0.22, skinMat, aragornBracerMat);
+        addCyl(fallbackOrc, 0.49, 0.39, 1.02, 0, 1.38, 0, armorMat, 10);
+        addSphere(fallbackOrc, 0.36, 0, 2.18, 0, skinMat, 10);
+        addSphere(fallbackOrc, 0.38, 0, 2.26, -0.02, helmMat, 10).scale.set(1.04, 0.75, 1.08);
 
-      addCyl(fallbackOrc, 0.42, 0.48, 0.3, 0, 0.92, 0, chainmailMat, 14);
-      const torso = addCyl(fallbackOrc, 0.49, 0.39, 0.98, 0, 1.38, 0, armorMat, 16);
-      if (!isUrukBuild) torso.rotation.x = 0.16;
-      addSphere(fallbackOrc, 0.25, -0.48, 1.72, 0.04, helmMat, 12);
-      addSphere(fallbackOrc, 0.25, 0.48, 1.72, 0.04, helmMat, 12);
-
-      if (orc.faction === "isengard") {
-        // Marca de la Mano Blanca de Saruman
-        addBox(fallbackOrc, 0.34, 0.36, 0.08, 0, 1.44, 0.44, makeMat(0xf0f4f8, 0.5));
-        addBox(fallbackOrc, 0.1, 0.36, 0.62, 0, 2.52, 0.14, helmMat);
-      } else if ((orc.faction === "siege" || role === "black_guard") && role !== "archer") {
-        // Escudo pesado de asedio o escudo negro de Barad-dûr
-        const shieldHex = role === "black_guard" ? 0x161920 : 0x4b5763;
-        addBox(fallbackOrc, 0.14, 0.98, 0.74, -0.62, 1.32, 0.22, makeMat(shieldHex, 0.32, 0.80));
-      } else if (role === "berserker") {
-        addBox(fallbackOrc, 0.12, 0.42, 0.66, 0, 2.54, 0.12, makeMat(0x8c1d18, 0.45, 0.55));
-      }
-
-      addSculptedHead(fallbackOrc, 2.12, { skin: pal.skin, brow: "#161412", eye: pal.eye, beard: "#1b1d19" }, 0.98);
-      addSphere(fallbackOrc, 0.38, 0, 2.26, -0.02, helmMat, 12).scale.set(1.04, 0.75, 1.08);
-      if (orc.faction === "barad_dur" || isTrollEnemy) {
-        addCyl(fallbackOrc, 0.02, 0.09, 0.48, -0.32, 2.5, 0.06, makeMat(0xd8d0b8), 8).rotation.z = 0.55;
-        addCyl(fallbackOrc, 0.02, 0.09, 0.48, 0.32, 2.5, 0.06, makeMat(0xd8d0b8), 8).rotation.z = -0.55;
-      }
-
-      addCapsule(fallbackOrc, 0.15, 0.45, -0.56, 1.4, 0.08, skinMat, 0.2, 0, 0.12);
-      const weaponPivot = new THREE.Group();
-      weaponPivot.position.set(0.56, 1.54, 0.14);
-      fallbackOrc.add(weaponPivot);
-      addCapsule(weaponPivot, 0.14, 0.36, 0, -0.1, 0.14, skinMat, Math.PI / 2, 0, 0);
-      if (role === "archer") {
-        const obow = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.045, 8, 14, Math.PI), makeMat(0x6b3e22));
-        obow.rotation.z = -Math.PI / 2; obow.position.set(0, -0.1, 0.56);
-        weaponPivot.add(obow);
-      } else {
+        weaponPivot = new THREE.Group();
+        weaponPivot.position.set(0.56, 1.54, 0.14);
+        fallbackOrc.add(weaponPivot);
         addBox(weaponPivot, 0.15, 0.12, 1.65, 0, -0.1, 0.88, makeMat(0x9aa5b1, 0.3, 0.82));
       }
 
       g.userData = { leftLeg, rightLeg, weaponPivot, glbInst: null };
       conectarModeloGLBConRespaldo(glbEnemyKey, glbEnemySlot, fallbackOrc, (inst) => {
         g.userData.glbInst = inst;
-      }, 1.0);
+      }, 1.0, Boolean(orc.isBoss));
       return finalizeEnemyGroup(g);
     }
 
@@ -3352,7 +3303,7 @@
       const destino = hueso || modeloPersonaje;
       destino.add(contenedorArma);
 
-      asegurarArmaCargada(claveArma).then((datosArma) => {
+      const montarMallaArma = (datosArma) => {
         if (!datosArma || !contenedorArma.parent) return;
         const cfg = datosArma.cfg;
         const clonArma = datosArma.template.clone(true);
@@ -3384,7 +3335,14 @@
         clearGroup(contenedorArma);
         contenedorArma.add(clonArma);
         if (onAcoplada) onAcoplada(contenedorArma, hueso);
-      });
+      };
+
+      // Si el arma ya está en caché, la acopla de forma síncrona (lista de inmediato para renderer.compile)
+      if (armas3DCache[claveArma]) {
+        montarMallaArma(armas3DCache[claveArma]);
+      } else {
+        asegurarArmaCargada(claveArma).then(montarMallaArma);
+      }
 
       return contenedorArma;
     }
@@ -3398,6 +3356,7 @@
       if (promesasModelos3D[clave]) return promesasModelos3D[clave];
       const cfg = AJUSTES_MODELOS.aragorn;
 
+      // Descarga los 3 FBX de Aragorn y sus 2 armas (.glb) en paralelo total (Promise.all) y los guarda en caché permanente
       promesasModelos3D[clave] = Promise.all([
         cargarArchivo3DPromesa(cfg.ruta, "fbx").catch((e) => {
           console.warn(`[El Rey de Gondor] Aviso al cargar "${cfg.ruta}":`, e);
@@ -3410,7 +3369,9 @@
         cargarArchivo3DPromesa(cfg.rutaAnimArco, "fbx").catch((e) => {
           console.warn(`[El Rey de Gondor] Aviso al cargar "${cfg.rutaAnimArco}":`, e);
           return null;
-        })
+        }),
+        asegurarArmaCargada("espada_aragorn"),
+        asegurarArmaCargada("arco")
       ]).then(([resCorrer, resEspada, resArco]) => {
         delete promesasModelos3D[clave];
         if (!resCorrer && !resEspada && !resArco) {
@@ -3460,11 +3421,7 @@
           ...metricas
         };
 
-        // Precarga las dos armas de Aragorn (Espada_Aragorn.glb y Arco.glb)
-        asegurarArmaCargada("espada_aragorn");
-        asegurarArmaCargada("arco");
-
-        console.log(`[El Rey de Gondor] Aragorn FBX listo con ${clips.length} animaciones (correr, espada, arco).`);
+        console.log(`[El Rey de Gondor] Aragorn FBX y armas en caché con ${clips.length} animaciones (correr, espada, arco).`);
         notificarContenedoresPendientes(clave);
         return modelosGLBCache[clave];
       });
@@ -3479,9 +3436,16 @@
       if (modelosGLBCache[clave]) return Promise.resolve(modelosGLBCache[clave]);
       if (promesasModelos3D[clave]) return promesasModelos3D[clave];
 
-      const nivelAlIniciar = nivelModelosActivo;
-      promesasModelos3D[clave] = cargarArchivo3DPromesa(cfg.ruta, cfg.tipo || "fbx", cfg.rutaAlternativa || null)
-        .then(async (res) => {
+      // Carga en paralelo el personaje (.fbx/.glb) y sus armas para no esperar en serie
+      const promArmas = [];
+      if (cfg.armaDerecha) promArmas.push(asegurarArmaCargada(cfg.armaDerecha));
+      if (cfg.armaIzquierda) promArmas.push(asegurarArmaCargada(cfg.armaIzquierda));
+
+      promesasModelos3D[clave] = Promise.all([
+        cargarArchivo3DPromesa(cfg.ruta, cfg.tipo || "fbx", cfg.rutaAlternativa || null),
+        ...promArmas
+      ])
+        .then(async ([res]) => {
           delete promesasModelos3D[clave];
           let escena = res.scene;
           const animsOriginales = (res.animations || []).map((c) => estabilizarClipMixamoInPlace(c));
@@ -3504,18 +3468,11 @@
             }
           }
 
-          // Si el jugador cambió de nivel mientras terminaba la descarga, libera de inmediato para no acumular RAM
-          const esCompaneroActivo = Boolean(companion && companion.id === clave);
-          const listaNivelActual = MODELOS_POR_NIVEL[nivelModelosActivo] || [];
-          if (nivelAlIniciar !== nivelModelosActivo && !esCompaneroActivo && !listaNivelActual.includes(clave)) {
-            liberarEscenaCompletaGPU(escena);
-            return null;
-          }
-
           const hasSkin = prepararMallasModelo(escena, false);
           const metricas = calcularCajaPersonaje(escena, cfg);
           marcarActivoCompartido(escena);
 
+          // Se conserva en caché en memoria para no volver a descargar ni parsear modelos/animaciones ya cargados
           modelosGLBCache[clave] = {
             scene: escena,
             animations: animsOriginales,
@@ -3523,10 +3480,7 @@
             ...metricas
           };
 
-          if (cfg.armaDerecha) asegurarArmaCargada(cfg.armaDerecha);
-          if (cfg.armaIzquierda) asegurarArmaCargada(cfg.armaIzquierda);
-
-          console.log(`[El Rey de Gondor] Modelo "${cfg.ruta}" cargado bajo demanda (${animsOriginales.length} clips).`);
+          console.log(`[El Rey de Gondor] Modelo "${cfg.ruta}" en caché (${animsOriginales.length} clips).`);
           notificarContenedoresPendientes(clave);
           return modelosGLBCache[clave];
         })
@@ -3553,7 +3507,7 @@
       setPend.clear();
     }
 
-    // Carga únicamente los modelos del nivel indicado y libera con .dispose() los de niveles anteriores
+    // Carga en paralelo (Promise.all) todos los modelos y armas del nivel (Sala 1, Sala 2 y Jefe) manteniendo la caché en memoria
     function gestionarModelosBajoDemandaNivel(nivelId) {
       nivelModelosActivo = nivelId;
       const clavesRequeridas = new Set(["aragorn", ...(MODELOS_POR_NIVEL[nivelId] || [])]);
@@ -3572,43 +3526,30 @@
         if (cComp.armaIzquierda) armasRequeridas.add(cComp.armaIzquierda);
       }
 
-      // Libera memoria GPU (.dispose()) de personajes de niveles anteriores
-      for (const claveCache of Object.keys(modelosGLBCache)) {
-        if (!clavesRequeridas.has(claveCache)) {
-          const viejo = modelosGLBCache[claveCache];
-          if (viejo && viejo.scene) liberarEscenaCompletaGPU(viejo.scene);
-          delete modelosGLBCache[claveCache];
-          if (contenedoresPendientesGLB[claveCache]) contenedoresPendientesGLB[claveCache].clear();
-        }
+      const promesas = [cargarAragornUnicoFBX()];
+      for (const claveArma of armasRequeridas) {
+        promesas.push(asegurarArmaCargada(claveArma));
       }
-      // Libera memoria GPU (.dispose()) de armas de niveles anteriores
-      for (const claveArma of Object.keys(armas3DCache)) {
-        if (!armasRequeridas.has(claveArma)) {
-          const viejaArma = armas3DCache[claveArma];
-          if (viejaArma && viejaArma.template) liberarEscenaCompletaGPU(viejaArma.template);
-          delete armas3DCache[claveArma];
-        }
-      }
-
-      // Inicia carga bajo demanda de Aragorn + solo los modelos del nivel actual
-      cargarAragornUnicoFBX();
-      for (const claveNivel of (MODELOS_POR_NIVEL[nivelId] || [])) {
+      for (const claveNivel of clavesRequeridas) {
+        if (claveNivel === "aragorn") continue;
         const cfg = AJUSTES_MODELOS[claveNivel];
-        if (cfg && cfg.esArma) asegurarArmaCargada(claveNivel);
-        else asegurarModeloPersonajeCargado(claveNivel);
+        if (cfg && cfg.esArma) promesas.push(asegurarArmaCargada(claveNivel));
+        else promesas.push(asegurarModeloPersonajeCargado(claveNivel));
       }
+      return Promise.all(promesas);
     }
 
-    function crearInstanciaClonadaGLB(clave, extraScale = 1.0) {
+    function crearInstanciaClonadaGLB(clave, extraScale = 1.0, proyectarSombra = false) {
       const datos = modelosGLBCache[clave];
       const cfg = AJUSTES_MODELOS[clave];
       if (!datos || !cfg) return null;
 
       // Clona con SkeletonUtils.clone() para personajes animados .fbx sin romper esqueletos ni duplicar geometría en GPU
       const clon = datos.hasSkin ? SkeletonUtils.clone(datos.scene) : datos.scene.clone(true);
+      const castShadowActivo = Boolean(clave === "aragorn" || proyectarSombra);
       clon.traverse((nodo) => {
         if (nodo.isMesh) {
-          nodo.castShadow = true;
+          nodo.castShadow = castShadowActivo;
           nodo.receiveShadow = true;
           nodo.frustumCulled = false;
         }
@@ -3632,7 +3573,7 @@
       const animPivot = new THREE.Group();
       animPivot.add(ajustePivot);
 
-      // Acopla automáticamente las armas configuradas a los huesos RightHand / LeftHand del personaje
+      // Acopla desde el inicio ambas armas a los huesos RightHand / LeftHand (para alternar solo .visible sin clonar al vuelo)
       let armaDerechaObj = null;
       let armaIzquierdaObj = null;
       if (cfg.armaDerecha) {
@@ -3652,25 +3593,34 @@
         const clips = datos.animations;
 
         if (clave === "aragorn") {
-          // Controlador específico para las 3 animaciones Mixamo de Aragorn (correr, espada, arco)
-          const clipMap = {
-            correr: datos.clipCorrer || clips[0],
-            espada: datos.clipEspada || clips[0],
-            arco: datos.clipArco || clips[0]
+          // Prepara y calienta desde el inicio los 3 AnimationAction (correr, espada, arco) para que cambiar de arma solo haga visible + crossFadeTo
+          const actionMap = {
+            correr: (datos.clipCorrer || clips[0]) ? mixer.clipAction(datos.clipCorrer || clips[0]) : null,
+            espada: (datos.clipEspada || clips[0]) ? mixer.clipAction(datos.clipEspada || clips[0]) : null,
+            arco: (datos.clipArco || clips[0]) ? mixer.clipAction(datos.clipArco || clips[0]) : null
           };
+          for (const k of ["espada", "arco", "correr"]) {
+            const act = actionMap[k];
+            if (act) {
+              act.play();
+              mixer.update(0.001);
+              act.stop();
+            }
+          }
+
           let activeAction = null;
           let activeKind = null;
           playClip = (kind, timeScale = 1.0) => {
             if (kind === "idle") {
-              const baseClip = clipMap.correr;
-              if (!baseClip) return;
-              const idleAct = mixer.clipAction(baseClip);
+              const idleAct = actionMap.correr;
+              if (!idleAct) return;
               if (activeKind !== "idle") {
                 if (activeAction && activeAction !== idleAct) {
-                  idleAct.reset().play();
+                  idleAct.enabled = true;
+                  idleAct.play();
                   activeAction.crossFadeTo(idleAct, 0.16, false);
                 } else if (!activeAction) {
-                  idleAct.play();
+                  idleAct.reset().play();
                 }
                 activeAction = idleAct;
                 activeKind = "idle";
@@ -3678,11 +3628,11 @@
               idleAct.timeScale = 0; // Postura firme sin correr en el sitio cuando Aragorn está quieto
               return;
             }
-            const targetClip = clipMap[kind] || clips[0];
-            if (!targetClip) return;
-            const nextAction = mixer.clipAction(targetClip);
+            const nextAction = actionMap[kind] || actionMap.correr;
+            if (!nextAction) return;
             nextAction.timeScale = timeScale;
             if (activeKind === kind) return;
+            nextAction.enabled = true;
             nextAction.reset().play();
             if (activeAction && activeAction !== nextAction) {
               activeAction.crossFadeTo(nextAction, 0.14, false);
@@ -3691,14 +3641,14 @@
             activeKind = kind;
           };
           playClip("correr", 1.0);
-          mixer.update(0.05);
+          mixer.update(0.001);
           playClip("idle", 0);
         } else {
-          // Enemigos, Bosses y Compañeros .fbx: reproduce automáticamente animations[0] en bucle con AnimationMixer
+          // Enemigos, Bosses y Compañeros .fbx: reproduce automáticamente animations[0] en bucle con AnimationMixer ya calentado
           const mainClip = clips[0];
           const mainAction = mixer.clipAction(mainClip);
           mainAction.play();
-          mixer.update(Math.random() * 0.75);
+          mixer.update(0.001 + Math.random() * 0.65);
           playClip = (kind, timeScale = 1.0) => {
             mainAction.timeScale = timeScale;
           };
@@ -3717,8 +3667,8 @@
       };
     }
 
-    function conectarModeloGLBConRespaldo(clave, slotGroup, fallbackGroup, onApplied = null, extraScale = 1.0) {
-      const entry = { slotGroup, fallbackGroup, onApplied, extraScale };
+    function conectarModeloGLBConRespaldo(clave, slotGroup, fallbackGroup, onApplied = null, extraScale = 1.0, proyectarSombra = false) {
+      const entry = { slotGroup, fallbackGroup, onApplied, extraScale, proyectarSombra };
       if (modelosGLBCache[clave]) {
         aplicarEntradaGLB(clave, entry);
       } else {
@@ -3730,7 +3680,7 @@
     }
 
     function aplicarEntradaGLB(clave, entry) {
-      const inst = crearInstanciaClonadaGLB(clave, entry.extraScale || 1.0);
+      const inst = crearInstanciaClonadaGLB(clave, entry.extraScale || 1.0, Boolean(entry.proyectarSombra));
       if (!inst) return;
       clearGroup(entry.slotGroup);
       entry.slotGroup.add(inst.root);
@@ -3848,12 +3798,33 @@
       roomDoorBars = [];
     }
 
+    const sharedWoodPlankMat = makeLeatherMaterial("#593a20", "#2e1c0e", "#785130", 2, 2, true);
+    marcarActivoCompartido(sharedWoodPlankMat);
+    const sharedLavaFloorTex = makeProceduralTexture("#ffffff", "#170d0a", "#ff5912", "lava", 26, 26);
+    const sharedLavaBumpTex = makeProceduralTexture("#808080", "#181818", "#f0f0f0", "lava", 26, 26);
+    sharedLavaBumpTex.colorSpace = THREE.NoColorSpace;
+    sharedLavaFloorTex.userData = { sharedAsset: true };
+    sharedLavaBumpTex.userData = { sharedAsset: true };
+    marcarActivoCompartido(CONTACT_SHADOW_GEO);
+    const sharedTorchHaloGeo = new THREE.SphereGeometry(0.66, 8, 8);
+    marcarActivoCompartido(sharedTorchHaloGeo);
+
+    // Sustituye PointLight por halo emisivo/aditivo compartido en antorchas y braseros (0 luces dinámicas añadidas/quitadas)
     function addBiomePointLight(x, y, z, colorHex = 0xff8c29, baseInt = 5.4, distance = 32, phase = 0) {
-      const pl = new THREE.PointLight(colorHex, baseInt, distance, 1.35);
-      pl.position.set(x, y, z);
-      grupoEscenario.add(pl);
-      torchLights.push({ light: pl, baseInt, phase });
-      return pl;
+      const haloMat = new THREE.MeshBasicMaterial({
+        color: colorHex,
+        transparent: true,
+        opacity: 0.34,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      const halo = new THREE.Mesh(sharedTorchHaloGeo, haloMat);
+      halo.position.set(x, y - 0.22, z);
+      halo.castShadow = false;
+      halo.receiveShadow = false;
+      grupoEscenario.add(halo);
+      torchLights.push({ mesh: halo, mat: haloMat, baseOpacity: 0.34, phase });
+      return halo;
     }
 
     // Actualiza el aspecto de la Puerta de Niebla de la Sala 3 (roja/oscura con rastrillo cuando está sellada, dorada brillante al despejar la Sala 2)
@@ -3975,8 +3946,7 @@
       heroLight.color.setHex(biomeAtmos.heroCol);
       heroLight.intensity = biomeAtmos.heroInt;
 
-      if (skyDomeMat.map) skyDomeMat.map.dispose();
-      skyDomeMat.map = createPaintedSkyTexture(level.id);
+      skyDomeMat.map = paintedSkyTexCache[level.id] || createPaintedSkyTexture(level.id);
       skyDomeMat.needsUpdate = true;
       horizonRingMat.color.setHex(biomeAtmos.horizon);
       horizonRing.visible = biomeAtmos.showHorizonRing;
@@ -4090,11 +4060,8 @@
           bumpScale: 0.085, roughnessMap: sharedRuinsGroundTexSet.roughnessMap, roughness: 0.54, metalness: 0.14
         });
       } else {
-        const lavaFloorTex = makeProceduralTexture("#ffffff", "#170d0a", "#ff5912", "lava", 26, 26);
-        const lavaBumpTex = makeProceduralTexture("#808080", "#181818", "#f0f0f0", "lava", 26, 26);
-        lavaBumpTex.colorSpace = THREE.NoColorSpace;
         terrainMat = new THREE.MeshStandardMaterial({
-          vertexColors: true, map: lavaFloorTex, bumpMap: lavaBumpTex, bumpScale: 0.085, roughness: 0.88, metalness: 0.08
+          vertexColors: true, map: sharedLavaFloorTex, bumpMap: sharedLavaBumpTex, bumpScale: 0.085, roughness: 0.88, metalness: 0.08
         });
       }
       const terrainMesh = new THREE.Mesh(terrGeo, terrainMat);
@@ -4131,7 +4098,7 @@
       const mossyCapMat = new THREE.MeshStandardMaterial({
         color: level.rockHex, roughness: 0.88, metalness: 0.04, flatShading: true
       });
-      const woodPlankMat = makeLeatherMaterial("#593a20", "#2e1c0e", "#785130", 2, 2, true);
+      const woodPlankMat = sharedWoodPlankMat;
       const darkIronMat = makeMat(0x20232a, 0.36, 0.82);
       const obsidianMat = makeMat(0x111318, 0.22, 0.78);
       const outerFlameMat = makeMat(0xff7b1a, 0.2, 0, 0xff5500, 2.2);
@@ -5029,14 +4996,11 @@
         const water = addCyl(roomShrineMesh, 0.06, 0.34, 1.15, 0, 0.68, 0, makeMat(0xffe680, 0.12, 0.1, 0xffcc33, 2.4), 8);
         const graceBeam = new THREE.Mesh(
           new THREE.CylinderGeometry(0.10, 0.52, 8.5, 12, 1, true),
-          new THREE.MeshBasicMaterial({ color: 0xffe58f, transparent: true, opacity: 0.30, side: THREE.DoubleSide, depthWrite: false })
+          new THREE.MeshBasicMaterial({ color: 0xffe58f, transparent: true, opacity: 0.34, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false })
         );
         graceBeam.position.y = 4.4;
         roomShrineMesh.add(graceBeam);
 
-        const graceLight = new THREE.PointLight(0xffd966, 4.4, 24, 1.35);
-        graceLight.position.y = 2.0;
-        roomShrineMesh.add(graceLight);
         roomShrineMesh.userData = { water, graceBeam, floorRing };
         grupoEscenario.add(roomShrineMesh);
       }
@@ -5085,14 +5049,10 @@
       const graceCore = addCyl(roomPortalMesh, 0.06, 0.38, 1.35, 0, 0.75, 0, makeMat(0xfff3bf, 0.1, 0.1, 0xffd43b, 2.6), 10);
       const portalColumn = new THREE.Mesh(
         new THREE.CylinderGeometry(0.18, 0.72, 10, 14, 1, true),
-        new THREE.MeshBasicMaterial({ color: 0xffe899, transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false })
+        new THREE.MeshBasicMaterial({ color: 0xffe899, transparent: true, opacity: 0.36, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false })
       );
       portalColumn.position.y = 5.1;
       roomPortalMesh.add(portalColumn);
-
-      const portalLight = new THREE.PointLight(0xffdf75, 4.8, 24, 1.35);
-      portalLight.position.y = 2.4;
-      roomPortalMesh.add(portalLight);
 
       roomPortalMesh.userData = { portalRing, graceCore };
       roomPortalMesh.visible = Boolean(room.portalActive);
@@ -5439,6 +5399,230 @@
       entityGroup.add(orc.mesh);
     }
 
+    // =========================================================================
+    // POOLS REUTILIZABLES Y GEOMETRÍAS COMPARTIDAS DE COMBATE (0 ALLOCATIONS EN LOOP)
+    // =========================================================================
+    const SHARED_PICKUP_COIN_GEO = new THREE.CylinderGeometry(0.32, 0.32, 0.1, 14);
+    const SHARED_PICKUP_COIN_MAT = makeMat(0xffd700, 0.25, 0.85, 0xaa7700, 0.5);
+    const SHARED_PICKUP_ARROW_GEO = new THREE.BoxGeometry(0.45, 0.75, 0.32);
+    const SHARED_PICKUP_ARROW_MAT = makeMat(0xa67338, 0.6, 0.2, 0x6b4b1a, 0.35);
+    const SHARED_PICKUP_HEAL_GEO = new THREE.OctahedronGeometry(0.38);
+    const SHARED_PICKUP_HEAL_MAT = makeMat(0x51cf66, 0.25, 0.1, 0x40c097, 0.9);
+
+    const SHARED_PARTICLE_GEO = new THREE.BoxGeometry(0.18, 0.18, 0.18);
+    const SHARED_RIPPLE_GEO = new THREE.RingGeometry(0.42, 0.62, 20);
+    const SHARED_PROJ_GEO = new THREE.BoxGeometry(0.14, 0.14, 1.0);
+
+    const SHARED_ARROW_SHAFT_GEO = new THREE.CylinderGeometry(0.022, 0.022, 1.32, 6);
+    const SHARED_ARROW_TIP_GEO = new THREE.ConeGeometry(0.058, 0.24, 6);
+    const SHARED_ARROW_F1_GEO = new THREE.BoxGeometry(0.014, 0.13, 0.24);
+    const SHARED_ARROW_F2_GEO = new THREE.BoxGeometry(0.13, 0.014, 0.24);
+    const SHARED_ARROW_MATS_NORMAL = {
+      shaft: makeMat(0x7c5836, 0.6, 0.1, 0x000000, 0),
+      tip: makeMat(0xf0f6fc, 0.18, 0.92, 0x9ec5fe, 0.25),
+      feather: makeMat(0xe9f2fa, 0.6, 0.05, 0xffffff, 0.15)
+    };
+    const SHARED_ARROW_MATS_CRIT = {
+      shaft: makeMat(0xffe89e, 0.6, 0.1, 0xffb703, 0.55),
+      tip: makeMat(0xf0f6fc, 0.18, 0.92, 0xffe066, 0.8),
+      feather: makeMat(0xfff3bf, 0.6, 0.05, 0xffd166, 0.45)
+    };
+
+    const SHARED_SW_OUTER_GEO = new THREE.RingGeometry(0.80, 1.0, 40);
+    const SHARED_SW_INNER_GEO = new THREE.RingGeometry(0.64, 0.80, 40);
+    const SHARED_SW_CREST_GEO = new THREE.CylinderGeometry(1.0, 1.0, 0.42, 32, 1, true);
+    const SHARED_AOE_RING_GEO = new THREE.RingGeometry(0.92, 1.0, 32);
+    const SHARED_AOE_FILL_GEO = new THREE.CircleGeometry(1.0, 32);
+
+    for (const sharedG of [
+      SHARED_PICKUP_COIN_GEO, SHARED_PICKUP_ARROW_GEO, SHARED_PICKUP_HEAL_GEO,
+      SHARED_PARTICLE_GEO, SHARED_RIPPLE_GEO, SHARED_PROJ_GEO,
+      SHARED_ARROW_SHAFT_GEO, SHARED_ARROW_TIP_GEO, SHARED_ARROW_F1_GEO, SHARED_ARROW_F2_GEO,
+      SHARED_SW_OUTER_GEO, SHARED_SW_INNER_GEO, SHARED_SW_CREST_GEO,
+      SHARED_AOE_RING_GEO, SHARED_AOE_FILL_GEO
+    ]) {
+      sharedG.userData = { sharedAsset: true };
+    }
+    for (const sharedM of [
+      SHARED_PICKUP_COIN_MAT, SHARED_PICKUP_ARROW_MAT, SHARED_PICKUP_HEAL_MAT,
+      SHARED_ARROW_MATS_NORMAL.shaft, SHARED_ARROW_MATS_NORMAL.tip, SHARED_ARROW_MATS_NORMAL.feather,
+      SHARED_ARROW_MATS_CRIT.shaft, SHARED_ARROW_MATS_CRIT.tip, SHARED_ARROW_MATS_CRIT.feather
+    ]) {
+      marcarActivoCompartido(sharedM);
+    }
+
+    const particleMeshPool = [];
+    const waterRipplePool = [];
+    const projectileMeshPool = [];
+    const arrowMeshPool = [];
+    const bossShockwavePool = [];
+    const bossAoEPool = [];
+
+    function acquireParticleMesh(colorVal, opacityVal = 1.0, scaleVal = 1.0) {
+      let m = particleMeshPool.pop();
+      if (!m) {
+        const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1.0 });
+        mat.userData = { sharedAsset: true };
+        m = new THREE.Mesh(SHARED_PARTICLE_GEO, mat);
+        m.castShadow = false;
+        m.receiveShadow = false;
+        m.userData.pooledKind = "particle";
+      }
+      m.material.color.set(colorVal);
+      m.material.opacity = opacityVal;
+      m.scale.setScalar(scaleVal);
+      return m;
+    }
+    function releaseParticleMesh(m) {
+      if (!m) return;
+      if (m.parent) m.parent.remove(m);
+      if (particleMeshPool.length < 180) particleMeshPool.push(m);
+    }
+
+    function acquireRippleMesh(colorHex) {
+      let m = waterRipplePool.pop();
+      if (!m) {
+        const mat = new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.72, depthWrite: false });
+        mat.userData = { sharedAsset: true };
+        m = new THREE.Mesh(SHARED_RIPPLE_GEO, mat);
+        m.rotation.x = -Math.PI / 2;
+        m.renderOrder = 3;
+        m.castShadow = false;
+        m.receiveShadow = false;
+        m.userData.pooledKind = "ripple";
+      }
+      m.material.color.setHex(colorHex);
+      m.material.opacity = 0.72;
+      m.scale.set(0.6, 0.6, 1);
+      return m;
+    }
+    function releaseRippleMesh(m) {
+      if (!m) return;
+      if (m.parent) m.parent.remove(m);
+      if (waterRipplePool.length < 32) waterRipplePool.push(m);
+    }
+
+    function acquireProjectileMesh(colorHex, scaleZ = 1.2) {
+      let m = projectileMeshPool.pop();
+      if (!m) {
+        const mat = makeMat(colorHex, 0.2, 0.2, colorHex, 1.1);
+        mat.userData = { sharedAsset: true };
+        m = new THREE.Mesh(SHARED_PROJ_GEO, mat);
+        m.castShadow = false;
+        m.receiveShadow = false;
+        m.userData.pooledKind = "projectile";
+      }
+      m.material.color.setHex(colorHex);
+      m.material.emissive.setHex(colorHex);
+      m.scale.set(1, 1, scaleZ);
+      return m;
+    }
+    function releaseProjectileMesh(m) {
+      if (!m) return;
+      if (m.parent) m.parent.remove(m);
+      if (projectileMeshPool.length < 48) projectileMeshPool.push(m);
+    }
+
+    function acquireArrow3DMesh(isCrit) {
+      let grp = arrowMeshPool.pop();
+      const mats = isCrit ? SHARED_ARROW_MATS_CRIT : SHARED_ARROW_MATS_NORMAL;
+      if (!grp) {
+        grp = new THREE.Group();
+        const shaft = new THREE.Mesh(SHARED_ARROW_SHAFT_GEO, mats.shaft);
+        shaft.rotation.x = Math.PI / 2;
+        shaft.castShadow = false;
+        grp.add(shaft);
+        const tip = new THREE.Mesh(SHARED_ARROW_TIP_GEO, mats.tip);
+        tip.rotation.x = Math.PI / 2;
+        tip.position.z = 0.74;
+        tip.castShadow = false;
+        grp.add(tip);
+        const f1 = new THREE.Mesh(SHARED_ARROW_F1_GEO, mats.feather);
+        f1.position.z = -0.54;
+        f1.castShadow = false;
+        grp.add(f1);
+        const f2 = new THREE.Mesh(SHARED_ARROW_F2_GEO, mats.feather);
+        f2.position.z = -0.54;
+        f2.castShadow = false;
+        grp.add(f2);
+        grp.userData = { pooledKind: "arrow", shaft, tip, f1, f2 };
+      } else {
+        grp.userData.shaft.material = mats.shaft;
+        grp.userData.tip.material = mats.tip;
+        grp.userData.f1.material = mats.feather;
+        grp.userData.f2.material = mats.feather;
+      }
+      return grp;
+    }
+    function releaseArrow3DMesh(grp) {
+      if (!grp) return;
+      if (grp.parent) grp.parent.remove(grp);
+      if (arrowMeshPool.length < 36) arrowMeshPool.push(grp);
+    }
+
+    function acquireShockwaveEntry(colorHex, harmlessPush) {
+      let sw = bossShockwavePool.pop();
+      if (!sw) {
+        const group = new THREE.Group();
+        const outerMat = new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.95, depthWrite: false });
+        const innerMat = new THREE.MeshBasicMaterial({ color: 0xffaa33, side: THREE.DoubleSide, transparent: true, opacity: 0.62, depthWrite: false });
+        const crestMat = new THREE.MeshBasicMaterial({ color: 0xff3b1f, side: THREE.DoubleSide, transparent: true, opacity: 0.55, depthWrite: false });
+        outerMat.userData = innerMat.userData = crestMat.userData = { sharedAsset: true };
+        const outerRing = new THREE.Mesh(SHARED_SW_OUTER_GEO, outerMat);
+        outerRing.rotation.x = -Math.PI / 2;
+        group.add(outerRing);
+        const innerRing = new THREE.Mesh(SHARED_SW_INNER_GEO, innerMat);
+        innerRing.rotation.x = -Math.PI / 2;
+        group.add(innerRing);
+        const crest = new THREE.Mesh(SHARED_SW_CREST_GEO, crestMat);
+        crest.position.y = 0.21;
+        group.add(crest);
+        group.userData = { pooledKind: "shockwave" };
+        sw = { group, outerMat, innerMat, crestMat };
+      }
+      sw.outerMat.color.setHex(colorHex);
+      sw.outerMat.opacity = 0.95;
+      sw.innerMat.color.setHex(harmlessPush ? 0xffd166 : 0xffaa33);
+      sw.innerMat.opacity = 0.62;
+      sw.crestMat.color.setHex(harmlessPush ? 0xffae33 : 0xff3b1f);
+      sw.crestMat.opacity = 0.55;
+      return sw;
+    }
+    function releaseShockwaveEntry(sw) {
+      if (!sw || !sw.group) return;
+      if (sw.group.parent) sw.group.parent.remove(sw.group);
+      if (bossShockwavePool.length < 10) bossShockwavePool.push({ group: sw.group, outerMat: sw.outerMat, innerMat: sw.innerMat, crestMat: sw.crestMat });
+    }
+
+    function acquireBossAoEEntry(colorHex, r3) {
+      let entry = bossAoEPool.pop();
+      if (!entry) {
+        const group = new THREE.Group();
+        const ringMat = new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthWrite: false });
+        const fillMat = new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.28, depthWrite: false });
+        ringMat.userData = fillMat.userData = { sharedAsset: true };
+        const ring = new THREE.Mesh(SHARED_AOE_RING_GEO, ringMat);
+        ring.rotation.x = -Math.PI / 2;
+        group.add(ring);
+        const fill = new THREE.Mesh(SHARED_AOE_FILL_GEO, fillMat);
+        fill.rotation.x = -Math.PI / 2;
+        group.add(fill);
+        group.userData = { pooledKind: "aoe" };
+        entry = { group, ring, fill, ringMat, fillMat };
+      }
+      entry.ringMat.color.setHex(colorHex);
+      entry.fillMat.color.setHex(colorHex);
+      entry.ring.scale.set(r3, r3, 1);
+      entry.fill.scale.set(r3 * 0.05, r3 * 0.05, 1);
+      entry.r3 = r3;
+      return entry;
+    }
+    function releaseBossAoEEntry(entry) {
+      if (!entry || !entry.group) return;
+      if (entry.group.parent) entry.group.parent.remove(entry.group);
+      if (bossAoEPool.length < 12) bossAoEPool.push({ group: entry.group, ring: entry.ring, fill: entry.fill, ringMat: entry.ringMat, fillMat: entry.fillMat });
+    }
+
     function limpiarEntidadesYEfectosConDispose() {
       for (let i = entityGroup.children.length - 1; i >= 0; i--) {
         const child = entityGroup.children[i];
@@ -5447,10 +5631,18 @@
           disposeObjeto3D(child);
         }
       }
+      for (const wr of waterRipples) releaseRippleMesh(wr.mesh);
+      for (const sw of bossShockwaves) releaseShockwaveEntry(sw);
+      for (const hz of bossHazards) releaseBossAoEEntry(hz.poolEntry || hz);
+      for (const a of arrows) releaseArrow3DMesh(a.mesh);
+      for (const ea of enemyArrows) releaseProjectileMesh(ea.mesh);
+      for (const ap of allyProjectiles) releaseProjectileMesh(ap.mesh);
+      for (const pt of particles) releaseParticleMesh(pt.mesh);
+
       for (let i = fxGroup.children.length - 1; i >= 0; i--) {
         const fxChild = fxGroup.children[i];
         fxGroup.remove(fxChild);
-        disposeObjeto3D(fxChild);
+        if (!fxChild.userData?.pooledKind) disposeObjeto3D(fxChild);
       }
       waterRipples.length = 0;
       bossShockwaves.length = 0;
@@ -5477,24 +5669,18 @@
     }
 
     function createPickup3D(item) {
+      let m;
       if (item.type === "coin") {
-        const m = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.32, 0.32, 0.1, 14),
-          makeMat(0xffd700, 0.25, 0.85, 0xaa7700, 0.5)
-        );
+        m = new THREE.Mesh(SHARED_PICKUP_COIN_GEO, SHARED_PICKUP_COIN_MAT);
         m.rotation.z = Math.PI / 2;
-        return m;
+      } else if (item.type === "arrows") {
+        m = new THREE.Mesh(SHARED_PICKUP_ARROW_GEO, SHARED_PICKUP_ARROW_MAT);
+      } else {
+        m = new THREE.Mesh(SHARED_PICKUP_HEAL_GEO, SHARED_PICKUP_HEAL_MAT);
       }
-      if (item.type === "arrows") {
-        return new THREE.Mesh(
-          new THREE.BoxGeometry(0.45, 0.75, 0.32),
-          makeMat(0xa67338, 0.6, 0.2, 0x6b4b1a, 0.35)
-        );
-      }
-      return new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.38),
-        makeMat(0x51cf66, 0.25, 0.1, 0x40c097, 0.9)
-      );
+      m.castShadow = false;
+      m.receiveShadow = false;
+      return m;
     }
 
     // =========================================================================
@@ -5587,44 +5773,150 @@
       }
     }
 
+    function obtenerConfigBossNivel(levelData) {
+      if (levelData.bossType === "lurtz") return { bossRole: "lurtz", bossGlb: "lurtz" };
+      if (levelData.bossType === "orthanc_specter") return { bossRole: "orthanc_specter", bossGlb: "espectro" };
+      if (levelData.bossType === "witch_king") return { bossRole: "witch_king", bossGlb: "rey_brujo" };
+      if (levelData.bossType === "sauron") return { bossRole: "sauron", bossGlb: "sauron" };
+      return { bossRole: "balrog", bossGlb: "ballrog" };
+    }
+
+    // Pre-instancia al Jefe de la Sala 3 oculto en la escena para calentar su esqueleto, texturas y shaders antes del primer frame jugable
+    function prepararBossSala3Precalentado(room, levelData) {
+      if (!room || room.bossSpawned) return null;
+      if (room.prewarmedBoss && room.prewarmedBoss.mesh) return room.prewarmedBoss;
+      const { bossRole, bossGlb } = obtenerConfigBossNivel(levelData);
+      const boss = createOrcEntity(to2DX(0), to2DY(-51.5), levelData, bossRole, levelData.bossHp, levelData.bossName, 99, bossGlb);
+      boss.roomStage = 3;
+      resolveObstacles(boss, room);
+      instanciarEnemigo3D(boss);
+      if (boss.mesh) boss.mesh.visible = false;
+      room.prewarmedBoss = boss;
+      return boss;
+    }
+
     function spawnSala3Boss(room, levelData) {
-      // SALA 3 (Arena del Jefe: wz < -27) — Bosses .fbx de los 5 niveles
+      // SALA 3 (Arena del Jefe: wz < -27) — Reutiliza la instancia ya compilada en GPU (0 ms de tirón al cruzar la niebla)
       if (room.bossSpawned) return null;
       room.bossSpawned = true;
-      let bossRole = "balrog";
-      let bossGlb = "ballrog";
-      if (levelData.bossType === "balrog") {
-        // Nivel 1: Balrog de Moria (modelos/Ballrog.fbx)
-        bossRole = "balrog";
-        bossGlb = "ballrog";
-      } else if (levelData.bossType === "lurtz") {
-        // Nivel 2: Capitán Uruk-hai Lurtz (modelos/Lurtz.fbx / Lurtz_Capitan.fbx + Espada_Uruk.glb + Arco.glb)
-        bossRole = "lurtz";
-        bossGlb = "lurtz";
-      } else if (levelData.bossType === "orthanc_specter") {
-        // Nivel 3: Espectro de Orthanc (modelos/Espectro.fbx + Espectro_Espada.glb)
-        bossRole = "orthanc_specter";
-        bossGlb = "espectro";
-      } else if (levelData.bossType === "witch_king") {
-        // Nivel 4: El Rey Brujo de Angmar (modelos/Rey_Brujo.fbx + Espectro_Espada.glb)
-        bossRole = "witch_king";
-        bossGlb = "rey_brujo";
-      } else if (levelData.bossType === "sauron") {
-        // Nivel 5: Sauron, el Señor Oscuro (modelos/Sauron.fbx + Sauron_Maza.glb)
-        bossRole = "sauron";
-        bossGlb = "sauron";
+      if (room.prewarmedBoss && room.prewarmedBoss.mesh) {
+        const boss = room.prewarmedBoss;
+        room.prewarmedBoss = null;
+        boss.mesh.visible = true;
+        boss.aggroed = true;
+        if (!room.orcs.includes(boss)) room.orcs.push(boss);
+        return boss;
       }
+      const { bossRole, bossGlb } = obtenerConfigBossNivel(levelData);
       const boss = spawnEnemyInRoomStage(room, levelData, 3, 0, -51.5, bossRole, levelData.bossHp, levelData.bossName, 99, bossGlb, true);
       boss.aggroed = true;
       return boss;
+    }
+
+    let nivelCargandoGPU = false;
+    let tokenCargaNivel = 0;
+
+    // Pre-sube texturas a VRAM, avanza 0.001s todos los AnimationMixer y compila todos los shaders (armas, jefe y efectos) antes de jugar
+    function calentarEscenaYShadersGPU(room, levelData) {
+      if (!room) return;
+      const preBoss = prepararBossSala3Precalentado(room, levelData);
+
+      // 1) Calienta esqueletos con mixer.update(0.001) en Aragorn, compañero, enemigos y jefe
+      const u = aragornMesh.userData;
+      if (u && u.glbInst && u.glbInst.mixer) u.glbInst.mixer.update(0.001);
+      if (u && u.horse && u.horse.userData && u.horse.userData.mixer) u.horse.userData.mixer.update(0.001);
+      if (companionMesh && companionMesh.userData?.glbInst?.mixer) companionMesh.userData.glbInst.mixer.update(0.001);
+      for (const o of room.orcs) {
+        if (o.mesh && o.mesh.userData?.glbInst?.mixer) o.mesh.userData.glbInst.mixer.update(0.001);
+      }
+      if (preBoss && preBoss.mesh && preBoss.mesh.userData?.glbInst?.mixer) {
+        preBoss.mesh.userData.glbInst.mixer.update(0.001);
+      }
+
+      // 2) Muestra temporalmente armas ocultas (Arco.glb / Espada_Aragorn.glb), efectos del jefe y pools para que renderer.compile compile todo
+      const visBackups = [];
+      const forceVis = (obj) => {
+        if (!obj) return;
+        visBackups.push([obj, obj.visible]);
+        obj.visible = true;
+      };
+      if (u) {
+        forceVis(aragornMesh);
+        forceVis(u.swordGroup);
+        forceVis(u.bowGroup);
+        forceVis(u.slashArc);
+        forceVis(u.blockAura);
+        if (u.glbInst) {
+          forceVis(u.glbInst.armaDerechaObj);
+          forceVis(u.glbInst.armaIzquierdaObj);
+        }
+      }
+      forceVis(roomPortalMesh);
+      if (preBoss && preBoss.mesh) {
+        forceVis(preBoss.mesh);
+        const bu = preBoss.mesh.userData;
+        if (bu) {
+          forceVis(bu.telegraphBeacon);
+          forceVis(bu.bossSlashArc);
+          forceVis(bu.phaseTwoAura);
+        }
+      }
+
+      const dPart = acquireParticleMesh(0xffd166, 0.9, 1.0);
+      const dRip = acquireRippleMesh(0xffe07d);
+      const dProj = acquireProjectileMesh(0xff7b29, 1.0);
+      const dArrN = acquireArrow3DMesh(false);
+      const dArrC = acquireArrow3DMesh(true);
+      const dSw = acquireShockwaveEntry(0xff3b1a, false);
+      const dAoe = acquireBossAoEEntry(0xff3b2f, 2.0);
+      for (const fxDummy of [dPart, dRip, dProj, dArrN, dArrC, dSw.group, dAoe.group]) {
+        fxGroup.add(fxDummy);
+      }
+
+      // 3) Pre-sube todas las texturas a GPU para evitar micro-tirones al enfocar por primera vez un arma o al jefe
+      if (typeof renderer.initTexture === "function") {
+        const seenTex = new Set();
+        scene.traverse((n) => {
+          if (!n.isMesh || !n.material) return;
+          const mats = Array.isArray(n.material) ? n.material : [n.material];
+          for (const m of mats) {
+            if (!m) continue;
+            for (const tk of ["map", "bumpMap", "normalMap", "roughnessMap", "metalnessMap", "alphaMap", "emissiveMap"]) {
+              const tx = m[tk];
+              if (tx && tx.image && !seenTex.has(tx)) {
+                seenTex.add(tx);
+                try { renderer.initTexture(tx); } catch (_) {}
+              }
+            }
+          }
+        });
+      }
+
+      try {
+        renderer.compile(scene, camera);
+      } catch (_) {}
+
+      releaseParticleMesh(dPart);
+      releaseRippleMesh(dRip);
+      releaseProjectileMesh(dProj);
+      releaseArrow3DMesh(dArrN);
+      releaseArrow3DMesh(dArrC);
+      releaseShockwaveEntry(dSw);
+      releaseBossAoEEntry(dAoe);
+      for (let i = visBackups.length - 1; i >= 0; i--) {
+        visBackups[i][0].visible = visBackups[i][1];
+      }
     }
 
     function generateDungeon(levelIndex) {
       const levelData = NIVELES[levelIndex];
       activeBiomeType = levelData.bioma || "moria";
       finalVictoryTimer = 0;
-      // Carga bajo demanda SOLO los modelos y armas de este nivel y libera (.dispose()) los del nivel anterior
-      gestionarModelosBajoDemandaNivel(levelData.id);
+      const miTokenCarga = ++tokenCargaNivel;
+      nivelCargandoGPU = true;
+
+      // Carga en paralelo (Promise.all) los modelos y armas de este nivel (usando caché instantánea si ya estaban cargados)
+      const promesaModelos = gestionarModelosBajoDemandaNivel(levelData.id);
       const { platforms, obstacles, crates } = createOpenWorldStructures();
 
       const room = {
@@ -5685,25 +5977,28 @@
       camState.curPos.set(to3DX(aragorn.x), startH + 4.4, to3DZ(aragorn.y) + 9.2);
       camState.curLook.set(to3DX(aragorn.x), startH + 2.0, to3DZ(aragorn.y) - 6.0);
       if (companion) { companion.x = aragorn.x - 45; companion.y = aragorn.y + 24; }
-      arrows.length = 0;
-      enemyArrows.length = 0;
-      allyProjectiles.length = 0;
-      bossHazards.length = 0;
-      bossShockwaves.length = 0;
       bossUiLastBossRef = null;
       bossUiComboDmg = 0;
       bossUiComboTimer = 0;
-      particles.length = 0;
       effects.length = 0;
 
       cargarBioma(levelData);
       for (const o of room.orcs) resolveObstacles(o, room);
       syncRoomEntities3D();
-      showBanner(
-        `Nivel ${levelData.id}: ${levelData.name}`,
-        `Sala 1/3 · Derrota a los ${room.orcs.length} enemigos de vanguardia para abrir la barrera`,
-        3.6
-      );
+
+      // Antes de soltar el control al jugador, espera la carga paralela, pre-instancia el jefe y ejecuta mixer.update(0.001) + renderer.compile
+      const timeoutSeguridad = new Promise((resolve) => setTimeout(resolve, 4500));
+      Promise.race([promesaModelos, timeoutSeguridad]).finally(() => {
+        if (miTokenCarga !== tokenCargaNivel) return;
+        calentarEscenaYShadersGPU(room, levelData);
+        nivelCargandoGPU = false;
+        lastTime = 0;
+        showBanner(
+          `Nivel ${levelData.id}: ${levelData.name}`,
+          `Sala 1/3 · Derrota a los ${room.orcs.length} enemigos de vanguardia para abrir la barrera`,
+          3.6
+        );
+      });
     }
 
     function setCompanion(id) {
@@ -6060,13 +6355,8 @@
     }
 
     function spawnWaterOrAirRing(x, y, worldY, colorHex = 0xdbeeff, maxScale = 2.4) {
-      const m = new THREE.Mesh(
-        new THREE.RingGeometry(0.42, 0.62, 20),
-        new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.72, depthWrite: false })
-      );
-      m.rotation.x = -Math.PI / 2;
+      const m = acquireRippleMesh(colorHex);
       m.position.set(to3DX(x), worldY, to3DZ(y));
-      m.renderOrder = 3;
       fxGroup.add(m);
       waterRipples.push({ mesh: m, timer: 0.55, maxTimer: 0.55, maxScale });
     }
@@ -6247,7 +6537,7 @@
         }
       }
       for (const ea of enemyArrows) {
-        if (ea.mesh) fxGroup.remove(ea.mesh);
+        releaseProjectileMesh(ea.mesh);
       }
       enemyArrows.length = 0;
 
@@ -6386,37 +6676,14 @@
     }
 
     function createProjectileMesh(color, scaleZ = 1.2) {
-      const m = new THREE.Mesh(
-        new THREE.BoxGeometry(0.14, 0.14, scaleZ),
-        makeMat(color, 0.2, 0.2, color, 1.1)
-      );
+      const m = acquireProjectileMesh(color, scaleZ);
       fxGroup.add(m);
       return m;
     }
 
-    // Modelo 3D detallado de flecha élfica/montaraz (astil de madera, punta de acero, plumas blancas y estela dorada si es crítico)
+    // Reutiliza flechas 3D del pool (geometrías y materiales compartidos, 0 asignaciones al disparar con el arco)
     function createArrow3DMesh(isCrit) {
-      const grp = new THREE.Group();
-      const shaftMat = makeMat(isCrit ? 0xffe89e : 0x7c5836, 0.6, 0.1, isCrit ? 0xffb703 : 0x000000, isCrit ? 0.55 : 0);
-      const tipMat = makeMat(0xf0f6fc, 0.18, 0.92, isCrit ? 0xffe066 : 0x9ec5fe, isCrit ? 0.8 : 0.25);
-      const featherMat = makeMat(isCrit ? 0xfff3bf : 0xe9f2fa, 0.6, 0.05, isCrit ? 0xffd166 : 0xffffff, isCrit ? 0.45 : 0.15);
-
-      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 1.32, 6), shaftMat);
-      shaft.rotation.x = Math.PI / 2;
-      grp.add(shaft);
-
-      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.058, 0.24, 6), tipMat);
-      tip.rotation.x = Math.PI / 2;
-      tip.position.z = 0.74;
-      grp.add(tip);
-
-      const f1 = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.13, 0.24), featherMat);
-      f1.position.z = -0.54;
-      grp.add(f1);
-      const f2 = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.014, 0.24), featherMat);
-      f2.position.z = -0.54;
-      grp.add(f2);
-
+      const grp = acquireArrow3DMesh(isCrit);
       fxGroup.add(grp);
       return grp;
     }
@@ -6432,10 +6699,12 @@
       return 1.38;
     }
 
-    // Calcula el punto 3D exacto bajo la cruceta central (con convergencia desde el arco de Aragorn y asistencia magnética suave a enemigos)
+    // Calcula el punto 3D exacto bajo la cruceta central (reutilizando vectores sin crear basura en el loop)
     const bowRayPt = new THREE.Vector3();
     const bowEnemyPt = new THREE.Vector3();
     const bowClosestPt = new THREE.Vector3();
+    const bowScratchDiff = new THREE.Vector3();
+    const bowTargetScratch = new THREE.Vector3();
     let currentBowAimInfo = null;
 
     function computeBowAim3D(chargeRatio = 1) {
@@ -6471,7 +6740,7 @@
           const ox = to3DX(orc.x), oz = to3DZ(orc.y);
           const oy = Math.max(WATER_Y - 0.14, getTerrainHeight3D(ox, oz)) + getEnemyChestHeight3D(orc);
           bowEnemyPt.set(ox, oy, oz);
-          const tAlong = bowEnemyPt.clone().sub(ray.origin).dot(ray.direction);
+          const tAlong = bowScratchDiff.subVectors(bowEnemyPt, ray.origin).dot(ray.direction);
           if (tAlong < 1.2 || tAlong > 72) continue;
           ray.closestPointToPoint(bowEnemyPt, bowClosestPt);
           const perpDist = bowClosestPt.distanceTo(bowEnemyPt);
@@ -6491,7 +6760,7 @@
         const oy = Math.max(WATER_Y - 0.14, getTerrainHeight3D(ox, oz)) + getEnemyChestHeight3D(targetOrc);
         const estDist = Math.hypot(ox - startX, oy - startY, oz - startZ);
         const leadT = Math.min(0.65, estDist / Math.max(12, speed3D)) * 0.42;
-        target3D = new THREE.Vector3(
+        target3D = bowTargetScratch.set(
           ox + (targetOrc.vx || 0) * S * leadT,
           oy,
           oz + (targetOrc.vy || 0) * S * leadT
@@ -6503,11 +6772,11 @@
             const cx3 = to3DX(c.x + c.w / 2), cz3 = to3DZ(c.y + c.h / 2);
             const cy3 = (c.baseY || 0) + 0.65;
             bowEnemyPt.set(cx3, cy3, cz3);
-            const tAlong = bowEnemyPt.clone().sub(ray.origin).dot(ray.direction);
+            const tAlong = bowScratchDiff.subVectors(bowEnemyPt, ray.origin).dot(ray.direction);
             if (tAlong > 1.2 && tAlong < 55) {
               ray.closestPointToPoint(bowEnemyPt, bowClosestPt);
               if (bowClosestPt.distanceTo(bowEnemyPt) < 1.05) {
-                target3D = bowEnemyPt.clone();
+                target3D = bowTargetScratch.copy(bowEnemyPt);
                 break;
               }
             }
@@ -6532,7 +6801,7 @@
               break;
             }
           }
-          target3D = new THREE.Vector3();
+          target3D = bowTargetScratch;
           ray.at(hitD !== null ? hitD : 54, target3D);
           if (hitD !== null) {
             target3D.y = Math.max(WATER_Y + 0.06, getTerrainHeight3D(target3D.x, target3D.z) + 0.08);
@@ -6880,14 +7149,19 @@
 
     function spawnParticles(x, y, count, colors) {
       const baseH = Math.hypot(x - aragorn.x, y - aragorn.y) < 40 ? aragorn.z : Math.max(WATER_Y, getTerrainHeight2D(x, y));
-      for (let i = 0; i < count; i++) {
+      const capped = Math.min(count, 10);
+      for (let i = 0; i < capped; i++) {
+        if (particles.length >= 110) {
+          const oldest = particles.shift();
+          releaseParticleMesh(oldest.mesh);
+        }
         const a = Math.random() * Math.PI * 2;
         const sp = 2 + Math.random() * 6;
         const col = colors[Math.floor(Math.random() * colors.length)];
-        const m = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 0.18), new THREE.MeshBasicMaterial({ color: col }));
+        const m = acquireParticleMesh(col, 1.0, 1.0);
         m.position.set(to3DX(x), baseH + 0.9 + Math.random() * 0.9, to3DZ(y));
         fxGroup.add(m);
-        particles.push({ mesh: m, vx: Math.cos(a) * sp, vy: 2 + Math.random() * 4, vz: Math.sin(a) * sp, baseH, timer: 0.35 + Math.random() * 0.2 });
+        particles.push({ mesh: m, vx: Math.cos(a) * sp, vy: 2 + Math.random() * 4, vz: Math.sin(a) * sp, baseH, fade: false, timer: 0.35 + Math.random() * 0.2 });
       }
     }
 
@@ -7082,26 +7356,25 @@
     function spawnBossDeathAshAndLight(x, y) {
       const baseH = Math.max(WATER_Y, getTerrainHeight2D(x, y));
       const ashAndLightColors = [0xfff2b2, 0xffd166, 0xffffff, 0x3b3835, 0x6b645c, 0xffb347];
-      // 62 partículas de ceniza oscura y motas de luz dorada que ascienden y se disipan lentamente
-      for (let i = 0; i < 62; i++) {
+      // Reutiliza el pool de partículas compartidas sin crear nuevas geometrías ni materiales
+      for (let i = 0; i < 36; i++) {
+        if (particles.length >= 120) {
+          const oldest = particles.shift();
+          releaseParticleMesh(oldest.mesh);
+        }
         const ang = Math.random() * Math.PI * 2;
         const rad = Math.random() * 1.35;
         const isLight = i % 2 === 0;
-        const sz = isLight ? 0.13 + Math.random() * 0.12 : 0.17 + Math.random() * 0.15;
+        const szScale = (isLight ? 0.14 + Math.random() * 0.10 : 0.18 + Math.random() * 0.12) / 0.18;
         const col = ashAndLightColors[i % ashAndLightColors.length];
-        const mat = new THREE.MeshBasicMaterial({
-          color: col,
-          transparent: true,
-          opacity: isLight ? 0.95 : 0.82
-        });
-        const m = new THREE.Mesh(new THREE.BoxGeometry(sz, sz, sz), mat);
+        const m = acquireParticleMesh(col, isLight ? 0.95 : 0.82, szScale);
         m.position.set(
           to3DX(x) + Math.cos(ang) * rad,
           baseH + 0.25 + Math.random() * 2.6,
           to3DZ(y) + Math.sin(ang) * rad
         );
         fxGroup.add(m);
-        const dur = 1.6 + Math.random() * 1.6;
+        const dur = 1.6 + Math.random() * 1.4;
         particles.push({
           mesh: m,
           vx: Math.cos(ang) * (0.4 + Math.random() * 1.8),
@@ -7121,46 +7394,11 @@
 
     function spawnBossExpandingShockwave(x, y, maxRadiusPx, speedPx, damage, harmlessPush = false, colorHex = 0xff4d1a) {
       const gy = Math.max(WATER_Y + 0.04, getTerrainHeight2D(x, y));
-      const group = new THREE.Group();
-      group.position.set(to3DX(x), gy + 0.14, to3DZ(y));
-
-      const outerMat = new THREE.MeshBasicMaterial({
-        color: colorHex,
-        side: THREE.DoubleSide,
-        transparent: true,
-        opacity: 0.95,
-        depthWrite: false
-      });
-      const outerRing = new THREE.Mesh(new THREE.RingGeometry(0.80, 1.0, 44), outerMat);
-      outerRing.rotation.x = -Math.PI / 2;
-      group.add(outerRing);
-
-      const innerMat = new THREE.MeshBasicMaterial({
-        color: harmlessPush ? 0xffd166 : 0xffaa33,
-        side: THREE.DoubleSide,
-        transparent: true,
-        opacity: 0.62,
-        depthWrite: false
-      });
-      const innerRing = new THREE.Mesh(new THREE.RingGeometry(0.64, 0.80, 44), innerMat);
-      innerRing.rotation.x = -Math.PI / 2;
-      group.add(innerRing);
-
-      // Cresta vertical luminosa a ras de suelo para que se aprecie claramente la altura al saltarla
-      const crestMat = new THREE.MeshBasicMaterial({
-        color: harmlessPush ? 0xffae33 : 0xff3b1f,
-        side: THREE.DoubleSide,
-        transparent: true,
-        opacity: 0.55,
-        depthWrite: false
-      });
-      const crest = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 0.42, 36, 1, true), crestMat);
-      crest.position.y = 0.21;
-      group.add(crest);
-
+      const sw = acquireShockwaveEntry(colorHex, harmlessPush);
+      sw.group.position.set(to3DX(x), gy + 0.14, to3DZ(y));
       const startR3 = 18 * S;
-      group.scale.set(startR3, 1, startR3);
-      fxGroup.add(group);
+      sw.group.scale.set(startR3, 1, startR3);
+      fxGroup.add(sw.group);
 
       bossShockwaves.push({
         x,
@@ -7172,10 +7410,10 @@
         harmlessPush,
         hitPlayer: false,
         hitCompanion: false,
-        group,
-        outerMat,
-        innerMat,
-        crestMat
+        group: sw.group,
+        outerMat: sw.outerMat,
+        innerMat: sw.innerMat,
+        crestMat: sw.crestMat
       });
     }
 
@@ -7226,7 +7464,7 @@
         }
 
         if (w.curRadius >= w.maxRadius) {
-          fxGroup.remove(w.group);
+          releaseShockwaveEntry(w);
           bossShockwaves.splice(i, 1);
         }
       }
@@ -7234,29 +7472,11 @@
 
     function spawnBossAoE(x, y, radiusPx, delaySec, damage, colorHex = 0xff3b2f) {
       const r3 = radiusPx * S;
-      const group = new THREE.Group();
+      const entry = acquireBossAoEEntry(colorHex, r3);
       const gy = Math.max(WATER_Y + 0.04, getTerrainHeight2D(x, y));
-      group.position.set(to3DX(x), gy + 0.1, to3DZ(y));
-
-      // Borde exterior que marca el alcance exacto del ataque (sin parpadeo de z-fighting)
-      const ring = new THREE.Mesh(
-        new THREE.RingGeometry(r3 - 0.16, r3, 32),
-        new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthWrite: false })
-      );
-      ring.rotation.x = -Math.PI / 2;
-      group.add(ring);
-
-      // Disco interior que se llena progresivamente hasta detonar
-      const fill = new THREE.Mesh(
-        new THREE.CircleGeometry(r3, 32),
-        new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.28, depthWrite: false })
-      );
-      fill.rotation.x = -Math.PI / 2;
-      fill.scale.set(0.05, 0.05, 1);
-      group.add(fill);
-
-      fxGroup.add(group);
-      bossHazards.push({ x, y, radius: radiusPx, timer: delaySec, maxTimer: delaySec, damage, colorHex, group, fill });
+      entry.group.position.set(to3DX(x), gy + 0.1, to3DZ(y));
+      fxGroup.add(entry.group);
+      bossHazards.push({ x, y, radius: radiusPx, r3, timer: delaySec, maxTimer: delaySec, damage, colorHex, group: entry.group, fill: entry.fill, poolEntry: entry });
     }
 
     function updateBossHazards(dt) {
@@ -7264,12 +7484,13 @@
         const hz = bossHazards[i];
         hz.timer -= dt;
         const progress = Math.max(0.05, Math.min(1, 1 - hz.timer / hz.maxTimer));
-        hz.fill.scale.set(progress, progress, 1);
+        const fillScale = (hz.r3 || 1) * progress;
+        hz.fill.scale.set(fillScale, fillScale, 1);
 
         if (hz.timer <= 0) {
           // Detonación del ataque de área
           const burstColors = hz.colorHex === 0x40c097 ? ["#40c097", "#b8fff0", "#ffffff"] : ["#ff4d2e", "#ffd166", "#ffffff"];
-          spawnParticles(hz.x, hz.y, 18, burstColors);
+          spawnParticles(hz.x, hz.y, 12, burstColors);
 
           if (Math.hypot(aragorn.x - hz.x, aragorn.y - hz.y) <= hz.radius + aragorn.radius * 0.6) {
             const localGround = Math.max(WATER_Y - 0.16, getTerrainHeight2D(aragorn.x, aragorn.y));
@@ -7283,7 +7504,7 @@
             damageCompanion(hz.damage, null);
           }
 
-          fxGroup.remove(hz.group);
+          releaseBossAoEEntry(hz.poolEntry || hz);
           bossHazards.splice(i, 1);
         }
       }
@@ -7811,7 +8032,7 @@
             }
           }
         }
-        if (remove) { fxGroup.remove(a.mesh); arrows.splice(i, 1); }
+        if (remove) { releaseArrow3DMesh(a.mesh); arrows.splice(i, 1); }
       }
 
       // Proyectiles aliados
@@ -7832,7 +8053,7 @@
           }
         }
         if (!remove && hitWalls(p.x, p.y, py)) remove = true;
-        if (remove) { fxGroup.remove(p.mesh); allyProjectiles.splice(i, 1); }
+        if (remove) { releaseProjectileMesh(p.mesh); allyProjectiles.splice(i, 1); }
       }
 
       // Proyectiles enemigos
@@ -7846,7 +8067,7 @@
         if (Math.hypot(ea.x - aragorn.x, ea.y - aragorn.y) < aragorn.radius + 9) { damageAragorn(ea.damage, null); remove = true; }
         else if (companion && Math.hypot(ea.x - companion.x, ea.y - companion.y) < companion.radius + 9) { damageCompanion(ea.damage, null); remove = true; }
         else if (hitWalls(ea.x, ea.y, ey)) remove = true;
-        if (remove) { fxGroup.remove(ea.mesh); enemyArrows.splice(i, 1); }
+        if (remove) { releaseProjectileMesh(ea.mesh); enemyArrows.splice(i, 1); }
       }
     }
 
@@ -8367,16 +8588,10 @@
         if (room.biomeColliders) {
           room.biomeColliders = room.biomeColliders.filter((c) => !c.isFogGate);
         }
-        // Limpia ondas o peligros residuales del jefe derrotado y hace brotar luz dorada en la nueva Gracia
-        for (const hz of bossHazards) {
-          fxGroup.remove(hz.group);
-          disposeObjeto3D(hz.group);
-        }
+        // Limpia ondas o peligros residuales del jefe derrotado devolviéndolos al pool y hace brotar luz dorada en la nueva Gracia
+        for (const hz of bossHazards) releaseBossAoEEntry(hz.poolEntry || hz);
         bossHazards.length = 0;
-        for (const sw of bossShockwaves) {
-          fxGroup.remove(sw.group);
-          disposeObjeto3D(sw.group);
-        }
+        for (const sw of bossShockwaves) releaseShockwaveEntry(sw);
         bossShockwaves.length = 0;
         const pgy = Math.max(WATER_Y, getTerrainHeight2D(room.portalPos.x, room.portalPos.y));
         spawnWaterOrAirRing(room.portalPos.x, room.portalPos.y, pgy + 0.14, 0xffe07d, 4.2);
@@ -8422,7 +8637,7 @@
         wr.mesh.scale.set(sc, sc, 1);
         wr.mesh.material.opacity = (1 - p) * 0.68;
         if (wr.timer <= 0) {
-          fxGroup.remove(wr.mesh);
+          releaseRippleMesh(wr.mesh);
           waterRipples.splice(i, 1);
         }
       }
@@ -8442,7 +8657,7 @@
         if (p.fade && p.mesh.material && p.mesh.material.transparent) {
           p.mesh.material.opacity = Math.max(0, p.timer / Math.max(0.01, p.maxTimer || 1));
         }
-        if (p.timer <= 0) { fxGroup.remove(p.mesh); particles.splice(i, 1); }
+        if (p.timer <= 0) { releaseParticleMesh(p.mesh); particles.splice(i, 1); }
       }
 
       for (let i = effects.length - 1; i >= 0; i--) {
@@ -8455,14 +8670,24 @@
     // =========================================================================
     // 7. ACTUALIZACIÓN DE ANIMACIONES 3D Y CÁMARA EN 3ª PERSONA ESTILO ELDEN RING
     // =========================================================================
+    const _camDesiredPos = new THREE.Vector3();
+    const _camDesiredLook = new THREE.Vector3();
+
     function sync3DScene(dt = 0.016) {
-      // Parpadeo orgánico de hogueras, antorchas de ruinas y braseros enanos en grupoEscenario
+      // Parpadeo orgánico de los halos aditivos de hogueras, antorchas y braseros (0 PointLights dinámicas)
       for (let i = 0; i < torchLights.length; i++) {
         const tl = torchLights[i];
-        tl.light.intensity =
-          tl.baseInt +
-          Math.sin(worldTime * 10.5 + tl.phase) * (tl.baseInt * 0.22) +
-          Math.cos(worldTime * 17.3 + tl.phase * 1.7) * (tl.baseInt * 0.10);
+        if (tl.mat) {
+          const wave = Math.sin(worldTime * 10.5 + tl.phase) * 0.08 + Math.cos(worldTime * 17.3 + tl.phase * 1.7) * 0.04;
+          tl.mat.opacity = Math.max(0.16, tl.baseOpacity + wave);
+          const sc = 1.0 + wave * 0.55;
+          tl.mesh.scale.setScalar(sc);
+        } else if (tl.light) {
+          tl.light.intensity =
+            tl.baseInt +
+            Math.sin(worldTime * 10.5 + tl.phase) * (tl.baseInt * 0.22) +
+            Math.cos(worldTime * 17.3 + tl.phase * 1.7) * (tl.baseInt * 0.10);
+        }
       }
       if (roomPortalMesh && roomPortalMesh.visible) {
         if (roomPortalMesh.userData && roomPortalMesh.userData.portalRing) {
@@ -8619,18 +8844,18 @@
       const camY = (aragorn.mounted ? 3.1 : 2.32) + camState.zSmooth * 0.92 + targetDist * Math.sin(camState.pitch);
       const shoulderOffset = isBowAim ? 1.05 : 0.36;
 
-      const desiredPos = new THREE.Vector3(
+      _camDesiredPos.set(
         ax - fwdX * horizDist + rgtX * shoulderOffset,
         camY,
         az - fwdZ * horizDist + rgtZ * shoulderOffset
       );
       const limX = CONFIG.worldWidth * S * 0.49;
       const limZ = CONFIG.worldHeight * S * 0.49;
-      desiredPos.x = Math.max(-limX, Math.min(limX, desiredPos.x));
-      desiredPos.z = Math.max(-limZ, Math.min(limZ, desiredPos.z));
+      _camDesiredPos.x = Math.max(-limX, Math.min(limX, _camDesiredPos.x));
+      _camDesiredPos.z = Math.max(-limZ, Math.min(limZ, _camDesiredPos.z));
       // Evita que la cámara atraviese colinas o acantilados
-      const terrUnderCam = Math.max(WATER_Y, getTerrainHeight3D(desiredPos.x, desiredPos.z));
-      desiredPos.y = Math.max(terrUnderCam + 1.35, desiredPos.y);
+      const terrUnderCam = Math.max(WATER_Y, getTerrainHeight3D(_camDesiredPos.x, _camDesiredPos.z));
+      _camDesiredPos.y = Math.max(terrUnderCam + 1.35, _camDesiredPos.y);
 
       const lookDist = isBowAim ? 18.0 : 6.8;
       const pitchLookOffset = (0.30 - camState.pitch) * (isBowAim ? 19.5 : 6.2);
@@ -8646,8 +8871,8 @@
       }
 
       const smooth = Math.min(1, dt * 9.5);
-      camState.curPos.lerp(desiredPos, smooth);
-      camState.curLook.lerp(new THREE.Vector3(lookX, lookY, lookZ), smooth);
+      camState.curPos.lerp(_camDesiredPos, smooth);
+      camState.curLook.lerp(_camDesiredLook.set(lookX, lookY, lookZ), smooth);
       camera.position.copy(camState.curPos);
       camera.lookAt(camState.curLook);
 
@@ -8828,10 +9053,14 @@
         }
       }
 
-      // Enemigos y Jefes 3D sobre terreno continuo
+      // Enemigos y Jefes 3D sobre terreno continuo (actualiza AnimationMixer y renderiza solo los vivos de la sala actual)
       const room = getCurrentRoom();
+      const heroStageActiva = (room && room.fogGateCrossed) || az < -26.2 ? 3 : (az > 32.0 ? 1 : 2);
       for (const orc of room.orcs) {
         if (!orc.mesh) continue;
+        const enSalaActiva = (orc.roomStage || heroStageActiva) === heroStageActiva;
+        orc.mesh.visible = orc.hp > 0 && enSalaActiva;
+        if (!orc.mesh.visible) continue;
         const oy = Math.max(WATER_Y - 0.14, getTerrainHeight2D(orc.x, orc.y));
         orc.mesh.position.set(to3DX(orc.x), oy + (orc.bossJumpZ || 0), to3DZ(orc.y));
         if (orc.isBoss && orc.bossState === "attack" && (orc.bossAttackType === "heavy_slash" || orc.bossAttackType === "rush_charge")) {
@@ -9732,6 +9961,20 @@
         ctx.fillRect(0, 0, CONFIG.width, CONFIG.height);
       }
 
+      if (nivelCargandoGPU && gameState === "playing") {
+        ctx.save();
+        ctx.fillStyle = "rgba(6, 9, 15, 0.72)";
+        ctx.fillRect(0, 0, CONFIG.width, CONFIG.height);
+        ctx.textAlign = "center";
+        ctx.font = "600 20px Georgia, 'Segoe UI', serif";
+        ctx.fillStyle = "#e2cfa2";
+        ctx.fillText(`Preparando Nivel ${lvl.id}: ${lvl.name}...`, CONFIG.width / 2, CONFIG.height / 2 - 6);
+        ctx.font = "500 13px 'Segoe UI', sans-serif";
+        ctx.fillStyle = "#b8c7d9";
+        ctx.fillText("Precargando personajes, animaciones y shaders en GPU", CONFIG.width / 2, CONFIG.height / 2 + 22);
+        ctx.restore();
+      }
+
       // Pantallas de Subida de Nivel, Tienda y Fin de Partida
       if (gameState === "levelup") drawLevelUpScreen();
       if (gameState === "shop") drawShop();
@@ -9906,14 +10149,16 @@
         }
       }
 
-      pollXboxGamepad(dt);
+      if (!nivelCargandoGPU) {
+        pollXboxGamepad(dt);
 
-      if (gameState === "playing") {
-        updateAragorn(dt);
-        updateCompanion(dt);
-        updateProjectiles(dt);
-        updateOrcs(dt);
-        updateBossHazards(dt);
+        if (gameState === "playing") {
+          updateAragorn(dt);
+          updateCompanion(dt);
+          updateProjectiles(dt);
+          updateOrcs(dt);
+          updateBossHazards(dt);
+        }
       }
       updatePickupsAndFx(dt);
 
