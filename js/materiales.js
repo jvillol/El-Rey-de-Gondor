@@ -713,23 +713,23 @@ import * as THREE from "three";
       });
     }
 
-    const chainmailMat = makeChainmailMaterial();
-    const andurilBladeMat = makeForgedBladeMaterial();
-    const aragornVestMat = makeLeatherMaterial("#1a1c20", "#0b0c0f", "#2e3238", 2, 2, true);
-    const aragornBracerMat = makeLeatherMaterial("#25211f", "#12100f", "#3d3632", 1, 2, true);
-    const aragornCloakMat = makeFabricMaterial("#182b20", "#0d1812", "#264030", 3, 3);
-    const aragornCoatMat = makeFabricMaterial("#232120", "#141312", "#33302e", 2, 2);
-    const aragornHairMat = makeHairMaterial("#1d1511", "#0d0907", "#382a22");
-    const horseCoatMat = makeHairMaterial("#543522", "#362013", "#6e4830");
+    export const chainmailMat = makeChainmailMaterial();
+    export const andurilBladeMat = makeForgedBladeMaterial();
+    export const aragornVestMat = makeLeatherMaterial("#1a1c20", "#0b0c0f", "#2e3238", 2, 2, true);
+    export const aragornBracerMat = makeLeatherMaterial("#25211f", "#12100f", "#3d3632", 1, 2, true);
+    export const aragornCloakMat = makeFabricMaterial("#182b20", "#0d1812", "#264030", 3, 3);
+    export const aragornCoatMat = makeFabricMaterial("#232120", "#141312", "#33302e", 2, 2);
+    export const aragornHairMat = makeHairMaterial("#1d1511", "#0d0907", "#382a22");
+    export const horseCoatMat = makeHairMaterial("#543522", "#362013", "#6e4830");
 
-    const balrogLavaTex = makeProceduralTexture("#1a110e", "#ff4d00", "#ff9e2c", "lava", 2, 2);
-    const balrogBodyMat = new THREE.MeshStandardMaterial({
-      map: balrogLavaTex,
-      bumpMap: balrogLavaTex,
-      bumpScale: 0.06,
-      roughness: 0.72,
-      metalness: 0.15,
-      emissive: 0xff4500,
-      emissiveMap: balrogLavaTex,
-      emissiveIntensity: 0.65
-    });
+    export const balrogLavaTex = makeProceduralTexture("#1a110e", "#ff4d00", "#ff9e2c", "lava", 2, 2);
+    export const balrogBodyMat = new THREE.MeshStandardMaterial({
+     map: balrogLavaTex,
+     bumpMap: balrogLavaTex,
+     bumpScale: 0.06,
+     roughness: 0.72,
+     metalness: 0.15,
+     emissive: 0xff4500,
+     emissiveMap: balrogLavaTex,
+     emissiveIntensity: 0.65
+});
