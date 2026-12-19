@@ -368,7 +368,7 @@
 
       // Montura Brego y decoración opcional (usan respaldo geométrico si no hay archivo externo)
       caballo: {
-        ruta: "modelos/caballo.glb",
+        ruta: "modelos/Brego.glb",
         escala: 1.0,
         alturaY: 0.0,
         rotacion: { x: 0, y: 0, z: 0 }
@@ -6042,9 +6042,9 @@
       if (document.pointerLockElement === stage) document.exitPointerLock();
       aragorn.arrows += 4;
 
-      if (currentLevelIndex === 1 || currentLevelIndex === 3 || currentLevelIndex === 4) {
+      if (currentLevelIndex >= 2 && aragorn.coins >= 35 && Math.random() < 0.6) {
         gameState = "shop";
-        shopMessage = "Recluta un aliado (1 nivel), compra el Mapa del Nivel o mejoras";
+        shopMessage = "Recluta un aliado (1 nivel) o compra mejoras para Aragorn";
         shopMessageTimer = 5;
         aragorn.isBlocking = false;
         aragorn.isChargingBow = false;
@@ -10024,13 +10024,13 @@
       ctx.textAlign = "center";
       ctx.font = "700 32px 'Segoe UI', sans-serif";
       ctx.fillStyle = "#e2cfa2";
-      ctx.fillText("Campamento de la Compañía del Anillo", CONFIG.width / 2, 54);
+      ctx.fillText("Campamento del Rey de Gondor", CONFIG.width / 2, 54);
       ctx.font = "600 15.5px 'Segoe UI', sans-serif";
       ctx.fillStyle = "#ffd700";
       ctx.fillText(`Tus monedas: ${aragorn.coins}   ·   Vida: ${aragorn.hp}/${aragorn.maxHp}   ·   Flechas: ${aragorn.arrows}`, CONFIG.width / 2, 88);
       ctx.font = "500 13.5px 'Segoe UI', sans-serif";
       ctx.fillStyle = "#b8c7d9";
-      ctx.fillText("Recluta a un héroe (1 nivel), compra mejoras permanentes o el Mapa del Nivel:", CONFIG.width / 2, 120);
+      ctx.fillText("Recluta a un héroe (1 nivel) o compra mejoras permanentes:", CONFIG.width / 2, 120);
 
       for (const c of compCards) {
         const owned = companion && companion.id === c.item.id;
