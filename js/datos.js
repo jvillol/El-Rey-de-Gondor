@@ -404,4 +404,4 @@
         bossHp: 980
       }
     ];
-    const LEVELS = NIVELES;
+    export const LEVELS = NIVELES;
