@@ -315,7 +315,7 @@ import * as THREE from "three";
       return mesh;
     }
 
-    const woodCrateTex = makeProceduralTexture("#6e4926", "#3d2612", "#8f6237", "wood", 1, 1);
+    export const woodCrateTex = makeProceduralTexture("#6e4926", "#3d2612", "#8f6237", "wood", 1, 1);
 
     // Texturas procedurales exclusivas para Bioma 2 (Ruinas: piedra grisácea + tierra oscura) y Bioma 3 (Moria: grandes losas oscuras enanas)
     export function makeRuinsGroundTextureSet(repX = 28, repY = 28) {
