@@ -10,6 +10,9 @@ import {
 } from "./escena.js";
 import { isSprintHeld } from "./controles.js";
 
+const _camDesiredPos = new THREE.Vector3();
+const _camDesiredLook = new THREE.Vector3();
+
     export function sync3DScene(dt = 0.016) {
       // Parpadeo orgánico de los halos aditivos de hogueras, antorchas y braseros (0 PointLights dinámicas)
       for (let i = 0; i < torchLights.length; i++) {

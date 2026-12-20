@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { CONFIG } from "./datos.js";
+import { CONFIG, UPGRADE_POOL } from "./datos.js";
 import { makeMat } from "./materiales.js";
 import { marcarActivoCompartido, disposeObjeto3D } from "./modelosLoader.js";
 import {
@@ -8,7 +8,7 @@ import {
 } from "./estado.js";
 import {
   to3DX, to3DZ, WATER_Y, getTerrainHeight2D,
-  roomGroup, entityGroup, fxGroup, aragornMesh, waterRipples
+  stage, roomGroup, entityGroup, fxGroup, aragornMesh, waterRipples
 } from "./escena.js";
 
     const SHARED_PICKUP_COIN_GEO = new THREE.CylinderGeometry(0.32, 0.32, 0.1, 14);
@@ -322,6 +322,35 @@ import {
     export function addFloatingText(x, y, text, color = "#ffe89e", size = 14) {
       const baseH = Math.hypot(x - aragorn.x, y - aragorn.y) < 40 ? aragorn.z : Math.max(WATER_Y, getTerrainHeight2D(x, y));
       effects.push({ x, y, offsetY: 2.8 + baseH, text, color, size, timer: 0.85, maxTimer: 0.85 });
+    }
+
+    export function applyUpgrade(id) {
+      const up = UPGRADE_POOL.find((u) => u.id === id);
+      if (!up) return;
+      aragorn.upgrades[id] = (aragorn.upgrades[id] || 0) + 1;
+      if (id === "defense") { aragorn.maxHp += 15; aragorn.hp = Math.min(aragorn.maxHp, aragorn.hp + 15); }
+      else if (id === "vitality") { aragorn.maxHp += 30; aragorn.hp = Math.min(aragorn.maxHp, aragorn.hp + 35); }
+      spawnParticles(aragorn.x, aragorn.y, 16, [up.accent, "#ffffff", "#ffe066"]);
+      addFloatingText(aragorn.x, aragorn.y, `¡Mejora: ${up.stat}!`, up.accent, 16);
+    }
+
+    export function openLevelUpMenu() {
+      state.levelUpChoices = [...UPGRADE_POOL].sort(() => Math.random() - 0.5).slice(0, 3);
+      state.gameState = "levelup";
+      aragorn.isBlocking = false;
+      aragorn.isChargingBow = false;
+      aragorn.isAimingBow = false;
+      aragorn.bowCharge = 0;
+      if (document.pointerLockElement === stage) document.exitPointerLock();
+    }
+
+    export function chooseLevelUp(idx) {
+      const c = state.levelUpChoices[idx];
+      if (!c) return;
+      applyUpgrade(c.id);
+      state.pendingLevelUps = Math.max(0, state.pendingLevelUps - 1);
+      if (state.pendingLevelUps > 0) openLevelUpMenu();
+      else state.gameState = "playing";
     }
 
     export function addPickupToRoom(room, type, x, y, amount) {

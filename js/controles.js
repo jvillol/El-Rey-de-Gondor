@@ -3,7 +3,7 @@ import { CONFIG, LEVELS } from "./datos.js";
 import {
   state, aragorn, mouse, keys, gpState, arrows, enemyArrows, SHIFT_TAP_MS, GAMEPAD_DEADZONE,
   getCurrentLevel, getCurrentRoom, getSwordCooldown, getBowMaxCharge,
-  getDashCooldown, triggerShake, showBanner, applyUpgrade, chooseLevelUp,
+  getDashCooldown, triggerShake, showBanner,
   getLevelUpCardRects, getShopCardRects, restartButton, shopContinueButton
 } from "./estado.js";
 import {
@@ -12,7 +12,8 @@ import {
   MOUSE_YAW_SENS, MOUSE_PITCH_SENS, raycaster, groundPlane, rayHitPoint
 } from "./escena.js";
 import {
-  spawnParticles, addFloatingText, spawnWaterOrAirRing, createArrow3DMesh, releaseProjectileMesh
+  spawnParticles, addFloatingText, spawnWaterOrAirRing, createArrow3DMesh, releaseProjectileMesh,
+  applyUpgrade, chooseLevelUp
 } from "./pools.js";
 import { actualizarVisualPuertaSala3 } from "./biomas.js";
 import {

@@ -7,7 +7,7 @@ import {
   to2DX, to2DY, getTerrainHeight3D,
   getCurrentLevel, getCurrentRoom, getSwordDamage, getSwordReach,
   getBowMaxCharge, getMoveSpeed, getDamageReduction,
-  triggerShake, showBanner, openLevelUpMenu, circleRectCollision, resolveObstacles
+  triggerShake, showBanner, circleRectCollision, resolveObstacles
 } from "./estado.js";
 import {
   S, to3DX, to3DZ, WATER_Y, biomeHasFluidPlane, getTerrainHeight2D,
@@ -16,7 +16,7 @@ import {
 import {
   releaseParticleMesh, releaseRippleMesh, releaseProjectileMesh, releaseArrow3DMesh,
   releaseShockwaveEntry, releaseBossAoEEntry, spawnParticles, addFloatingText,
-  spawnWaterOrAirRing, addPickupToRoom, breakCrate, playSoulsVictoryChord,
+  spawnWaterOrAirRing, addPickupToRoom, breakCrate, playSoulsVictoryChord, openLevelUpMenu,
   spawnBossDeathAshAndLight, spawnBossExpandingShockwave, spawnBossAoE, createProjectileMesh
 } from "./pools.js";
 import { actualizarVisualPuertaSala3 } from "./biomas.js";

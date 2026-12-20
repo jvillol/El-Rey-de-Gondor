@@ -137,36 +137,6 @@ export const state = {
     export function triggerShake(a) { state.screenShake = Math.max(state.screenShake, a); }
     export function showBanner(t, s, d = 2.6) { state.bannerTitle = t; state.bannerSubtitle = s; state.bannerTimer = d; }
 
-    export function applyUpgrade(id) {
-      const up = UPGRADE_POOL.find((u) => u.id === id);
-      if (!up) return;
-      aragorn.upgrades[id] = (aragorn.upgrades[id] || 0) + 1;
-      if (id === "defense") { aragorn.maxHp += 15; aragorn.hp = Math.min(aragorn.maxHp, aragorn.hp + 15); }
-      else if (id === "vitality") { aragorn.maxHp += 30; aragorn.hp = Math.min(aragorn.maxHp, aragorn.hp + 35); }
-      spawnParticles(aragorn.x, aragorn.y, 16, [up.accent, "#ffffff", "#ffe066"]);
-      addFloatingText(aragorn.x, aragorn.y, `¡Mejora: ${up.stat}!`, up.accent, 16);
-    }
-
-    export function openLevelUpMenu() {
-      state.levelUpChoices = [...UPGRADE_POOL].sort(() => Math.random() - 0.5).slice(0, 3);
-      state.gameState = "levelup";
-      aragorn.isBlocking = false;
-      aragorn.isChargingBow = false;
-      aragorn.isAimingBow = false;
-      aragorn.bowCharge = 0;
-      if (document.pointerLockElement === stage) document.exitPointerLock();
-    }
-
-    export function chooseLevelUp(idx) {
-      const c = state.levelUpChoices[idx];
-      if (!c) return;
-      applyUpgrade(c.id);
-      state.pendingLevelUps = Math.max(0, state.pendingLevelUps - 1);
-      if (state.pendingLevelUps > 0) openLevelUpMenu();
-      else state.gameState = "playing";
-    }
-
-
     export const keys = { up: false, down: false, left: false, right: false, shift: false, shiftDownAt: 0, shiftUsed: false, camLeft: false, camRight: false };
 
     export const gpState = {
