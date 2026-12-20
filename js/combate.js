@@ -237,7 +237,7 @@ import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } fr
       if (state.gameState !== "playing" || aragorn.invulnTimer > 0) return;
 
       // Esquiva rodando estilo Elden Ring (i-frames generosos al rodar a pie con Espacio)
-      if (aragorn.dashTimer > 0 && !aragorn.mounted) {
+      if (aragorn.dashTimer > 0) {
         addFloatingText(aragorn.x, aragorn.y, "¡Esquiva perfecta!", "#80ffdb", 14);
         spawnParticles(aragorn.x, aragorn.y, 8, ["#80ffdb", "#ffffff"]);
         aragorn.invulnTimer = 0.24;
@@ -356,11 +356,11 @@ import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } fr
       const inp = getCameraMoveInput();
       if (aragorn.dashTimer > 0) {
         aragorn.dashTimer = Math.max(0, aragorn.dashTimer - dt);
-        const sp = aragorn.mounted ? CONFIG.horseChargeSpeed : CONFIG.dashSpeed * 0.88;
+        const sp = CONFIG.dashSpeed * 0.88;
         aragorn.vx = aragorn.dashDirX * sp;
         aragorn.vy = aragorn.dashDirY * sp;
       } else {
-        const base = getMoveSpeed(aragorn.mounted);
+        const base = getMoveSpeed();
         const isSprinting = isSprintHeld() && inp.moving && !aragorn.isBlocking && !aragorn.isChargingBow && aragorn.stamina > 2;
         if (isSprinting) {
           keys.shiftUsed = true;
@@ -368,10 +368,10 @@ import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } fr
           aragorn.staminaDelay = 0.35;
         }
         const sp = aragorn.isBlocking ? base * CONFIG.blockSpeedMultiplier : (aragorn.isChargingBow ? base * 0.6 : (isSprinting ? base * 1.34 : base));
-        // Aceleración e inercia fluidas (movilidad natural a pie y a caballo)
+        // Aceleración e inercia fluidas a pie
         const targetVx = inp.dx * sp;
         const targetVy = inp.dy * sp;
-        const accel = Math.min(1, dt * (aragorn.mounted ? 9.5 : 14.0));
+        const accel = Math.min(1, dt * 14.0);
         aragorn.vx += (targetVx - aragorn.vx) * accel;
         aragorn.vy += (targetVy - aragorn.vy) * accel;
       }
@@ -397,14 +397,14 @@ import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } fr
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
         turnDiff = diff;
-        aragorn.aimAngle += diff * Math.min(1, dt * (aragorn.mounted ? 10 : 14));
+        aragorn.aimAngle += diff * Math.min(1, dt * 14);
       }
       if (aragorn.weapon === "bow" && inp.moving && !aragorn.isChargingBow && !aragorn.isAimingBow) {
         state.currentBowAimInfo = computeBowAim3D(0.75);
       } else if (aragorn.weapon !== "bow") {
         state.currentBowAimInfo = null;
       }
-      const targetLean = Math.max(-0.22, Math.min(0.22, -turnDiff * (aragorn.mounted ? 0.28 : 0.16)));
+      const targetLean = Math.max(-0.22, Math.min(0.22, -turnDiff * 0.16));
       aragorn.turnLean = (aragorn.turnLean || 0) + (targetLean - (aragorn.turnLean || 0)) * Math.min(1, dt * 10);
       aragorn.facing = Math.cos(aragorn.aimAngle) >= 0 ? 1 : -1;
 
@@ -412,7 +412,7 @@ import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } fr
       aragorn.y += aragorn.vy * dt;
       const curSpeed = Math.hypot(aragorn.vx, aragorn.vy);
       if (curSpeed > 12 && aragorn.grounded) {
-        aragorn.walkCycle += dt * (aragorn.mounted ? 14.5 : (isSprintHeld() ? 14 : 11));
+        aragorn.walkCycle += dt * (isSprintHeld() ? 14 : 11);
       }
 
       const minX = CONFIG.wallThickness + aragorn.radius, maxX = CONFIG.worldWidth - CONFIG.wallThickness - aragorn.radius;
@@ -443,7 +443,7 @@ import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } fr
         if (aragorn.z <= supportZ + 0.44) {
           aragorn.z = supportZ;
           aragorn.vz = 0;
-          aragorn.jumpsLeft = aragorn.mounted ? 2 : 1;
+          aragorn.jumpsLeft = 1;
         } else {
           aragorn.grounded = false;
         }
@@ -458,7 +458,7 @@ import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } fr
           }
           aragorn.vz = 0;
           aragorn.grounded = true;
-          aragorn.jumpsLeft = aragorn.mounted ? 2 : 1;
+          aragorn.jumpsLeft = 1;
           aragorn.isJumpAttack = false;
         }
       }
@@ -466,26 +466,16 @@ import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } fr
       // Salpicaduras y ondas incandescentes en el foso de lava de Mordor
       aragorn.splashTimer = (aragorn.splashTimer || 0) - dt;
       if (biomeHasFluidPlane() && aragorn.grounded && rawTerrY < WATER_Y + 0.03 && Math.abs(aragorn.z - supportZ) < 0.25 && curSpeed > 45 && aragorn.splashTimer <= 0) {
-        aragorn.splashTimer = aragorn.mounted ? 0.085 : 0.14;
+        aragorn.splashTimer = 0.14;
         const isLava = state.activeBiomeType === "mordor";
         const isSpectral = state.activeBiomeType === "morgul";
-        spawnWaterOrAirRing(aragorn.x, aragorn.y, WATER_Y + 0.03, isLava ? 0xff7b29 : (isSpectral ? 0x5ef2d6 : 0xe6f4ff), aragorn.mounted ? 2.6 : 1.8);
+        spawnWaterOrAirRing(aragorn.x, aragorn.y, WATER_Y + 0.03, isLava ? 0xff7b29 : (isSpectral ? 0x5ef2d6 : 0xe6f4ff), 1.8);
         spawnParticles(
           aragorn.x - Math.cos(aragorn.aimAngle) * 16,
           aragorn.y - Math.sin(aragorn.aimAngle) * 16,
-          aragorn.mounted ? 5 : 3,
+          3,
           isLava ? ["#ff9e2c", "#ff4d00"] : (isSpectral ? ["#80ffdb", "#40c097"] : ["#ffffff", "#dbeeff", "#bcd8eb"])
         );
-      }
-
-      if (room.horsePickup && !room.horsePickup.collected && Math.hypot(aragorn.x - room.horsePickup.x, aragorn.y - room.horsePickup.y) < 62) {
-        room.horsePickup.collected = true;
-        if (state.roomHorseMesh) { roomGroup.remove(state.roomHorseMesh); state.roomHorseMesh = null; }
-        aragorn.hasHorse = true;
-        aragorn.mounted = true;
-        aragorn.jumpsLeft = 2;
-        spawnParticles(aragorn.x, aragorn.y, 18, ["#ffe066", "#ffffff"]);
-        showBanner("¡A lomos de Brego!", "Espacio x2: Doble Salto · Shift: Galope · E: Montar/Desmontar", 3.4);
       }
 
       // El descanso en el Punto de Gracia ahora se activa manualmente pulsando [E / Botón A / Y] junto a la luz dorada
@@ -569,7 +559,7 @@ import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } fr
           const isRanged = state.companion.id === "legolas" || state.companion.id === "gandalf";
           const lowHp = state.companion.hp < state.companion.maxHp * 0.4;
           let mx = 0, my = 0;
-          const speed = aragorn.mounted && !nearest ? 430 : (isRanged ? 275 : (state.companion.id === "gimli" ? 280 : 265));
+          const speed = isRanged ? 275 : (state.companion.id === "gimli" ? 280 : 265);
 
           if (nearest) {
             const dx = nearest.x - state.companion.x, dy = nearest.y - state.companion.y;
@@ -1027,17 +1017,10 @@ import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } fr
         if (orc.hitFlashTimer > 0) orc.hitFlashTimer = Math.max(0, orc.hitFlashTimer - dt);
         if (orc.chargeHitCooldown > 0) orc.chargeHitCooldown = Math.max(0, orc.chargeHitCooldown - dt);
 
-        if (aragorn.mounted && aragorn.dashTimer > 0 && orc.chargeHitCooldown <= 0 && Math.hypot(orc.x - aragorn.x, orc.y - aragorn.y) < orc.radius + aragorn.radius + 14) {
-          orc.chargeHitCooldown = 0.35;
-          if (damageOrc(orc, CONFIG.horseChargeDamage + (aragorn.level - 1) * 5, aragorn.dashDirX, aragorn.dashDirY, 380, "horse", true)) {
-            room.orcs.splice(i, 1); continue;
-          }
-        }
-
         if (aragorn.swordTimer > 0 && orc.lastHitSwingId !== aragorn.swordSwingId) {
           const dx = orc.x - aragorn.x, dy = orc.y - aragorn.y, dist = Math.hypot(dx, dy);
           const extraReach = aragorn.isHeavyAttack ? 22 : (aragorn.comboStep === 3 ? 12 : 0);
-          if (dist <= getSwordReach() + extraReach + orc.radius + (aragorn.mounted ? 12 : 0)) {
+          if (dist <= getSwordReach() + extraReach + orc.radius) {
             let diff = Math.atan2(dy, dx) - aragorn.swordAngle;
             while (diff > Math.PI) diff -= Math.PI * 2;
             while (diff < -Math.PI) diff += Math.PI * 2;

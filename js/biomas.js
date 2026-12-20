@@ -7,7 +7,6 @@ import {
 import {
   disposeObjeto3D, liberarEscenaCompletaGPU, addContactShadow, cargarDioramaEscenarioGLB
 } from "./modelosLoader.js";
-import { createBrego3D } from "./modelosProcedurales.js";
 import { state, aragorn, to2DX, to2DY, getCurrentLevel, getCurrentRoom, showBanner } from "./estado.js";
 import {
   S, to3DX, to3DZ, WATER_Y, biomeHasFluidPlane, getTerrainHeight3D, getTerrainHeight2D,
@@ -74,11 +73,8 @@ window.addEventListener("keydown", (e) => {
 
     export function vaciarGrupoEscenario() {
       dioramaLoadToken++; // Invalida cualquier carga asíncrona de diorama (ej. Minas_Tirith.glb) en curso
-      const protectedRoots = new Set();
-      if (state.roomHorseMesh) protectedRoots.add(state.roomHorseMesh);
-
       for (const child of grupoEscenario.children) {
-        disposeObjeto3D(child, protectedRoots);
+        disposeObjeto3D(child);
       }
       while (grupoEscenario.children.length > 0) {
         grupoEscenario.remove(grupoEscenario.children[0]);
@@ -90,7 +86,6 @@ window.addEventListener("keydown", (e) => {
       state.roomGate1Mesh = null;
       state.roomFogGateMesh = null;
       state.roomBossMarkerMesh = null;
-      state.roomHorseMesh = null;
       state.eyeOfSauronGroup = null;
       state.helmRainMesh = null;
       state.stormFlashIntensity = 0;
@@ -1260,6 +1255,24 @@ window.addEventListener("keydown", (e) => {
           ]) {
             addGondorBanner(bx, bz, rotY);
           }
+
+          // 5) Cierre visual de Sala 1/3 (Paso 5): calzada de piedra oscura y estandartes guiando desde la Gracia hacia Sala 2
+          for (let sz = 36.0; sz <= 60.0; sz += 3.0) {
+            const sy = getTerrainHeight3D(0, sz);
+            addStaticStoneBox(6.8, 0.14, 2.7, 0, sy - 0.03, sz, rampStoneMat);
+          }
+          for (const [bx, bz, rotY] of [
+            [-5.4, 52.5, 0.18], [5.4, 52.5, -0.18],
+            [-5.4, 41.5, 0.12], [5.4, 41.5, -0.12]
+          ]) {
+            addGondorBanner(bx, bz, rotY);
+          }
+          // Brasero emisivo + escombros bajos cerrando el antiguo claro lateral derecho (wx = 9.5, wz = 61)
+          const r1y = getTerrainHeight3D(9.2, 60.5);
+          addCyl(grupoEscenario, 0.58, 0.40, 1.05, 9.2, r1y + 0.52, 60.5, rampStoneMat, 8).castShadow = false;
+          addCyl(grupoEscenario, 0.08, 0.42, 0.95, 9.2, r1y + 1.40, 60.5, outerFlameMat, 7).castShadow = false;
+          addCyl(grupoEscenario, 0.04, 0.22, 0.65, 9.2, r1y + 1.30, 60.5, innerFlameMat, 6).castShadow = false;
+          addLowPolyIco(grupoEscenario, 0.95, 11.4, getTerrainHeight3D(11.4, 62.2) + 0.35, 62.2, coverWallMat, 77, 1, 0.28, 1.35, 0.55, 1.15, false);
         }
 
         const buildRuinedMarbleArch = (ax, az, rotY = 0, broken = false) => {
@@ -1574,25 +1587,6 @@ window.addEventListener("keydown", (e) => {
         grupoEscenario.add(state.roomShrineMesh);
       }
 
-      // Caballo Brego esperando al inicio si aún no ha sido reclamado
-      if (room.horsePickup && !room.horsePickup.collected) {
-        const hx = to3DX(room.horsePickup.x), hz = to3DZ(room.horsePickup.y);
-        const hy = biomeHasFluidPlane(bioma) ? Math.max(WATER_Y - 0.12, getTerrainHeight3D(hx, hz)) : getTerrainHeight3D(hx, hz);
-        state.roomHorseMesh = createBrego3D({ initialAnim: "Eating" });
-        state.roomHorseMesh.userData.keepGeo = true;
-        state.roomHorseMesh.position.set(hx, hy, hz);
-        state.roomHorseMesh.rotation.y = -0.5;
-        const ring = new THREE.Mesh(
-          new THREE.RingGeometry(1.5, 1.85, 28),
-          new THREE.MeshBasicMaterial({ color: 0xffd95a, side: THREE.DoubleSide, transparent: true, opacity: 0.85, depthWrite: false })
-        );
-        ring.rotation.x = -Math.PI / 2;
-        ring.position.y = biomeHasFluidPlane(bioma) ? Math.max(0.16, WATER_Y - hy + 0.05) : 0.16;
-        ring.renderOrder = 3;
-        state.roomHorseMesh.add(ring);
-        grupoEscenario.add(state.roomHorseMesh);
-      }
-
       // Nueva Gracia / Portal dorado en el suelo de la Arena al derrotar al Jefe
       const px = to3DX(room.portalPos.x), pz = to3DZ(room.portalPos.y);
       const py = getTerrainHeight3D(px, pz);
@@ -1629,7 +1623,7 @@ window.addEventListener("keydown", (e) => {
 
       // Optimización de sombras para altos FPS: proyectan sombra SOLO los personajes principales (no props pequeños del mapa)
       grupoEscenario.traverse((nodo) => {
-        if (nodo.isMesh && (!state.roomHorseMesh || !state.roomHorseMesh.getObjectById(nodo.id))) {
+        if (nodo.isMesh) {
           nodo.castShadow = false;
         }
       });

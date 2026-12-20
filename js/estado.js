@@ -10,7 +10,6 @@ export const state = {
   roomGate1Mesh: null,
   roomFogGateMesh: null,
   roomBossMarkerMesh: null,
-  roomHorseMesh: null,
   eyeOfSauronGroup: null,
   helmRainMesh: null,
   stormLightningTimer: 4.5,
@@ -111,8 +110,6 @@ export const state = {
       groundZ: 0,
       isJumpAttack: false,
 
-      hasHorse: false,
-      mounted: false,
       upgrades: { speed: 0, attack: 0, defense: 0, bowCharge: 0, swordSpeed: 0, vitality: 0 }
     };
 
@@ -131,7 +128,7 @@ export const state = {
     export function getSwordCooldown() { return Math.max(0.13, CONFIG.swordCooldown * Math.pow(0.86, aragorn.upgrades.swordSpeed)); }
     export function getSwordReach() { return CONFIG.swordReach + aragorn.upgrades.swordSpeed * 8; }
     export function getBowMaxCharge() { return Math.max(0.22, CONFIG.bowMaxCharge * Math.pow(0.78, aragorn.upgrades.bowCharge)); }
-    export function getMoveSpeed(m) { return m ? CONFIG.horseSpeed * (1 + aragorn.upgrades.speed * 0.12) : CONFIG.walkSpeed * (1 + aragorn.upgrades.speed * 0.14); }
+    export function getMoveSpeed() { return CONFIG.walkSpeed * (1 + aragorn.upgrades.speed * 0.14); }
     export function getDashCooldown() { return Math.max(0.35, CONFIG.dashCooldown * Math.pow(0.88, aragorn.upgrades.speed)); }
     export function getDamageReduction() { return Math.min(0.60, aragorn.upgrades.defense * 0.14); }
     export function triggerShake(a) { state.screenShake = Math.max(state.screenShake, a); }

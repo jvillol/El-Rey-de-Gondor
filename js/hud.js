@@ -313,9 +313,6 @@ import {
       if (room.shrinePos && !room.fogGateCrossed) {
         questMarkers.push({ label: "✦ Gracia", yaw: Math.atan2(room.shrinePos.x - aragorn.x, -(room.shrinePos.y - aragorn.y)), col: "#ffe066" });
       }
-      if (room.horsePickup && !room.horsePickup.collected) {
-        questMarkers.push({ label: "♞ Brego", yaw: Math.atan2(room.horsePickup.x - aragorn.x, -(room.horsePickup.y - aragorn.y)), col: "#ffd966" });
-      }
 
       ctx.textAlign = "center";
       ctx.font = "700 12px 'Segoe UI', sans-serif";
@@ -465,7 +462,7 @@ import {
         ctx.restore();
       }
 
-      // RANURAS RÁPIDAS ESTILO ELDEN RING (Abajo a la izquierda: Arma, Frasco de Athelas, Flechas, Brego)
+      // RANURAS RÁPIDAS ESTILO ELDEN RING (Abajo a la izquierda: Arma, Frasco de Athelas, Flechas)
       const slotY = CONFIG.height - 86;
       const drawSlot = (x, title, val, keyHint, accent, active = false) => {
         ctx.save();
@@ -489,7 +486,6 @@ import {
       drawSlot(18, "Arma", aragorn.weapon === "sword" ? "Andúril" : "Arco", "Q", "#e2cfa2", true);
       drawSlot(100, "Athelas", `${aragorn.flasks}/${aragorn.maxFlasks}`, "R", aragorn.flasks > 0 ? "#51cf66" : "#7a8594", aragorn.flasks > 0);
       drawSlot(182, "Flechas", String(aragorn.arrows), "Arco", aragorn.arrows > 0 ? "#ffe066" : "#e06c75", aragorn.weapon === "bow");
-      drawSlot(264, "Brego", aragorn.hasHorse ? (aragorn.mounted ? "Montado" : "Listo") : "Buscar", "E", aragorn.hasHorse ? "#ffd966" : "#6c7a89", aragorn.mounted);
 
       // Aviso discreto de cámara con ratón y ajuste de sensibilidad
       if (state.gameState === "playing") {

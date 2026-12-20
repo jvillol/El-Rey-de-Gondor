@@ -14,7 +14,6 @@
         tipo: "fbx",
         escala: 0.01,
         alturaY: 0.9,
-        alturaEnCaballoY: -0.05,
         rotacion: { x: 0, y: 0, z: 0 },
         armaDerecha: "espada_aragorn",
         armaIzquierda: "arco"
@@ -257,13 +256,7 @@
         rotacion: { x: 0, y: 0, z: 0 }
       },
 
-      // Montura Brego y decoración opcional (usan respaldo geométrico si no hay archivo externo)
-      caballo: {
-        ruta: "modelos/Brego.glb",
-        escala: 1.0,
-        alturaY: 0.0,
-        rotacion: { x: 0, y: 0, z: 0 }
-      },
+      // Decoración opcional (usa respaldo geométrico si no hay archivo externo)
       arbol: {
         ruta: "modelos/arbol.glb",
         escala: 1.0,
@@ -294,14 +287,10 @@
       worldScale: 0.04,            // 25 unidades = 1 metro 3D
 
       walkSpeed: 280,
-      horseSpeed: 465,
       blockSpeedMultiplier: 0.45,
       dashSpeed: 620,
       dashDuration: 0.16,
       dashCooldown: 0.8,
-      horseChargeSpeed: 720,
-      horseChargeDuration: 0.25,
-      horseChargeDamage: 28,
 
       baseMaxHp: 100,
       invulnDuration: 0.55,

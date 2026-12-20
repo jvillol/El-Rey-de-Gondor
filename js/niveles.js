@@ -445,8 +445,7 @@ import { cargarBioma, buildRoom3D } from "./biomas.js";
         room2Cleared: false,
         shortcutOpened: false,
         bossSpawned: false,
-        // Sala 1: Punto de Gracia inicial al sur (0, 58.5) y Brego junto a la entrada (9.5, 62.0)
-        horsePickup: !aragorn.hasHorse ? { x: to2DX(9.5), y: to2DY(62.0), collected: false } : null,
+        // Sala 1: Punto de Gracia inicial al sur (0, 58.5)
         shrinePos: { x: to2DX(0), y: to2DY(58.5) },
         shrineUsed: false,
         // Puerta de Niebla del Jefe en (0, -26) separando Sala 2 y Sala 3 (sellada hasta despejar la Sala 2)
@@ -485,7 +484,7 @@ import { cargarBioma, buildRoom3D } from "./biomas.js";
       aragorn.vz = 0;
       aragorn.grounded = true;
       aragorn.groundZ = startH;
-      aragorn.jumpsLeft = aragorn.mounted ? 2 : 1;
+      aragorn.jumpsLeft = 1;
       aragorn.turnLean = 0;
       aragorn.aimAngle = -Math.PI / 2; // Mirando hacia el Norte (-Z)
       camState.curPos.set(to3DX(aragorn.x), startH + 4.4, to3DZ(aragorn.y) + 9.2);
@@ -633,8 +632,6 @@ import { cargarBioma, buildRoom3D } from "./biomas.js";
       aragorn.dashTimer = 0;
       aragorn.z = 0; aragorn.vz = 0; aragorn.grounded = true; aragorn.groundZ = 0;
       aragorn.dashCooldownTimer = 0;
-      aragorn.hasHorse = false;
-      aragorn.mounted = false;
       aragorn.upgrades = { speed: 0, attack: 0, defense: 0, bowCharge: 0, swordSpeed: 0, vitality: 0 };
       state.lockedTarget = null;
       camState.yaw = 0;
@@ -682,8 +679,7 @@ import { cargarBioma, buildRoom3D } from "./biomas.js";
       cargarBioma(getCurrentLevel());
       for (const o of room.orcs) resolveObstacles(o, room);
       syncRoomEntities3D();
-      if (next.type === "horse" && !aragorn.hasHorse) showBanner("Claro de Brego", "Derrota a los enemigos y acércate a tu caballo", 2.5);
-      else if (next.type === "shrine" && !next.shrineUsed) showBanner("Sitio de Gracia · Athelas", "Acércate a la luz dorada para curarte y recargar tus Frascos", 2.6);
+      if (next.type === "shrine" && !next.shrineUsed) showBanner("Sitio de Gracia · Athelas", "Acércate a la luz dorada para curarte y recargar tus Frascos", 2.6);
       else if (next.type === "boss" && !next.cleared) showBanner(getCurrentLevel().bossName, "¡Fija objetivo con F/Tab y derrota al Jefe!", 2.8);
     }
 

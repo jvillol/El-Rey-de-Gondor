@@ -90,7 +90,6 @@ import {
       const attackHeld = btn(2) || trig(7);      // Botón X o Gatillo derecho (RT): Espada / Cargar y soltar Arco
       const blockHeld = btn(4) || trig(6);       // Botón LB o Gatillo izquierdo (LT): Cubrirse / Bloquear
       const swapHeld = btn(3) || btn(5);         // Botón Y o Botón RB: Cambiar entre Espada y Arco (una vez por pulsación)
-      const mountHeld = btn(8);                  // Botón View (Back): Montar a Brego
       const startHeld = btn(9);                  // Botón Start (Menu): Reiniciar en "Has caído"
       const lockOnHeld = btn(11);                // R3 (pulsar stick derecho): Fijar objetivo
 
@@ -182,8 +181,7 @@ import {
           }
         }
 
-        // Botón View (Back): Montar / llamar a Brego · R3: Fijar objetivo
-        if (mountHeld && !gpState.prevMount) toggleMountHorse();
+        // R3: Fijar objetivo
         if (lockOnHeld && !gpState.prevLockOn) toggleLockOn();
       }
 
@@ -193,7 +191,6 @@ import {
       gpState.prevBlock = blockHeld;
       gpState.prevSwap = swapHeld;
       gpState.prevStart = startHeld;
-      gpState.prevMount = mountHeld;
       gpState.prevLockOn = lockOnHeld;
     }
 
@@ -215,25 +212,16 @@ import {
 
     export function tryJump() {
       if (state.gameState !== "playing" || aragorn.dashTimer > 0) return;
-      const maxJumps = aragorn.mounted ? 2 : 1;
-      if (aragorn.jumpsLeft === undefined) aragorn.jumpsLeft = maxJumps;
-      if (!aragorn.grounded && aragorn.jumpsLeft <= 0) return;
-      if (!consumeStamina(aragorn.mounted ? 6 : 9)) {
+      if (!aragorn.grounded) return;
+      if (!consumeStamina(9)) {
         addFloatingText(aragorn.x, aragorn.y, "Sin resistencia", "#a8dadc", 12);
         return;
       }
-      const isDoubleJump = !aragorn.grounded;
-      aragorn.vz = aragorn.mounted ? (isDoubleJump ? 10.4 : 10.8) : 9.6;
+      aragorn.vz = 9.6;
       aragorn.grounded = false;
-      aragorn.jumpsLeft = Math.max(0, (isDoubleJump ? aragorn.jumpsLeft : maxJumps) - 1);
+      aragorn.jumpsLeft = 0;
       aragorn.isBlocking = false;
-      if (isDoubleJump) {
-        // Doble salto en el aire con Brego (anillo de viento dorado estilo Torrentera en Elden Ring)
-        spawnWaterOrAirRing(aragorn.x, aragorn.y, aragorn.z + 0.25, 0xffe9a6, 3.1);
-        spawnParticles(aragorn.x, aragorn.y, 10, ["#fff3c4", "#ffffff"]);
-      } else {
-        spawnParticles(aragorn.x, aragorn.y, 6, ["#cdbf9e", "#8f8370"]);
-      }
+      spawnParticles(aragorn.x, aragorn.y, 6, ["#cdbf9e", "#8f8370"]);
     }
 
     export function consumeStamina(cost) {
@@ -426,28 +414,6 @@ import {
       return false;
     }
 
-    export function toggleMountHorse() {
-      if (state.gameState !== "playing") return;
-      const room = getCurrentRoom();
-      // Si Brego está cerca en Zona 1, pulsar E lo reclama y monta al instante
-      if (!aragorn.hasHorse && room.horsePickup && !room.horsePickup.collected && Math.hypot(aragorn.x - room.horsePickup.x, aragorn.y - room.horsePickup.y) < 180) {
-        room.horsePickup.collected = true;
-        if (state.roomHorseMesh) { roomGroup.remove(state.roomHorseMesh); state.roomHorseMesh = null; }
-        aragorn.hasHorse = true;
-        aragorn.mounted = true;
-        aragorn.jumpsLeft = 2;
-        spawnParticles(aragorn.x, aragorn.y, 18, ["#ffe066", "#ffffff"]);
-        showBanner("¡A lomos de Brego!", "Espacio x2: Doble Salto · Shift: Galope · E: Desmontar", 3.2);
-        return;
-      }
-      if (!aragorn.hasHorse) return;
-      aragorn.mounted = !aragorn.mounted;
-      aragorn.jumpsLeft = aragorn.mounted ? 2 : 1;
-      aragorn.isBlocking = false;
-      spawnParticles(aragorn.x, aragorn.y, 12, ["#d9a441", "#fff2c2"]);
-      addFloatingText(aragorn.x, aragorn.y, aragorn.mounted ? "¡Silbido · Brego!" : "Desmontado", "#ffe89e", 14);
-    }
-
     export function getCameraMoveInput() {
       const kbFwd = (keys.up ? 1 : 0) - (keys.down ? 1 : 0);
       const kbRight = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
@@ -466,7 +432,7 @@ import {
 
     export function tryDashOrCharge() {
       if (state.gameState !== "playing" || aragorn.dashCooldownTimer > 0) return;
-      if (!consumeStamina(aragorn.mounted ? 18 : 22)) {
+      if (!consumeStamina(22)) {
         addFloatingText(aragorn.x, aragorn.y, "Sin resistencia", "#a8dadc", 12);
         return;
       }
@@ -479,7 +445,7 @@ import {
       aragorn.dashDirX = dx;
       aragorn.dashDirY = dy;
       aragorn.aimAngle = Math.atan2(dy, dx);
-      aragorn.dashDurationCur = aragorn.mounted ? 0.28 : 0.26;
+      aragorn.dashDurationCur = 0.26;
       aragorn.dashTimer = aragorn.dashDurationCur;
       aragorn.dashCooldownTimer = getDashCooldown() * 0.72;
       spawnParticles(aragorn.x, aragorn.y, 10, ["#e6cfa0", "#ffffff"]);
@@ -559,7 +525,7 @@ import {
 
       const startX = to3DX(aragorn.x);
       const startZ = to3DZ(aragorn.y);
-      const startY = aragorn.z + (aragorn.mounted ? 2.95 : 1.54);
+      const startY = aragorn.z + 1.54;
 
       const arrowSpeed2D = (520 + (1080 - 520) * chargeRatio) * (1 + aragorn.upgrades.bowCharge * 0.12);
       const speed3D = arrowSpeed2D * S;
@@ -808,7 +774,7 @@ import {
       if (e.code === "KeyV" && !e.repeat && state.gameState === "playing" && aragorn.weapon === "sword") trySwordAttack(true);
       if (e.code === "KeyQ" && !e.repeat) toggleWeapon();
       if (e.code === "KeyE" && !e.repeat) {
-        if (!tryContextInteraction("E")) toggleMountHorse();
+        tryContextInteraction("E");
       }
       if (e.code === "Space" && !e.repeat && state.gameState === "playing") tryJump();
       if (e.code === "Enter" && !e.repeat && state.gameState === "shop") enterNextDungeonLevel();

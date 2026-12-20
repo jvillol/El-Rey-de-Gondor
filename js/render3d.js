@@ -1,6 +1,5 @@
 import * as THREE from "three";
-import { AJUSTES_MODELOS, CONFIG } from "./datos.js";
-import { modeloCaballoGLTF } from "./modelosProcedurales.js";
+import { CONFIG } from "./datos.js";
 import { state, aragorn, S, getCurrentRoom, getBowMaxCharge } from "./estado.js";
 import {
   to3DX, to3DZ, WATER_Y, getTerrainHeight3D, getTerrainHeight2D,
@@ -170,8 +169,8 @@ const _camDesiredLook = new THREE.Vector3();
 
       const isMovingNow = Math.hypot(aragorn.vx, aragorn.vy) > 30;
       const isBowAim = aragorn.weapon === "bow" && (aragorn.isChargingBow || aragorn.isAimingBow);
-      // FOV dinámico: zoom cómodo al apuntar con el arco, amplitud al galopar con Brego
-      const targetFov = isBowAim ? 43.5 : (aragorn.mounted && isMovingNow ? 60 : (isSprintHeld() && isMovingNow ? 57.5 : 54));
+      // FOV dinámico: zoom cómodo al apuntar con el arco, amplitud al correr
+      const targetFov = isBowAim ? 43.5 : (isSprintHeld() && isMovingNow ? 57.5 : 54);
       if (Math.abs(camera.fov - targetFov) > 0.05) {
         camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 6.5);
         camera.updateProjectionMatrix();
@@ -179,9 +178,9 @@ const _camDesiredLook = new THREE.Vector3();
 
       const fwdX = Math.sin(camState.yaw), fwdZ = -Math.cos(camState.yaw);
       const rgtX = Math.cos(camState.yaw), rgtZ = Math.sin(camState.yaw);
-      const targetDist = isBowAim ? 6.4 : (aragorn.mounted ? 11.4 : camState.dist);
+      const targetDist = isBowAim ? 6.4 : camState.dist;
       const horizDist = targetDist * Math.cos(camState.pitch);
-      const camY = (aragorn.mounted ? 3.1 : 2.32) + camState.zSmooth * 0.92 + targetDist * Math.sin(camState.pitch);
+      const camY = 2.32 + camState.zSmooth * 0.92 + targetDist * Math.sin(camState.pitch);
       const shoulderOffset = isBowAim ? 1.05 : 0.36;
 
       _camDesiredPos.set(
@@ -200,7 +199,7 @@ const _camDesiredLook = new THREE.Vector3();
       const lookDist = isBowAim ? 18.0 : 6.8;
       const pitchLookOffset = (0.30 - camState.pitch) * (isBowAim ? 19.5 : 6.2);
       let lookX = ax + fwdX * lookDist + rgtX * (isBowAim ? 0.98 : 0);
-      let lookY = (aragorn.mounted ? 2.55 : 1.88) + camState.zSmooth * 0.92 + pitchLookOffset;
+      let lookY = 1.88 + camState.zSmooth * 0.92 + pitchLookOffset;
       let lookZ = az + fwdZ * lookDist + rgtZ * (isBowAim ? 0.98 : 0);
       if (state.lockedTarget && state.lockedTarget.hp > 0) {
         const tx = to3DX(state.lockedTarget.x), tz = to3DZ(state.lockedTarget.y);
@@ -216,53 +215,28 @@ const _camDesiredLook = new THREE.Vector3();
       camera.position.copy(camState.curPos);
       camera.lookAt(camState.curLook);
 
-      // Aragorn 3D (con inclinación natural al girar, salto, doble salto con Brego y voltereta)
+      // Aragorn 3D (siempre a pie: inclinación natural al girar, salto y voltereta)
       const u = aragornMesh.userData;
       aragornMesh.position.set(ax, aragorn.z, az);
       aragornMesh.rotation.y = Math.atan2(Math.cos(aragorn.aimAngle), Math.sin(aragorn.aimAngle));
       aragornMesh.rotation.z = aragorn.turnLean || 0;
       aragornMesh.visible = !(aragorn.invulnTimer > 0 && aragorn.dashTimer <= 0 && Math.floor(aragorn.invulnTimer * 18) % 2 === 0);
 
-      // Anima a Brego esperando en el prado si aún no ha sido reclamado
-      if (state.roomHorseMesh && state.roomHorseMesh.userData && state.roomHorseMesh.userData.mixer) {
-        state.roomHorseMesh.userData.mixer.update(dt);
-      }
-
-      u.horse.visible = aragorn.mounted;
-      const seatY = (modeloCaballoGLTF ? modeloCaballoGLTF.riderSeatY * AJUSTES_MODELOS.caballo.escala : 1.55) + (AJUSTES_MODELOS.aragorn.alturaEnCaballoY || 0);
-      if (aragorn.dashTimer > 0 && !aragorn.mounted) {
+      if (aragorn.dashTimer > 0) {
         // Voltereta 3D real estilo Elden Ring
         const rollP = 1 - aragorn.dashTimer / Math.max(0.05, aragorn.dashDurationCur);
         u.rider.rotation.x = rollP * Math.PI * 2;
         u.rider.position.y = Math.sin(rollP * Math.PI) * 0.75 + 0.55;
       } else {
         u.rider.rotation.x = 0;
-        u.rider.position.y = aragorn.mounted ? seatY : 0;
+        u.rider.position.y = 0;
       }
 
       const curMoveSpd = Math.hypot(aragorn.vx, aragorn.vy);
       const isMoving = curMoveSpd > 10;
       const swing = isMoving ? Math.sin(aragorn.walkCycle) * 0.65 : 0;
 
-      if (aragorn.mounted) {
-        if (u.horse.userData.mixer && u.horse.userData.playAnim) {
-          // Reproduce las animaciones esqueléticas reales de modelos/caballo.glb
-          if (!aragorn.grounded) {
-            u.horse.userData.playAnim("Gallop_Jump", 1.05);
-          } else if (aragorn.dashTimer > 0 || curMoveSpd > 330) {
-            u.horse.userData.playAnim("Gallop", 1.15);
-          } else if (isMoving) {
-            u.horse.userData.playAnim("Walk", 1.25);
-          } else {
-            u.horse.userData.playAnim("Idle", 1.0);
-          }
-          u.horse.userData.mixer.update(dt);
-        } else {
-          const hAir = !aragorn.grounded ? 0.45 : swing;
-          u.horse.userData.legs.forEach((l, idx) => { l.rotation.x = !aragorn.grounded ? (idx < 2 ? -0.55 : 0.45) : (idx % 2 === 0 ? hAir : -hAir); });
-        }
-        u.leftLeg.rotation.x = 0.25; u.rightLeg.rotation.x = 0.25;
-      } else if (!aragorn.grounded && aragorn.dashTimer <= 0) {
+      if (!aragorn.grounded && aragorn.dashTimer <= 0) {
         u.leftLeg.rotation.x = 0.52;
         u.rightLeg.rotation.x = -0.28;
       } else {
@@ -341,7 +315,7 @@ const _camDesiredLook = new THREE.Vector3();
             gi.playClip("espada", aragorn.isHeavyAttack ? 1.45 : 1.75);
           } else if (disparandoArcoAhora) {
             gi.playClip("arco", aragorn.isChargingBow ? 0.90 : 1.25);
-          } else if (isMoving && !aragorn.mounted) {
+          } else if (isMoving) {
             gi.playClip("correr", isSprintHeld() ? 1.28 : 1.0);
           } else {
             gi.playClip("idle", 0);
