@@ -1021,16 +1021,16 @@ window.addEventListener("keydown", (e) => {
         // =====================================================================
         const rampStoneMat = new THREE.MeshStandardMaterial({
           color: 0x6c717a,
-          map: ruinStoneSet.block.map,
-          bumpMap: ruinStoneSet.block.bumpMap,
+          map: stoneSets.block.map,
+          bumpMap: stoneSets.block.bumpMap,
           bumpScale: 0.08,
           roughness: 0.92,
           metalness: 0.04
         });
         const coverWallMat = new THREE.MeshStandardMaterial({
           color: 0x9aa0a8,
-          map: ruinStoneSet.wall.map,
-          bumpMap: ruinStoneSet.wall.bumpMap,
+          map: stoneSets.wall.map,
+          bumpMap: stoneSets.wall.bumpMap,
           bumpScale: 0.06,
           roughness: 0.88,
           metalness: 0.05
