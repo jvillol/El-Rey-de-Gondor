@@ -482,6 +482,47 @@ const _camDesiredLook = new THREE.Vector3();
               }
             }
           }
+
+          // Paso 4 (Jefe de Nivel 3 - Espectro de Orthanc): destello emisivo claro en arma/cuerpo ~0.42s antes del golpe fuerte
+          if (orc.role === "orthanc_specter" && ou.glbInst && ou.glbInst.clon) {
+            if (!ou._mtTelegraphMats) {
+              const mats = [];
+              const collect = (node) => {
+                if (!node) return;
+                node.traverse((n) => {
+                  if (!n.isMesh || !n.material) return;
+                  const arr = Array.isArray(n.material) ? n.material : [n.material];
+                  for (const m of arr) {
+                    if (m && m.emissive && !mats.some((e) => e.mat === m)) {
+                      mats.push({ mat: m, origHex: m.emissive.getHex(), origInt: m.emissiveIntensity || 0 });
+                    }
+                  }
+                });
+              };
+              collect(ou.glbInst.clon);
+              collect(ou.glbInst.armaDerechaObj);
+              ou._mtTelegraphMats = mats;
+            }
+            const flashActive = orc.staggerTimer <= 0 && (
+              (orc.bossState === "prepare" && orc.bossTimer <= 0.44) ||
+              orc.bossState === "phase_transition"
+            );
+            if (flashActive) {
+              const flashHex = orc.phaseTwoActive || orc.bossState === "phase_transition" ? 0xff4518 : 0x70cbff;
+              const pulse = 1.35 + Math.sin(state.worldTime * 34) * 0.55;
+              for (const entry of ou._mtTelegraphMats) {
+                entry.mat.emissive.setHex(flashHex);
+                entry.mat.emissiveIntensity = pulse;
+              }
+              ou._mtTelegraphWasActive = true;
+            } else if (ou._mtTelegraphWasActive) {
+              for (const entry of ou._mtTelegraphMats) {
+                entry.mat.emissive.setHex(entry.origHex);
+                entry.mat.emissiveIntensity = entry.origInt;
+              }
+              ou._mtTelegraphWasActive = false;
+            }
+          }
         }
 
         // Animación de modelos .FBX (AnimationMixer con animations[0]) y movimiento de embestida/avance para Olifante.glb estático

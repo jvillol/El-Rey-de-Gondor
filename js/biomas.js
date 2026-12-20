@@ -1159,6 +1159,109 @@ window.addEventListener("keydown", (e) => {
           addCyl(grupoEscenario, 0.04, 0.22, 0.65, bx, by + 1.25, bz, innerFlameMat, 6).castShadow = false;
         }
 
+        // =====================================================================
+        // PASO 4 - ARENA DEL JEFE (SALA 3/3) DE MINAS TIRITH ESTILO DARK SOULS
+        // - Anillo central de losas más oscuras enmarcando el combate
+        // - 4 pilares/ruinas tácticos en anillo intermedio (cobertura + curación, castShadow = false)
+        // - Árbol Blanco de Gondor (silueta low-poly con emisivo sutil) + estandartes rasgados al Norte
+        // =====================================================================
+        {
+          const arenaCX = 0, arenaCZ = -51.5;
+          const arenaY = getTerrainHeight3D(arenaCX, arenaCZ);
+
+          // 1) Anillo central de losas/mármol más oscuro que enmarca la zona de combate
+          const ringOuter = new THREE.Mesh(new THREE.RingGeometry(8.6, 13.8, 36), rampStoneMat);
+          ringOuter.rotation.x = -Math.PI / 2;
+          ringOuter.position.set(arenaCX, arenaY + 0.035, arenaCZ);
+          ringOuter.receiveShadow = true;
+          ringOuter.castShadow = false;
+          grupoEscenario.add(ringOuter);
+
+          const ringTrim = new THREE.Mesh(new THREE.RingGeometry(8.2, 8.65, 36), trimMat);
+          ringTrim.rotation.x = -Math.PI / 2;
+          ringTrim.position.set(arenaCX, arenaY + 0.042, arenaCZ);
+          ringTrim.castShadow = false;
+          grupoEscenario.add(ringTrim);
+
+          const ringInner = new THREE.Mesh(new THREE.RingGeometry(3.4, 4.1, 32), rampStoneMat);
+          ringInner.rotation.x = -Math.PI / 2;
+          ringInner.position.set(arenaCX, arenaY + 0.038, arenaCZ);
+          ringInner.castShadow = false;
+          grupoEscenario.add(ringInner);
+
+          // 2) 4 pilares/ruinas tácticos de mármol desgastado en anillo intermedio (cobertura real sin bloquear cámara)
+          const arenaPillars = [
+            { x: -9.5, z: -42.5, h: 4.4, broken: false },
+            { x:  9.5, z: -42.5, h: 3.4, broken: true  },
+            { x: -9.5, z: -60.5, h: 3.6, broken: true  },
+            { x:  9.5, z: -60.5, h: 4.5, broken: false }
+          ];
+          for (let i = 0; i < arenaPillars.length; i++) {
+            const p = arenaPillars[i];
+            const py = getTerrainHeight3D(p.x, p.z);
+            const pGrp = new THREE.Group();
+            pGrp.position.set(p.x, py, p.z);
+
+            // Basa ancha de piedra oscura + fuste octogonal de mármol desgastado
+            addBox(pGrp, 2.35, 0.72, 2.35, 0, 0.36, 0, rampStoneMat).castShadow = false;
+            addCyl(pGrp, 0.72, 0.86, p.h, 0, 0.72 + p.h * 0.5, 0, coverWallMat, 8).castShadow = false;
+            if (!p.broken) {
+              addBox(pGrp, 2.15, 0.48, 2.15, 0, 0.72 + p.h + 0.22, 0, trimMat).castShadow = false;
+            } else {
+              // Remate quebrado + bloque caído decorativo al pie (sin estorbar movimiento)
+              const topBreak = addLowPolyIco(pGrp, 0.76, 0, 0.72 + p.h, 0, coverWallMat, i * 17 + 3, 1, 0.3, 1.0, 0.55, 1.0, false);
+              topBreak.castShadow = false;
+            }
+            grupoEscenario.add(pGrp);
+            pushCollider3D(p.x - 1.18, p.z - 1.18, p.x + 1.18, p.z + 1.18, p.h + 1.2);
+          }
+
+          // 3) Árbol Blanco de Gondor (silueta low-poly seca con brillo emisivo sutil) al fondo Norte de la arena
+          const treeX = 0, treeZ = -69.5;
+          const treeY = getTerrainHeight3D(treeX, treeZ);
+          const whiteTreeMat = new THREE.MeshStandardMaterial({
+            color: 0xeaf0f7,
+            emissive: 0xcbe2ff,
+            emissiveIntensity: 0.42,
+            roughness: 0.55,
+            metalness: 0.08,
+            flatShading: true
+          });
+          const treeGrp = new THREE.Group();
+          treeGrp.position.set(treeX, treeY, treeZ);
+
+          // Fuente/pedestal circular de la Ciudadela
+          addCyl(treeGrp, 3.4, 3.7, 0.55, 0, 0.28, 0, rampStoneMat, 14).castShadow = false;
+          addCyl(treeGrp, 2.9, 3.1, 0.35, 0, 0.62, 0, trimMat, 14).castShadow = false;
+
+          // Tronco y ramas ascendentes low-poly
+          addCyl(treeGrp, 0.32, 0.58, 3.6, 0, 2.3, 0, whiteTreeMat, 7).castShadow = false;
+          const branches = [
+            { x: -0.95, y: 4.5, z:  0.15, h: 2.8, r1: 0.08, r2: 0.24, rx:  0.12, rz:  0.58 },
+            { x:  0.92, y: 4.6, z: -0.10, h: 2.9, r1: 0.08, r2: 0.24, rx: -0.10, rz: -0.55 },
+            { x:  0.10, y: 4.9, z:  0.85, h: 2.5, r1: 0.07, r2: 0.20, rx:  0.52, rz: -0.12 },
+            { x: -0.18, y: 4.8, z: -0.82, h: 2.6, r1: 0.07, r2: 0.20, rx: -0.48, rz:  0.16 },
+            { x:  0.00, y: 5.5, z:  0.00, h: 2.4, r1: 0.05, r2: 0.16, rx:  0.04, rz:  0.05 },
+            { x: -1.75, y: 5.7, z:  0.25, h: 1.7, r1: 0.04, r2: 0.10, rx:  0.15, rz:  0.72 },
+            { x:  1.72, y: 5.8, z: -0.20, h: 1.8, r1: 0.04, r2: 0.10, rx: -0.12, rz: -0.68 }
+          ];
+          for (const b of branches) {
+            const br = addCyl(treeGrp, b.r1, b.r2, b.h, b.x, b.y, b.z, whiteTreeMat, 6);
+            br.rotation.set(b.rx, 0, b.rz);
+            br.castShadow = false;
+          }
+          grupoEscenario.add(treeGrp);
+          pushCollider3D(treeX - 2.6, treeZ - 2.6, treeX + 2.6, treeZ + 2.6, 6.0);
+
+          // 4) Estandartes rasgados de Gondor flanqueando el Árbol Blanco y la entrada de la Arena (0 PointLight)
+          for (const [bx, bz, rotY] of [
+            [-5.6, -68.2, 0.22], [5.6, -68.2, -0.22],
+            [-6.4, -31.8, Math.PI - 0.15], [6.4, -31.8, Math.PI + 0.15]
+          ]) {
+            addGondorBanner(bx, bz, rotY);
+          }
+        }
+
         const buildRuinedMarbleArch = (ax, az, rotY = 0, broken = false) => {
           if (overlapsStructure3D(ax, az, 0.9)) return;
           const ay = getTerrainHeight3D(ax, az);
