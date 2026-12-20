@@ -192,6 +192,65 @@ const _camDesiredLook = new THREE.Vector3();
       const limZ = CONFIG.worldHeight * S * 0.49;
       _camDesiredPos.x = Math.max(-limX, Math.min(limX, _camDesiredPos.x));
       _camDesiredPos.z = Math.max(-limZ, Math.min(limZ, _camDesiredPos.z));
+      // Colisión de cámara contra los muros/colisionadores de la sala: acerca la cámara a Aragorn en vez de atravesar paredes
+      {
+        const camRoom = getCurrentRoom();
+        const pivotX = ax;
+        const pivotY = 1.95 + camState.zSmooth * 0.92;
+        const pivotZ = az;
+        const dirX = _camDesiredPos.x - pivotX;
+        const dirY = _camDesiredPos.y - pivotY;
+        const dirZ = _camDesiredPos.z - pivotZ;
+        let bestT = 1.0;
+
+        if (camRoom && camRoom.biomeColliders) {
+          for (let i = 0; i < camRoom.biomeColliders.length; i++) {
+            const c = camRoom.biomeColliders[i];
+            if (!c || (c.h3D !== undefined && c.h3D < 2.3)) continue;
+            const minX = to3DX(c.x) - 0.35;
+            const maxX = to3DX(c.x + c.w) + 0.35;
+            const minZ = to3DZ(c.y) - 0.35;
+            const maxZ = to3DZ(c.y + c.h) + 0.35;
+            const minY = (c.baseY || 0) - 0.5;
+            const maxY = (c.baseY || 0) + (c.h3D !== undefined ? c.h3D : 8.0);
+
+            let tmin = 0.0;
+            let tmax = bestT;
+            if (Math.abs(dirX) < 1e-6) {
+              if (pivotX < minX || pivotX > maxX) continue;
+            } else {
+              const inv = 1 / dirX;
+              let t1 = (minX - pivotX) * inv, t2 = (maxX - pivotX) * inv;
+              if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+              tmin = Math.max(tmin, t1); tmax = Math.min(tmax, t2);
+              if (tmin > tmax) continue;
+            }
+            if (Math.abs(dirZ) < 1e-6) {
+              if (pivotZ < minZ || pivotZ > maxZ) continue;
+            } else {
+              const inv = 1 / dirZ;
+              let t1 = (minZ - pivotZ) * inv, t2 = (maxZ - pivotZ) * inv;
+              if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+              tmin = Math.max(tmin, t1); tmax = Math.min(tmax, t2);
+              if (tmin > tmax) continue;
+            }
+            if (Math.abs(dirY) < 1e-6) {
+              if (pivotY < minY || pivotY > maxY) continue;
+            } else {
+              const inv = 1 / dirY;
+              let t1 = (minY - pivotY) * inv, t2 = (maxY - pivotY) * inv;
+              if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+              tmin = Math.max(tmin, t1); tmax = Math.min(tmax, t2);
+              if (tmin > tmax) continue;
+            }
+            if (tmin > 0.04 && tmin < bestT) bestT = tmin;
+          }
+        }
+        if (bestT < 1.0) {
+          const safeT = Math.max(0.20, bestT - 0.10);
+          _camDesiredPos.set(pivotX + dirX * safeT, pivotY + dirY * safeT, pivotZ + dirZ * safeT);
+        }
+      }
       // Evita que la cámara atraviese colinas o acantilados
       const terrUnderCam = Math.max(WATER_Y, getTerrainHeight3D(_camDesiredPos.x, _camDesiredPos.z));
       _camDesiredPos.y = Math.max(terrUnderCam + 1.35, _camDesiredPos.y);
@@ -244,7 +303,8 @@ const _camDesiredLook = new THREE.Vector3();
       }
       u.cloak.rotation.x = 0.15 + (!aragorn.grounded ? 0.48 : (isMoving ? 0.35 + Math.sin(aragorn.walkCycle) * 0.1 : 0));
 
-      // Muestra el arco en la mano izquierda y oculta la espada SOLO mientras Aragorn dispara / tensa el arco
+      // Arma activa de Aragorn: al equipar/usar el arco oculta la espada; al volver a la espada oculta el arco
+      const usandoArcoEquipado = aragorn.weapon === "bow";
       const disparandoArcoAhora = Boolean(
         (aragorn.weapon === "bow" && (aragorn.isChargingBow || aragorn.isAimingBow)) ||
         (aragorn.fbxBowAnimTimer && aragorn.fbxBowAnimTimer > 0)
@@ -252,9 +312,9 @@ const _camDesiredLook = new THREE.Vector3();
       if (aragorn.fbxSwordAnimTimer > 0) aragorn.fbxSwordAnimTimer = Math.max(0, aragorn.fbxSwordAnimTimer - dt);
       if (aragorn.fbxBowAnimTimer > 0) aragorn.fbxBowAnimTimer = Math.max(0, aragorn.fbxBowAnimTimer - dt);
 
-      u.swordGroup.visible = !u.glbInst && !disparandoArcoAhora;
-      u.bowGroup.visible = !u.glbInst && disparandoArcoAhora;
-      if (u.sheathedHilt) u.sheathedHilt.visible = !u.glbInst && disparandoArcoAhora;
+      u.swordGroup.visible = !u.glbInst && !usandoArcoEquipado;
+      u.bowGroup.visible = !u.glbInst && usandoArcoEquipado;
+      if (u.sheathedHilt) u.sheathedHilt.visible = !u.glbInst && usandoArcoEquipado;
       u.blockAura.visible = aragorn.isBlocking && aragorn.weapon === "sword";
       if (u.blockAura.visible) {
         u.blockAura.material.color.setHex(aragorn.parryWindowTimer > 0 ? 0xffd966 : 0x70cbff);
@@ -304,11 +364,11 @@ const _camDesiredLook = new THREE.Vector3();
         u.armPivot.rotation.x = 0;
       }
 
-      // Animación Mixamo de Aragorn (correr, espada, arco) + alternancia Espada_Aragorn.glb (mano der) / Arco.glb (mano izq solo mientras dispara)
+      // Animación Mixamo de Aragorn (correr, espada, arco) + visibilidad exclusiva del arma equipada (Espada_Aragorn.glb vs Arco.glb)
       if (u.glbInst) {
         const gi = u.glbInst;
-        if (gi.armaDerechaObj) gi.armaDerechaObj.visible = !disparandoArcoAhora;
-        if (gi.armaIzquierdaObj) gi.armaIzquierdaObj.visible = disparandoArcoAhora;
+        if (gi.armaDerechaObj) gi.armaDerechaObj.visible = !usandoArcoEquipado;
+        if (gi.armaIzquierdaObj) gi.armaIzquierdaObj.visible = usandoArcoEquipado;
 
         if (gi.mixer && gi.playClip) {
           if (aragorn.swordTimer > 0 || (aragorn.fbxSwordAnimTimer && aragorn.fbxSwordAnimTimer > 0)) {

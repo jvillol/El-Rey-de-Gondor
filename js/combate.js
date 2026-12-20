@@ -1162,12 +1162,38 @@ import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } fr
             const isFastMelee = orc.role === "warg" || orc.role === "berserker";
 
             if (isTrollMelee) {
+              // Navegación por rampas en Minas Tirith: si el Troll y el jugador están a distinta altura
+              // (Terraza Alta Oeste vs Patio Bajo Este), busca la rampa más cercana (o el atajo si está abierto)
+              let moveDx = dx, moveDy = dy, moveDist = dist;
+              if (state.activeBiomeType === "minas_tirith" && orc.roomStage === 2) {
+                const orcWX = to3DX(orc.x), orcWZ = to3DZ(orc.y);
+                const tgtWX = to3DX(target.x), tgtWZ = to3DZ(target.y);
+                const orcOnTerrace = orcWX < -5.8 && orcWZ > -14.5 && orcWZ < 18.0;
+                const tgtOnTerrace = tgtWX < -5.8 && tgtWZ > -14.5 && tgtWZ < 18.0;
+                if (orcOnTerrace !== tgtOnTerrace) {
+                  const waypoints = [
+                    { wx: -14.8, wz: 25.5 },  // Boca Rampa Sur
+                    { wx: -14.8, wz: -20.5 }  // Boca Rampa Norte
+                  ];
+                  if (room.shortcutOpened) waypoints.push({ wx: -5.8, wz: 8.7 }); // Portón de atajo abierto
+                  let bestWp = waypoints[0], bestCost = Infinity;
+                  for (const wp of waypoints) {
+                    const cost = Math.hypot(wp.wx - orcWX, wp.wz - orcWZ) + Math.hypot(tgtWX - wp.wx, tgtWZ - wp.wz) * 0.6;
+                    if (cost < bestCost) { bestCost = cost; bestWp = wp; }
+                  }
+                  const wp2X = to2DX(bestWp.wx), wp2Y = to2DY(bestWp.wz);
+                  moveDx = wp2X - orc.x;
+                  moveDy = wp2Y - orc.y;
+                  moveDist = Math.hypot(moveDx, moveDy) || 1;
+                }
+              }
+
               // Sincronización exacta del ataque del Troll con su AnimationAction:
               // reinicia el clip al comenzar el golpe y aplica el daño justo al ~50% de su duración (frame de impacto real)
               const gi = orc.mesh && orc.mesh.userData && orc.mesh.userData.glbInst;
               const clipDur = (gi && gi.mainClipDuration > 0.2) ? gi.mainClipDuration : 1.1;
               if (orc.state === "walk") {
-                if (dist <= atkRange) {
+                if (dist <= atkRange && Math.abs((orc.z || 0) - (target.z || 0)) < 1.35) {
                   orc.state = "attack";
                   orc.attackElapsed = 0;
                   orc.attackClipDur = clipDur;
@@ -1181,7 +1207,7 @@ import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } fr
                     gi.mainAction.timeScale = 1.0;
                   }
                 } else {
-                  orc.vx = (dx / dist) * orc.speed; orc.vy = (dy / dist) * orc.speed;
+                  orc.vx = (moveDx / moveDist) * orc.speed; orc.vy = (moveDy / moveDist) * orc.speed;
                   orc.walkCycle += dt * 9.5;
                 }
               } else if (orc.state === "attack") {
@@ -1248,6 +1274,7 @@ import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } fr
           orc.y = Math.max(to2DY(-24.4), Math.min(to2DY(30.4), orc.y));
         }
         resolveObstacles(orc, room);
+        orc.z = getTerrainHeight2D(orc.x, orc.y);
       }
 
       // 1. DESBLOQUEO DE SALA 1 -> SALA 2: Al caer el último enemigo de la Sala 1, la barrera se disuelve y se generan los enemigos de la Sala 2

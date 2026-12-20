@@ -159,15 +159,15 @@ window.addEventListener("keydown", (e) => {
           part: 0xff9238, partSize: 0.30, water: 0xd9480f
         },
         minas_tirith: {
-          fog: 0x7a6d64, fogDens: 0.0044,
-          amb: 0xd9cbb8, ambInt: 1.25,
-          dir: 0xffe0bd, dirInt: 2.15,
-          sky: 0xb4cae6, ground: 0x9e9183, hemiInt: 1.75,
-          fill: 0xffe6cc, fillInt: 0.90,
-          heroCol: 0xfff0d6, heroInt: 1.20,
-          horizon: 0x7a6d64, showHorizonRing: true,
-          moon: 0xfff0d6, showCelestial: true,
-          part: 0xffbe73, partSize: 0.30, water: 0x4b7075
+          fog: 0x3b373a, fogDens: 0.0072,
+          amb: 0x8f8783, ambInt: 0.58,
+          dir: 0xf0be8c, dirInt: 1.68,
+          sky: 0x6b778a, ground: 0x454144, hemiInt: 0.88,
+          fill: 0x9aa4b5, fillInt: 0.42,
+          heroCol: 0xffcf99, heroInt: 1.18,
+          horizon: 0x3b373a, showHorizonRing: true,
+          moon: 0xe6d4be, showCelestial: true,
+          part: 0xff9d47, partSize: 0.30, water: 0x3d4852
         },
         helm: {
           fog: 0x1d2e47, fogDens: 0.0043,
@@ -319,8 +319,9 @@ window.addEventListener("keydown", (e) => {
         });
       } else if (bioma === "minas_tirith") {
         terrainMat = new THREE.MeshStandardMaterial({
+          color: 0x8b8e94,
           vertexColors: true, map: sharedWhiteMarbleTexSet.map, bumpMap: sharedWhiteMarbleTexSet.bumpMap,
-          bumpScale: 0.065, roughnessMap: sharedWhiteMarbleTexSet.roughnessMap, roughness: 0.62, metalness: 0.08
+          bumpScale: 0.075, roughnessMap: sharedWhiteMarbleTexSet.roughnessMap, roughness: 0.86, metalness: 0.05
         });
       } else if (bioma === "helm") {
         terrainMat = new THREE.MeshStandardMaterial({
@@ -340,20 +341,22 @@ window.addEventListener("keydown", (e) => {
       const isMarble = bioma === "minas_tirith";
       const isWetHelm = bioma === "helm";
       const wallMat = new THREE.MeshStandardMaterial({
+        color: isMarble ? 0x878990 : 0xffffff,
         map: isMarble ? sharedWhiteMarbleTexSet.map : stoneSets.wall.map,
         bumpMap: isMarble ? sharedWhiteMarbleTexSet.bumpMap : stoneSets.wall.bumpMap,
-        bumpScale: isMarble ? 0.06 : 0.085,
+        bumpScale: isMarble ? 0.075 : 0.085,
         roughnessMap: isMarble ? sharedWhiteMarbleTexSet.roughnessMap : stoneSets.wall.roughnessMap,
-        roughness: isWetHelm ? 0.56 : (isMarble ? 0.58 : 0.88),
-        metalness: isWetHelm ? 0.14 : 0.08
+        roughness: isWetHelm ? 0.56 : (isMarble ? 0.84 : 0.88),
+        metalness: isWetHelm ? 0.14 : 0.06
       });
       const trimMat = new THREE.MeshStandardMaterial({
+        color: isMarble ? 0xa3a5ab : 0xffffff,
         map: isMarble ? sharedWhiteMarbleTexSet.map : stoneSets.block.map,
         bumpMap: isMarble ? sharedWhiteMarbleTexSet.bumpMap : stoneSets.block.bumpMap,
-        bumpScale: isMarble ? 0.05 : 0.075,
+        bumpScale: isMarble ? 0.065 : 0.075,
         roughnessMap: isMarble ? sharedWhiteMarbleTexSet.roughnessMap : stoneSets.block.roughnessMap,
-        roughness: isWetHelm ? 0.52 : (isMarble ? 0.52 : 0.82),
-        metalness: isWetHelm ? 0.16 : 0.10
+        roughness: isWetHelm ? 0.52 : (isMarble ? 0.78 : 0.82),
+        metalness: isWetHelm ? 0.16 : 0.08
       });
       const sceneryMat = new THREE.MeshStandardMaterial({
         color: level.rockHex, bumpMap: stoneSets.block.bumpMap, bumpScale: 0.035,
@@ -1015,19 +1018,22 @@ window.addEventListener("keydown", (e) => {
         // - Detalles ligeros de asedio (estandartes de Gondor, escombros bajos, braseros emisivos)
         // =====================================================================
         const rampStoneMat = new THREE.MeshStandardMaterial({
-          color: 0x6c717a,
+          color: 0x4f535c,
           map: stoneSets.block.map,
           bumpMap: stoneSets.block.bumpMap,
-          bumpScale: 0.08,
-          roughness: 0.92,
-          metalness: 0.04
+          bumpScale: 0.085,
+          roughness: 0.94,
+          metalness: 0.04,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1
         });
         const coverWallMat = new THREE.MeshStandardMaterial({
-          color: 0x9aa0a8,
+          color: 0x6b6f78,
           map: stoneSets.wall.map,
           bumpMap: stoneSets.wall.bumpMap,
-          bumpScale: 0.06,
-          roughness: 0.88,
+          bumpScale: 0.07,
+          roughness: 0.90,
           metalness: 0.05
         });
         const gondorBannerMat = makeMat(0x141b29, 0.85, 0.05);
@@ -1039,15 +1045,40 @@ window.addEventListener("keydown", (e) => {
           return m;
         };
 
-        // 0) Calzada de piedra más oscura sobre las rampas y escalones para legibilidad inmediata
-        for (let rz = 16.5; rz <= 26.5; rz += 2.0) {
-          const ry = getTerrainHeight3D(-14.8, rz);
-          addStaticStoneBox(16.2, 0.22, 1.95, -14.8, ry - 0.04, rz, rampStoneMat);
-        }
-        for (let rz = -21.5; rz <= -12.5; rz += 2.0) {
-          const ry = getTerrainHeight3D(-14.8, rz);
-          addStaticStoneBox(16.2, 0.22, 1.95, -14.8, ry - 0.04, rz, rampStoneMat);
-        }
+        // 0) Rampas sólidas y continuas que siguen exactamente la curva de getTerrainHeight3D (cero escalones flotantes / z-fighting)
+        const buildContinuousRamp = (xCenter, width, zMin, zMax, segsZ, mat) => {
+          const len = zMax - zMin;
+          const zMid = (zMin + zMax) * 0.5;
+          const geo = new THREE.PlaneGeometry(width, len, 4, segsZ);
+          geo.rotateX(-Math.PI / 2);
+          const pos = geo.attributes.position;
+          for (let i = 0; i < pos.count; i++) {
+            const wx = pos.getX(i) + xCenter;
+            const wz = pos.getZ(i) + zMid;
+            pos.setY(i, getTerrainHeight3D(wx, wz) + 0.045);
+          }
+          geo.computeVertexNormals();
+          const mesh = new THREE.Mesh(geo, mat);
+          mesh.position.set(xCenter, 0, zMid);
+          mesh.receiveShadow = true;
+          mesh.castShadow = false;
+          grupoEscenario.add(mesh);
+
+          // Laterales / muretes bajos cerrados hasta el suelo acompañando la pendiente
+          for (const side of [-1, 1]) {
+            const sx = xCenter + side * (width * 0.5 + 0.35);
+            const curbSteps = 6;
+            const dz = len / curbSteps;
+            for (let k = 0; k < curbSteps; k++) {
+              const cz = zMin + (k + 0.5) * dz;
+              const cy = getTerrainHeight3D(sx, cz);
+              const hCol = cy + 0.85;
+              addStaticStoneBox(0.75, hCol, dz + 0.12, sx, hCol * 0.5 - 0.15, cz, coverWallMat);
+            }
+          }
+        };
+        buildContinuousRamp(-15.2, 16.0, 15.8, 27.2, 14, rampStoneMat);   // Rampa Sur continua
+        buildContinuousRamp(-15.2, 16.0, -22.2, -11.8, 14, rampStoneMat); // Rampa Norte continua
 
         // 1) Muro de contención y parapetos del borde Este de la Terraza Alta Oeste (wx = -5.8)
         //    - Tramo Norte (-12.2..-1.8): muro sólido con parapeto
@@ -1256,14 +1287,66 @@ window.addEventListener("keydown", (e) => {
             addGondorBanner(bx, bz, rotY);
           }
 
-          // 5) Cierre visual de Sala 1/3 (Paso 5): calzada de piedra oscura y estandartes guiando desde la Gracia hacia Sala 2
-          for (let sz = 36.0; sz <= 60.0; sz += 3.0) {
-            const sy = getTerrainHeight3D(0, sz);
-            addStaticStoneBox(6.8, 0.14, 2.7, 0, sy - 0.03, sz, rampStoneMat);
+          // 5) Cierre visual de Sala 1/3 (Paso 5) + Arquitectura densa estilo Dark Souls (Bloque B)
+          // Calzada continua sin z-fighting desde la Gracia hacia el arco de Sala 2
+          {
+            const roadGeo = new THREE.PlaneGeometry(7.0, 26.0, 2, 10);
+            roadGeo.rotateX(-Math.PI / 2);
+            const rPos = roadGeo.attributes.position;
+            for (let i = 0; i < rPos.count; i++) {
+              const wx = rPos.getX(i);
+              const wz = rPos.getZ(i) + 47.0;
+              rPos.setY(i, getTerrainHeight3D(wx, wz) + 0.035);
+            }
+            roadGeo.computeVertexNormals();
+            const roadMesh = new THREE.Mesh(roadGeo, rampStoneMat);
+            roadMesh.position.set(0, 0, 47.0);
+            roadMesh.receiveShadow = true;
+            roadMesh.castShadow = false;
+            grupoEscenario.add(roadMesh);
           }
+
+          // 3 arcos/pórticos monumentales cruzando la calzada, la Rampa Sur y el Patio Este (sensación de ciudadela cerrada)
+          const buildCitadelOverpassArch = (cx, cz, spanW, archH) => {
+            const baseY = getTerrainHeight3D(cx, cz);
+            const half = spanW * 0.5;
+            addStaticStoneBox(1.8, archH + 1.2, 2.2, cx - half, baseY + archH * 0.5, cz, coverWallMat);
+            addStaticStoneBox(1.8, archH + 1.2, 2.2, cx + half, baseY + archH * 0.5, cz, coverWallMat);
+            addStaticStoneBox(spanW + 2.4, 1.45, 2.4, cx, baseY + archH + 0.7, cz, wallMat);
+            addStaticStoneBox(spanW + 2.8, 0.45, 2.6, cx, baseY + archH + 1.6, cz, trimMat);
+            for (let m = -half + 1.2; m <= half - 1.2; m += 3.0) {
+              addStaticStoneBox(1.3, 0.9, 2.2, cx + m, baseY + archH + 2.2, cz, coverWallMat);
+            }
+          };
+          buildCitadelOverpassArch(0, 47.5, 11.4, 7.6);       // Pórtico sobre calzada de Sala 1
+          buildCitadelOverpassArch(-15.2, 21.5, 17.6, 6.8);   // Pórtico enmarcando la Rampa Sur hacia la Terraza Alta
+          buildCitadelOverpassArch(12.2, 2.0, 12.6, 7.2);     // Pórtico sobre la ruta baja del Patio Este
+
+          // Contrafuertes / columnas adosadas a los muros laterales + grupos ligeros de cajas de madera y escombros en esquinas
+          for (const side of [-1, 1]) {
+            for (const bz of [66, 54, 42, 22, 8, -6, -18]) {
+              const bx = side * (bz > 32 ? 23.6 : 26.2);
+              const by = getTerrainHeight3D(bx, bz);
+              addStaticStoneBox(1.5, 7.2, 1.8, bx, by + 3.2, bz, coverWallMat);
+              addStaticStoneBox(1.8, 0.5, 2.0, bx, by + 6.9, bz, trimMat);
+            }
+          }
+          const clutterSpots = [
+            [-21.2, 68.5], [21.0, 68.0], [-21.5, 36.5], [21.5, 36.5],
+            [23.5, 25.0], [23.8, -19.5], [-23.8, 12.5], [-23.5, -10.5]
+          ];
+          for (let i = 0; i < clutterSpots.length; i++) {
+            const [cx, cz] = clutterSpots[i];
+            const cy = getTerrainHeight3D(cx, cz);
+            addStaticStoneBox(1.25, 1.15, 1.25, cx, cy + 0.56, cz, woodPlankMat);
+            addStaticStoneBox(0.95, 0.90, 0.95, cx + (i % 2 === 0 ? 1.15 : -1.15), cy + 0.44, cz + 0.55, woodPlankMat);
+            addLowPolyIco(grupoEscenario, 0.78, cx + (i % 2 === 0 ? -0.9 : 0.9), cy + 0.28, cz - 0.8, rampStoneMat, i * 29 + 11, 1, 0.28, 1.3, 0.52, 1.15, false);
+          }
+
           for (const [bx, bz, rotY] of [
             [-5.4, 52.5, 0.18], [5.4, 52.5, -0.18],
-            [-5.4, 41.5, 0.12], [5.4, 41.5, -0.12]
+            [-5.4, 41.5, 0.12], [5.4, 41.5, -0.12],
+            [-21.0, 64.0, 0.65], [21.0, 64.0, -0.65]
           ]) {
             addGondorBanner(bx, bz, rotY);
           }
