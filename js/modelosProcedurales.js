@@ -1249,7 +1249,7 @@ import {
       g.userData = { leftLeg, rightLeg, weaponPivot, glbInst: null };
       conectarModeloGLBConRespaldo(glbEnemyKey, glbEnemySlot, fallbackOrc, (inst) => {
         g.userData.glbInst = inst;
-      }, 1.0, Boolean(orc.isBoss));
+      }, 1.0, Boolean(orc.isBoss), { esArquero: role === "archer" });
       return finalizeEnemyGroup(g);
     }
 

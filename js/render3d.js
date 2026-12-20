@@ -347,6 +347,7 @@ const _camDesiredLook = new THREE.Vector3();
             gi.playClip("idle", 0);
           }
           gi.mixer.update(dt);
+          if (disparandoArcoAhora && gi.root) gi.root.position.y = 0;
         }
       }
 
@@ -488,7 +489,39 @@ const _camDesiredLook = new THREE.Vector3();
           const gi = ou.glbInst;
           const orcSpd = Math.hypot(orc.vx, orc.vy);
           const orcMoving = orcSpd > 6;
-          if (gi.mixer && gi.playClip) {
+          const isArcherFbx = orc.role === "archer";
+          const isTrollFbx = !orc.isBoss && (orc.role === "troll" || orc.role === "brute");
+
+          if (gi.mixer && gi.playClip && isArcherFbx) {
+            // Arquero: postura estable de apuntado con arco (sin reproducir animación de espadazo) + retroceso al disparar
+            if (gi.mainAction) {
+              gi.mainAction.timeScale = 0;
+              gi.mainAction.time = 0.05;
+              gi.mixer.update(0);
+            }
+            const recoil = orc.shootRecoilTimer > 0 ? Math.sin((orc.shootRecoilTimer / 0.28) * Math.PI) : 0;
+            const walkBob = orcMoving ? Math.abs(Math.sin(orc.walkCycle)) * 0.06 : Math.sin(state.worldTime * 2.1 + (orc.animPhase || 0)) * 0.012;
+            gi.root.position.y = walkBob;
+            gi.root.rotation.set(-recoil * 0.14, 0.22 - recoil * 0.08, orcMoving ? Math.sin(orc.walkCycle) * 0.04 : 0);
+          } else if (gi.mixer && gi.playClip && isTrollFbx) {
+            // Troll: solo reproduce el clip de golpe cuando está atacando (sincronizado 1:1 con el frame de daño en combate.js)
+            if (orc.state === "attack") {
+              gi.playClip("loop", 1.0);
+              gi.mixer.update(dt);
+              gi.root.position.y = 0;
+              gi.root.rotation.set(0, 0, 0);
+            } else {
+              if (gi.mainAction) {
+                gi.mainAction.timeScale = 0;
+                gi.mainAction.time = 0.04;
+                gi.mixer.update(0);
+              }
+              const stompBob = orcMoving ? Math.abs(Math.sin(orc.walkCycle)) * 0.11 : Math.sin(state.worldTime * 1.9 + (orc.animPhase || 0)) * 0.02;
+              const stompSway = orcMoving ? Math.sin(orc.walkCycle) * 0.065 : 0;
+              gi.root.position.y = stompBob;
+              gi.root.rotation.set(orcMoving ? 0.06 : 0, 0, stompSway);
+            }
+          } else if (gi.mixer && gi.playClip) {
             const animSpd = (orc.state === "windup" || orc.state === "attack")
               ? (orc.phaseTwoActive ? 1.50 : 1.32)
               : (orcMoving ? (orc.phaseTwoActive ? 1.28 : 1.05) : 0.68);

@@ -79,19 +79,32 @@ import { AJUSTES_MODELOS } from "./datos.js";
       return found;
     }
 
-    // Evita que animaciones Mixamo con Root Motion desplacen la malla lejos de su colisión física
-    export function estabilizarClipMixamoInPlace(clip, nombreForzado = null) {
+    // Evita que animaciones Mixamo con Root Motion desplacen la malla lejos de su colisión física o la disparen en Y
+    export function estabilizarClipMixamoInPlace(clip, nombreForzado = null, eliminarPosRaiz = false) {
       if (!clip) return null;
       const clonClip = clip.clone();
       if (nombreForzado) clonClip.name = nombreForzado;
+      const esTrackPosRaiz = (name) =>
+        /(^|:|_|\/)(Hips|Pelvis|Root|RootNode|Armature)\.position$/i.test(name) ||
+        /mixamorig.*Hips\.position$/i.test(name);
+
+      if (eliminarPosRaiz) {
+        // Para clips como Aragorn_arco.fbx (extraídos de otro FBX), eliminar todos los tracks .position
+        // evita cualquier offset/escala vertical (eje Y) incompatible con la malla base, conservando 100% las rotaciones.
+        clonClip.tracks = clonClip.tracks.filter((track) => !/\.position$/i.test(track.name));
+        return clonClip;
+      }
+
       for (const track of clonClip.tracks) {
-        if (/(^|:|_|\/)Hips\.position$/i.test(track.name) || /mixamorig.*Hips\.position$/i.test(track.name)) {
+        if (esTrackPosRaiz(track.name)) {
           const vals = track.values;
           if (vals && vals.length >= 3) {
             const x0 = vals[0];
+            const y0 = vals[1];
             const z0 = vals[2];
             for (let i = 0; i < vals.length; i += 3) {
               vals[i] = x0;
+              vals[i + 1] = y0;
               vals[i + 2] = z0;
             }
           }
@@ -423,9 +436,10 @@ import { AJUSTES_MODELOS } from "./datos.js";
 
         // Extrae únicamente los clips de animación y libera enseguida las mallas sobrantes para ahorrar memoria
         const clips = [];
-        const clipCorrer = resCorrer && resCorrer.animations[0] ? estabilizarClipMixamoInPlace(resCorrer.animations[0], "correr") : null;
-        const clipEspada = resEspada && resEspada.animations[0] ? estabilizarClipMixamoInPlace(resEspada.animations[0], "espada") : null;
-        const clipArco = resArco && resArco.animations[0] ? estabilizarClipMixamoInPlace(resArco.animations[0], "arco") : null;
+        const clipCorrer = resCorrer && resCorrer.animations[0] ? estabilizarClipMixamoInPlace(resCorrer.animations[0], "correr", false) : null;
+        const clipEspada = resEspada && resEspada.animations[0] ? estabilizarClipMixamoInPlace(resEspada.animations[0], "espada", false) : null;
+        // Elimina .position del hueso raíz (Hips/Armature) en el clip de arco para que Aragorn nunca suba ni desaparezca en el eje Y
+        const clipArco = resArco && resArco.animations[0] ? estabilizarClipMixamoInPlace(resArco.animations[0], "arco", true) : null;
         if (clipCorrer) clips.push(clipCorrer);
         if (clipEspada) clips.push(clipEspada);
         if (clipArco) clips.push(clipArco);
@@ -581,7 +595,7 @@ import { AJUSTES_MODELOS } from "./datos.js";
       return Promise.all(promesas);
     }
 
-    function crearInstanciaClonadaGLB(clave, extraScale = 1.0, proyectarSombra = false) {
+    function crearInstanciaClonadaGLB(clave, extraScale = 1.0, proyectarSombra = false, opciones = null) {
       const datos = modelosGLBCache[clave];
       const cfg = AJUSTES_MODELOS[clave];
       if (!datos || !cfg) return null;
@@ -615,21 +629,29 @@ import { AJUSTES_MODELOS } from "./datos.js";
       const animPivot = new THREE.Group();
       animPivot.add(ajustePivot);
 
-      // Acopla desde el inicio ambas armas a los huesos RightHand / LeftHand (para alternar solo .visible sin clonar al vuelo)
+      // Acopla desde el inicio las armas a los huesos RightHand / LeftHand.
+      // Los enemigos arqueros llevan modelos/Arco.glb en mano izquierda en lugar de espada de orco.
+      const esArquero = Boolean(opciones && opciones.esArquero);
       let armaDerechaObj = null;
       let armaIzquierdaObj = null;
-      if (cfg.armaDerecha) {
-        armaDerechaObj = acoplarArma(clon, cfg.armaDerecha, "derecha");
-      }
-      if (cfg.armaIzquierda) {
-        armaIzquierdaObj = acoplarArma(clon, cfg.armaIzquierda, "izquierda");
-        if (clave === "aragorn" && armaIzquierdaObj) {
-          armaIzquierdaObj.visible = false; // Aragorn solo muestra el arco en la mano izquierda mientras dispara
+      if (esArquero) {
+        armaIzquierdaObj = acoplarArma(clon, "arco", "izquierda");
+      } else {
+        if (cfg.armaDerecha) {
+          armaDerechaObj = acoplarArma(clon, cfg.armaDerecha, "derecha");
+        }
+        if (cfg.armaIzquierda) {
+          armaIzquierdaObj = acoplarArma(clon, cfg.armaIzquierda, "izquierda");
+          if (clave === "aragorn" && armaIzquierdaObj) {
+            armaIzquierdaObj.visible = false; // Aragorn solo muestra el arco en la mano izquierda mientras dispara
+          }
         }
       }
 
       let mixer = null;
       let playClip = null;
+      let mainAction = null;
+      let mainClipDuration = 0;
       if (datos.animations && datos.animations.length > 0) {
         mixer = new THREE.AnimationMixer(clon);
         const clips = datos.animations;
@@ -686,9 +708,10 @@ import { AJUSTES_MODELOS } from "./datos.js";
           mixer.update(0.001);
           playClip("idle", 0);
         } else {
-          // Enemigos, Bosses y Compañeros .fbx: reproduce automáticamente animations[0] en bucle con AnimationMixer ya calentado
+          // Enemigos, Bosses y Compañeros .fbx: reproduce automáticamente animations[0] con AnimationMixer ya calentado
           const mainClip = clips[0];
-          const mainAction = mixer.clipAction(mainClip);
+          mainClipDuration = mainClip ? (mainClip.duration || 0.9) : 0.9;
+          mainAction = mixer.clipAction(mainClip);
           mainAction.play();
           mixer.update(0.001 + Math.random() * 0.65);
           playClip = (kind, timeScale = 1.0) => {
@@ -702,15 +725,18 @@ import { AJUSTES_MODELOS } from "./datos.js";
         ajustePivot,
         clon,
         mixer,
+        mainAction,
+        mainClipDuration,
         playClip,
         clave,
+        esArquero,
         armaDerechaObj,
         armaIzquierdaObj
       };
     }
 
-    export function conectarModeloGLBConRespaldo(clave, slotGroup, fallbackGroup, onApplied = null, extraScale = 1.0, proyectarSombra = false) {
-      const entry = { slotGroup, fallbackGroup, onApplied, extraScale, proyectarSombra };
+    export function conectarModeloGLBConRespaldo(clave, slotGroup, fallbackGroup, onApplied = null, extraScale = 1.0, proyectarSombra = false, opciones = null) {
+      const entry = { slotGroup, fallbackGroup, onApplied, extraScale, proyectarSombra, opciones };
       if (modelosGLBCache[clave]) {
         aplicarEntradaGLB(clave, entry);
       } else {
@@ -722,7 +748,7 @@ import { AJUSTES_MODELOS } from "./datos.js";
     }
 
     function aplicarEntradaGLB(clave, entry) {
-      const inst = crearInstanciaClonadaGLB(clave, entry.extraScale || 1.0, Boolean(entry.proyectarSombra));
+      const inst = crearInstanciaClonadaGLB(clave, entry.extraScale || 1.0, Boolean(entry.proyectarSombra), entry.opciones || null);
       if (!inst) return;
       clearGroup(entry.slotGroup);
       entry.slotGroup.add(inst.root);

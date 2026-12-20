@@ -1139,9 +1139,11 @@ import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } fr
           if (dist > 360) { orc.vx = (dx / dist) * orc.speed; orc.vy = (dy / dist) * orc.speed; orc.walkCycle += dt * 9; }
           else if (dist < 185) { orc.vx = -(dx / dist) * orc.speed * 0.8; orc.vy = -(dy / dist) * orc.speed * 0.8; orc.walkCycle += dt * 8; }
           else { orc.vx = 0; orc.vy = 0; }
+          if (orc.shootRecoilTimer > 0) orc.shootRecoilTimer = Math.max(0, orc.shootRecoilTimer - dt);
           if (orc.shootCooldown <= 0) {
             const isFastCrossbow = orc.faction === "isengard" || orc.faction === "helm_uruk";
             orc.shootCooldown = (isFastCrossbow ? 1.55 : 1.8) + Math.random() * 0.65;
+            orc.shootRecoilTimer = 0.28;
             const a = Math.atan2(dy, dx);
             const sp = isFastCrossbow ? 500 : 430;
             const projStyle = isFastCrossbow ? "bolt" : (orc.faction === "barad_dur" ? "fire" : "arrow");
@@ -1172,9 +1174,53 @@ import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } fr
           }
 
           if (!(orc.role === "mumakil" && orc.mumakChargeTimer > 0)) {
-            const atkRange = orc.role === "mumakil" ? 76 : (orc.role === "troll" || orc.role === "brute") ? 64 : orc.role === "wraith" ? 58 : (orc.role === "black_guard" || orc.role === "berserker") ? 52 : 48;
+            const isTrollMelee = orc.role === "troll" || orc.role === "brute";
+            const atkRange = orc.role === "mumakil" ? 76 : isTrollMelee ? 68 : orc.role === "wraith" ? 58 : (orc.role === "black_guard" || orc.role === "berserker") ? 52 : 48;
             const isFastMelee = orc.role === "warg" || orc.role === "berserker";
-            if (orc.state === "walk") {
+
+            if (isTrollMelee) {
+              // Sincronización exacta del ataque del Troll con su AnimationAction:
+              // reinicia el clip al comenzar el golpe y aplica el daño justo al ~50% de su duración (frame de impacto real)
+              const gi = orc.mesh && orc.mesh.userData && orc.mesh.userData.glbInst;
+              const clipDur = (gi && gi.mainClipDuration > 0.2) ? gi.mainClipDuration : 1.1;
+              if (orc.state === "walk") {
+                if (dist <= atkRange) {
+                  orc.state = "attack";
+                  orc.attackElapsed = 0;
+                  orc.attackClipDur = clipDur;
+                  orc.hasDealtDamage = false;
+                  orc.vx = 0; orc.vy = 0;
+                  if (gi && gi.mainAction) {
+                    gi.mainAction.setLoop(THREE.LoopOnce, 1);
+                    gi.mainAction.clampWhenFinished = true;
+                    gi.mainAction.reset().play();
+                    gi.mainAction.time = 0;
+                    gi.mainAction.timeScale = 1.0;
+                  }
+                } else {
+                  orc.vx = (dx / dist) * orc.speed; orc.vy = (dy / dist) * orc.speed;
+                  orc.walkCycle += dt * 9.5;
+                }
+              } else if (orc.state === "attack") {
+                orc.vx = 0; orc.vy = 0;
+                orc.attackElapsed = (orc.attackElapsed || 0) + dt;
+                const dur = orc.attackClipDur || clipDur;
+                const progress = (gi && gi.mainAction && dur > 0) ? (gi.mainAction.time / dur) : (orc.attackElapsed / dur);
+                // Frame de impacto real (~48%-55% del clip de ataque)
+                if (!orc.hasDealtDamage && progress >= 0.48 && progress <= 0.72 && dist <= atkRange + 24) {
+                  orc.hasDealtDamage = true;
+                  if (target === state.companion && state.companion) damageCompanion(orc.damage, orc);
+                  else damageAragorn(orc.damage, orc);
+                }
+                if (progress >= 0.96 || orc.attackElapsed >= dur + 0.08) {
+                  orc.state = "cooldown";
+                  orc.stateTimer = CONFIG.orcAttackCooldown * 1.15;
+                }
+              } else {
+                orc.stateTimer -= dt;
+                if (orc.stateTimer <= 0) orc.state = "walk";
+              }
+            } else if (orc.state === "walk") {
               if (dist <= atkRange) {
                 orc.state = "windup";
                 orc.stateTimer = isFastMelee ? CONFIG.orcWindupTime * 0.65 : CONFIG.orcWindupTime;
