@@ -12,7 +12,7 @@ import { state, getCurrentLevel, getCurrentRoom } from "./estado.js";
 import {
   S, to3DX, to3DZ, WATER_Y, biomeHasFluidPlane, getTerrainHeight3D, getTerrainHeight2D,
   scene, ambientLight, hemiLight, dirLight, fillLight, heroLight,
-  skyDomeMat, celestialBody, celestialBodyMat, horizonRingMat, ambMat,
+  paintedSkyTexCache, skyDomeMat, celestialBody, celestialBodyMat, horizonRing, horizonRingMat, ambMat,
   createPaintedSkyTexture, sharedWaterBumpTex, sharedFogGateTex,
   grupoEscenario, torchLights, campBonfire3D, clearGroup,
   fallbackTrunkMat, fallbackLeafMats, sharedGrassTexSet, sharedDirtRoadTexSet,
