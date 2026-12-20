@@ -769,7 +769,7 @@ import { AJUSTES_MODELOS } from "./datos.js";
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
         for (const m of mats) {
           if (!m || m.userData?.sharedAsset) continue;
-          for (const k of ["map", "bumpMap", "roughnessMap", "alphaMap", "emissiveMap"]) {
+          for (const k of ["map", "normalMap", "bumpMap", "roughnessMap", "metalnessMap", "aoMap", "lightMap", "alphaMap", "emissiveMap"]) {
             if (m[k] && !m[k].userData?.sharedAsset && typeof m[k].dispose === "function") {
               m[k].dispose();
             }
@@ -778,9 +778,110 @@ import { AJUSTES_MODELOS } from "./datos.js";
         }
       }
     }
-if (contactShadowTex) contactShadowTex.userData = { ...(contactShadowTex.userData || {}), sharedAsset: true };
-if (CONTACT_SHADOW_GEO) CONTACT_SHADOW_GEO.userData = { ...(CONTACT_SHADOW_GEO.userData || {}), sharedAsset: true };
-for (const mat of [contactShadowMat, wargFurMat, elephantSkinMat, fellSkinMat, wraithClothMat]) {
-  marcarActivoCompartido(mat);
-}
+
+    // =========================================================================
+    // CARGA BAJO DEMANDA DE DIORAMAS / ENTORNOS VISUALES PESADOS (.GLB)
+    // - No se marca como sharedAsset: vaciarGrupoEscenario() / disposeObjeto3D()
+    //   libera geometrías, materiales y texturas de GPU al salir del nivel.
+    // - Desactiva sombras pesadas y fija matrixAutoUpdate = false para mantener
+    //   FPS altos incluso con mallas de +130k triángulos.
+    // =========================================================================
+    export function cargarDioramaEscenarioGLB(clave) {
+      const cfg = AJUSTES_MODELOS[clave];
+      if (!cfg || !cfg.ruta) return Promise.resolve(null);
+
+      return new Promise((resolve) => {
+        gltfLoader.load(
+          cfg.ruta,
+          (gltf) => {
+            if (!gltf || !gltf.scene) {
+              console.warn(`[Diorama] '${clave}' cargado vacío desde ${cfg.ruta}`);
+              resolve(null);
+              return;
+            }
+            const modelo = gltf.scene;
+            let meshCount = 0;
+            let triCount = 0;
+
+            modelo.traverse((nodo) => {
+              if (nodo.isMesh) {
+                meshCount++;
+                if (nodo.geometry) {
+                  const idx = nodo.geometry.index;
+                  const pos = nodo.geometry.attributes && nodo.geometry.attributes.position;
+                  if (idx) triCount += Math.floor(idx.count / 3);
+                  else if (pos) triCount += Math.floor(pos.count / 3);
+                }
+                // Optimización crítica para +130k triángulos: sin sombras pesadas y con frustum culling activo
+                nodo.castShadow = false;
+                nodo.receiveShadow = false;
+                nodo.frustumCulled = true;
+                if (nodo.material) {
+                  const mats = Array.isArray(nodo.material) ? nodo.material : [nodo.material];
+                  for (const m of mats) {
+                    if (!m) continue;
+                    m.fog = true;
+                    if (typeof m.roughness === "number") m.roughness = Math.max(0.55, m.roughness);
+                  }
+                }
+              }
+            });
+
+            // Auto-centrado en X/Z y base en Y=0 con escala proporcional segura
+            modelo.updateMatrixWorld(true);
+            const rawBox = new THREE.Box3().setFromObject(modelo);
+            const rawSize = new THREE.Vector3();
+            const rawCenter = new THREE.Vector3();
+            rawBox.getSize(rawSize);
+            rawBox.getCenter(rawCenter);
+
+            const maxHoriz = Math.max(rawSize.x, rawSize.z, 0.001);
+            const factorBase = cfg.anchoObjetivo ? (cfg.anchoObjetivo / maxHoriz) : 1.0;
+            const escalaFinal = factorBase * (cfg.escala ?? 1.0);
+
+            modelo.scale.setScalar(escalaFinal);
+            modelo.position.set(
+              -rawCenter.x * escalaFinal,
+              -rawBox.min.y * escalaFinal,
+              -rawCenter.z * escalaFinal
+            );
+
+            const root = new THREE.Group();
+            root.name = `diorama_${clave}`;
+            root.userData.isVisualBackdropOnly = true; // Sin colisión física directa (Paso 1)
+            root.add(modelo);
+
+            const pos = cfg.posicion || { x: 0, y: 0, z: 0 };
+            const rot = cfg.rotacion || { x: 0, y: 0, z: 0 };
+            root.position.set(pos.x || 0, (pos.y || 0) + (cfg.alturaY || 0), pos.z || 0);
+            root.rotation.set(
+              THREE.MathUtils.degToRad(rot.x || 0),
+              THREE.MathUtils.degToRad(rot.y || 0),
+              THREE.MathUtils.degToRad(rot.z || 0)
+            );
+
+            // Congela matrices estáticas para evitar recalcular jerarquía cada frame
+            root.updateMatrixWorld(true);
+            root.traverse((n) => {
+              n.matrixAutoUpdate = false;
+              n.updateMatrix();
+            });
+
+            console.info(
+              `[Minas Tirith] Diorama '${clave}' listo (${meshCount} mallas, ~${triCount.toLocaleString()} triángulos, escala=${escalaFinal.toFixed(3)})`
+            );
+            resolve({ root, meshCount, triCount });
+          },
+          undefined,
+          (err) => {
+            console.warn(`[Minas Tirith] No se pudo cargar '${cfg.ruta}'. Se mantiene el respaldo geométrico.`, err);
+            resolve(null);
+          }
+        );
+      });
+    }
+
+    if (contactShadowTex) contactShadowTex.userData = { ...(contactShadowTex.userData || {}), sharedAsset: true };
+    if (CONTACT_SHADOW_GEO) CONTACT_SHADOW_GEO.userData = { ...(CONTACT_SHADOW_GEO.userData || {}), sharedAsset: true };
+    marcarActivoCompartido(contactShadowMat);
    

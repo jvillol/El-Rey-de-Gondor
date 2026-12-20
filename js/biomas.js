@@ -4,7 +4,9 @@ import {
   addBox, addCyl, addSphere, makeMat, addLowPolyIco,
   createDeformedIcosahedronGeo, woodCrateTex
 } from "./materiales.js";
-import { disposeObjeto3D, addContactShadow } from "./modelosLoader.js";
+import {
+  disposeObjeto3D, liberarEscenaCompletaGPU, addContactShadow, cargarDioramaEscenarioGLB
+} from "./modelosLoader.js";
 import { createBrego3D } from "./modelosProcedurales.js";
 import { state, getCurrentLevel, getCurrentRoom } from "./estado.js";
 import {
@@ -22,6 +24,7 @@ import {
 let modeloArbolBase = null;
 let roomTreesGroup = null;
 let currentTreePlacements = [];
+let dioramaLoadToken = 0;
 
     export function poblarArbolesEnMapa() {
       if (!roomTreesGroup) return;
@@ -38,6 +41,7 @@ let currentTreePlacements = [];
     }
 
     export function vaciarGrupoEscenario() {
+      dioramaLoadToken++; // Invalida cualquier carga asíncrona de diorama (ej. Minas_Tirith.glb) en curso
       const protectedRoots = new Set();
       if (state.roomHorseMesh) protectedRoots.add(state.roomHorseMesh);
 
@@ -920,16 +924,47 @@ let currentTreePlacements = [];
           addCyl(grupoEscenario, 0.48, 0.68, 1.05, sx, sy + 0.45, sz, stumpMat, 7);
         }
       } else if (bioma === "minas_tirith") {
-        // --- NIVEL 3: MINAS TIRITH (Mármol blanco, arcos derruidos, proa blanca de la Ciudadela y focos de fuego de asedio) ---
-        const citadel = new THREE.Group();
-        citadel.position.set(0, 0, -124);
-        addCyl(citadel, 26, 34, 24, 0, 12, 0, wallMat, 12);
-        addCyl(citadel, 18, 23, 22, 0, 34, -4, trimMat, 12);
-        const prow = addBox(citadel, 8, 48, 36, 0, 24, 14, wallMat);
+        // --- NIVEL 3: MINAS TIRITH (Paso 1: Diorama visual GLB de fondo + respaldo geométrico temporal) ---
+        // Respaldo geométrico ligero visible mientras descarga modelos/Minas_Tirith.glb (o si fallase)
+        const citadelFallback = new THREE.Group();
+        citadelFallback.name = "minas_tirith_fallback_citadel";
+        citadelFallback.position.set(0, 0, -124);
+        addCyl(citadelFallback, 26, 34, 24, 0, 12, 0, wallMat, 12);
+        addCyl(citadelFallback, 18, 23, 22, 0, 34, -4, trimMat, 12);
+        const prow = addBox(citadelFallback, 8, 48, 36, 0, 24, 14, wallMat);
         prow.rotation.x = -0.12;
-        addCyl(citadel, 2.6, 3.4, 34, 0, 62, -6, wallMat, 10);
-        addCyl(citadel, 0.2, 2.8, 9, 0, 83, -6, trimMat, 10);
-        grupoEscenario.add(citadel);
+        addCyl(citadelFallback, 2.6, 3.4, 34, 0, 62, -6, wallMat, 10);
+        addCyl(citadelFallback, 0.2, 2.8, 9, 0, 83, -6, trimMat, 10);
+        grupoEscenario.add(citadelFallback);
+
+        // Carga bajo demanda del diorama real (132k triángulos, solo visual, sin colisión física directa).
+        // Al salir del Nivel 3, vaciarGrupoEscenario() invoca disposeObjeto3D() sobre todo grupoEscenario
+        // liberando geometrías, materiales y texturas de la GPU; si el jugador cambió de nivel durante la
+        // descarga, se libera al instante con liberarEscenaCompletaGPU().
+        const tokenDioramaActual = dioramaLoadToken;
+        cargarDioramaEscenarioGLB("minas_tirith_diorama").then((res) => {
+          if (!res || !res.root) return;
+          if (tokenDioramaActual !== dioramaLoadToken || state.activeBiomeType !== "minas_tirith") {
+            liberarEscenaCompletaGPU(res.root);
+            return;
+          }
+          if (citadelFallback.parent === grupoEscenario) {
+            grupoEscenario.remove(citadelFallback);
+            disposeObjeto3D(citadelFallback);
+          }
+          grupoEscenario.add(res.root);
+        });
+
+        // =====================================================================
+        // [HOOK PASO 2 - MINAS TIRITH ESTILO DARK SOULS]
+        // NO usar la malla completa de Minas_Tirith.glb (132k tris) como colisión física.
+        // En el Paso 2 conectaremos aquí:
+        //   1) Trazado jugable por zonas/anillos concéntricos (Anillo 1: Puerta / Patios,
+        //      Anillo 2: Terrazas y Rampas elevadas, Anillo 3: Plaza del Árbol Blanco / Jefe),
+        //   2) Rampas con altura continua en getTerrainHeight3D() (js/escena.js),
+        //   3) Atajos desbloqueables (portones/escaleras estilo Dark Souls) y colisiones
+        //      simplificadas mediante pushCollider3D() / room.obstacles.
+        // =====================================================================
 
         const buildRuinedMarbleArch = (ax, az, rotY = 0, broken = false) => {
           if (overlapsStructure3D(ax, az, 0.9)) return;

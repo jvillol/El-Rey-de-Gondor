@@ -8,7 +8,7 @@ import {
   aragornCloakMat, aragornCoatMat, aragornHairMat, horseCoatMat,
   balrogBodyMat, woodCrateTex
 } from "./materiales.js";
-import { addContactShadow, conectarModeloGLBConRespaldo } from "./modelosLoader.js";
+import { addContactShadow, conectarModeloGLBConRespaldo, marcarActivoCompartido } from "./modelosLoader.js";
 
     // --- MODELO 3D DE BREGO / CORCEL (USA modelos/caballo.glb CON ANIMACIONES REALES + RESPALDO PROCEDURAL) ---
     export const activeHorseContainers = new Set();
@@ -816,6 +816,9 @@ import { addContactShadow, conectarModeloGLBConRespaldo } from "./modelosLoader.
     const fellSkinTex = makeProceduralTexture("#586b75", "#36454e", "#768c99", "stone", 4, 4);
     const fellSkinMat = new THREE.MeshStandardMaterial({ map: fellSkinTex, bumpMap: fellSkinTex, bumpScale: 0.045, roughness: 0.68, metalness: 0.12 });
     const wraithClothMat = makeFabricMaterial("#0d0f14", "#040507", "#1f242e", 3, 3);
+    for (const mat of [wargFurMat, elephantSkinMat, fellSkinMat, wraithClothMat]) {
+      marcarActivoCompartido(mat);
+    }
 
     // Añade al modelo 3D de cualquier Boss los efectos visuales de telegrafiado (brillo de arma/aviso), tajo amplio y aura roja/fuego de Fase 2
     function attachBossCombatVisuals3D(bossGroup, orc) {

@@ -269,6 +269,18 @@
         escala: 1.0,
         alturaY: 0.0,
         rotacion: { x: 0, y: 0, z: 0 }
+      },
+
+      // Diorama / entorno visual de fondo del Nivel 3 (Minas Tirith, 132k triángulos — solo visual, sin colisión directa)
+      minas_tirith_diorama: {
+        ruta: "modelos/Minas_Tirith.glb",
+        tipo: "glb",
+        esDiorama: true,
+        anchoObjetivo: 130, // Auto-escala proporcional (X/Y/Z iguales) para encuadrar la ciudad en el horizonte
+        escala: 1.0,        // Multiplicador rápido si quieres agrandarla o reducirla
+        alturaY: -1.5,      // Ajuste de altura respecto al suelo (y = 0)
+        posicion: { x: 0, y: 0, z: -135 },
+        rotacion: { x: 0, y: 0, z: 0 } // En grados (ej. y: 180 si la proa mira al revés)
       }
     };
 
