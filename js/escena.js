@@ -23,10 +23,6 @@ import { state } from "./estado.js";
     if (!ctx.roundRect) {
       ctx.roundRect = function (x, y, w, h) { this.rect(x, y, w, h); };
     }
-    import {
-     to3DX, to3DZ, to2DX, to2DY, WATER_Y, getTerrainHeight2D, getTerrainHeight3D,
-     renderer, scene, camera, camState, entityGroup, aragornMesh
-    } from "./escena.js";
 
     // =========================================================================
     // 2. MOTOR 3D THREE.JS (ESCENA, CÁMARA, LUCES Y FÁBRICA DE MODELOS 3D)
