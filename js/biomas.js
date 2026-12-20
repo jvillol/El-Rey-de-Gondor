@@ -11,7 +11,6 @@ import { createBrego3D } from "./modelosProcedurales.js";
 import { state, getCurrentLevel, getCurrentRoom } from "./estado.js";
 import {
   paintedSkyTexCache,
-  skyDomeMat,
   horizonRingMat,
   horizonRing,
   celestialBodyMat,
