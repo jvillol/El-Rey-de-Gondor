@@ -1,4 +1,3 @@
-import { NIVELES, /* lo que ya importes de datos.js */ } from "./datos.js";
 import * as THREE from "three";
 import { CONFIG, LEVELS, SHOP_COMPANIONS } from "./datos.js";
 import {
@@ -12,7 +11,7 @@ import {
   getCurrentLevel, getCurrentRoom, showBanner, resolveObstacles
 } from "./estado.js";
 import {
-  to3DX, to3DZ, to2DX, to2DY, WATER_Y, getTerrainHeight2D,
+  to3DX, to3DZ, to2DX, to2DY, WATER_Y, getTerrainHeight3D, getTerrainHeight2D,
   renderer, scene, camera, camState, entityGroup, aragornMesh
 } from "./escena.js";
 import { limpiarEntidadesYEfectosConDispose, createPickup3D } from "./pools.js";
