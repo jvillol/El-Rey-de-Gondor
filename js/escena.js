@@ -13,7 +13,14 @@ import {
   marcarTexturasCompartidas, marcarActivoCompartido
 } from "./modelosLoader.js";
 import { createAragorn3D } from "./modelosProcedurales.js";
-import { state } from "./estado.js";
+import {
+  state, S, to3DX, to3DZ, to2DX, to2DY,
+  WATER_Y, biomeHasFluidPlane, getTerrainHeight3D, getTerrainHeight2D
+} from "./estado.js";
+export {
+  S, to3DX, to3DZ, to2DX, to2DY,
+  WATER_Y, biomeHasFluidPlane, getTerrainHeight3D, getTerrainHeight2D
+};
 
     export const stage = document.getElementById("gameStage");
     export const glCanvas = document.getElementById("glCanvas");
@@ -27,109 +34,7 @@ import { state } from "./estado.js";
     // =========================================================================
     // 2. MOTOR 3D THREE.JS (ESCENA, CÁMARA, LUCES Y FÁBRICA DE MODELOS 3D)
     // =========================================================================
-    export const S = CONFIG.worldScale;
-    export const to3DX = (x) => (x - CONFIG.worldWidth / 2) * S;
-    export const to3DZ = (y) => (y - CONFIG.worldHeight / 2) * S;
-    export const to2DX = (wx) => wx / S + CONFIG.worldWidth / 2;
-    export const to2DY = (wz) => wz / S + CONFIG.worldHeight / 2;
-
-    // Altura de fluido (lava en Mordor) y relieve 3D adaptado a los 5 niveles (Moria, Isengard, Minas Tirith, Abismo de Helm y Mordor)
-    export const WATER_Y = -0.15;
-    export function biomeHasFluidPlane(bioma = state.activeBiomeType) {
-      return bioma === "mordor";
-    }
-
-    export function getTerrainHeight3D(wx, wz) {
-      // Nivel 1 - Minas de Moria: suelo subterráneo de grandes losas oscuras en 3 salas conectadas
-      if (state.activeBiomeType === "moria") {
-        let h = Math.sin(wx * 0.08) * Math.cos(wz * 0.08) * 0.06;
-        if (wz < -26) {
-          const f = Math.min(1, (-26 - wz) / 4.5);
-          h = h * (1 - f) + 0.65 * f;
-        } else if (wz > 33) {
-          const f = Math.min(1, (wz - 33) / 4.0);
-          h = h * (1 - f) + 0.22 * f;
-        }
-        if (Math.abs(wx) > 29) {
-          const c = Math.min(1, (Math.abs(wx) - 29) / 22);
-          h += c * c * 3.2;
-        }
-        return h;
-      }
-
-      // Nivel 3 - Minas Tirith y Nivel 4 - Abismo de Helm: patios pavimentados de mármol blanco o piedra gris de fortaleza
-      if (state.activeBiomeType === "minas_tirith" || state.activeBiomeType === "helm") {
-        let h = 0.22 + Math.sin(wx * 0.05) * Math.cos(wz * 0.05) * 0.14;
-        if (Math.abs(wx) < 6.0) {
-          const rf = 1 - Math.abs(wx) / 6.0;
-          h = h * (1 - rf * 0.75) + 0.25 * (rf * 0.75);
-        }
-        if (wz > 33) {
-          const f = Math.min(1, (wz - 33) / 4.5);
-          h = h * (1 - f * 0.85) + 0.28 * (f * 0.85);
-        } else if (wz < -26) {
-          const f = Math.min(1, (-26 - wz) / 5.0);
-          h = h * (1 - f * 0.90) + 0.95 * (f * 0.90);
-        }
-        if (Math.abs(wx) > 28) {
-          const c = Math.min(1, (Math.abs(wx) - 28) / 24);
-          h += c * c * 3.8;
-        }
-        return Math.max(0.08, h);
-      }
-
-      // Nivel 2 - Isengard: barro oscuro irregular con depresiones industriales laterales y explanada firme hacia Orthanc
-      if (state.activeBiomeType === "isengard") {
-        let h = 0.22 + Math.sin(wx * 0.065) * Math.cos(wz * 0.058) * 0.42 + Math.sin(wx * 0.13 + wz * 0.09) * 0.16;
-        const roadD = Math.abs(wx - Math.sin(wz * 0.04) * 2.6);
-        if (roadD < 5.4) {
-          const rf = 1 - roadD / 5.4;
-          h = h * (1 - rf * 0.72) + 0.26 * (rf * 0.72);
-        }
-        if (wz > 32.5) {
-          const f = Math.min(1, (wz - 32.5) / 5.0);
-          h = Math.max(0.22, h * (1 - f * 0.85) + 0.34 * (f * 0.85));
-        } else if (wz < -25.5) {
-          const f = Math.min(1, (-25.5 - wz) / 5.0);
-          h = Math.max(0.32, h * (1 - f * 0.90) + 0.88 * (f * 0.90));
-        }
-        if (Math.abs(wx) > 28) {
-          const c = Math.min(1, (Math.abs(wx) - 28) / 24);
-          h += c * c * 3.9;
-        }
-        return Math.max(0.04, h);
-      }
-
-      // Nivel 5 - Mordor: suelo volcánico negro escarpado con canal de lava incandescente en Zona 2 y explanada de Barad-dûr en Zona 3
-      let h = 0.28 + Math.sin(wx * 0.058) * Math.cos(wz * 0.054) * 0.64 + Math.sin(wx * 0.12 + wz * 0.09) * 0.20;
-      const lavaCenter = 20.5 + Math.sin(wx * 0.07) * 2.4;
-      const distLava = Math.abs(wz - lavaCenter);
-      if (distLava < 7.8 && wz < 30.2 && wz > 10.0 && Math.abs(wx) > 4.2) {
-        // Ríos laterales de magma brillante dejando un paso de roca volcánica central transitable
-        const t = 1 - distLava / 7.8;
-        h = h * (1 - t * 0.88) - t * t * 0.45;
-      }
-      const roadD = Math.abs(wx - Math.sin(wz * 0.04) * 2.8);
-      if (roadD < 4.8) {
-        const rf = 1 - roadD / 4.8;
-        h = h * (1 - rf * 0.68) + 0.30 * (rf * 0.68);
-      }
-      if (wz > 32.5) {
-        const f = Math.min(1, (wz - 32.5) / 5.0);
-        h = Math.max(0.24, h * (1 - f * 0.84) + 0.40 * (f * 0.84));
-      } else if (wz < -25.5) {
-        const f = Math.min(1, (-25.5 - wz) / 5.0);
-        h = Math.max(0.36, h * (1 - f * 0.90) + 0.96 * (f * 0.90));
-      }
-      if (Math.abs(wx) > 28) {
-        const c = Math.min(1, (Math.abs(wx) - 28) / 24);
-        h += c * c * 4.2;
-      }
-      return h;
-    }
-    export function getTerrainHeight2D(x, y) {
-      return getTerrainHeight3D(to3DX(x), to3DZ(y));
-    }
+    // (S, to3DX/Z, to2DX/Y, WATER_Y, biomeHasFluidPlane, getTerrainHeight3D/2D re-exportados desde estado.js)
 
     export const renderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: true });
     renderer.setSize(CONFIG.width, CONFIG.height, false);
