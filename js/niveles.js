@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { CONFIG, NIVELES, LEVELS, SHOP_COMPANIONS } from "./datos.js";
 import {
   modelosGLBCache, gestionarModelosBajoDemandaNivel,
-  cargarAragornUnicoFBX, disposeObjeto3D
+  cargarAragornUnicoFBX, asegurarModeloPersonajeCargado,
+  addContactShadow, disposeObjeto3D
 } from "./modelosLoader.js";
 import { createCompanion3D, createEnemy3D } from "./modelosProcedurales.js";
 import {
@@ -12,10 +13,15 @@ import {
 } from "./estado.js";
 import {
   to3DX, to3DZ, to2DX, to2DY, WATER_Y, getTerrainHeight3D, getTerrainHeight2D,
-  renderer, scene, camera, camState, entityGroup, aragornMesh
+  stage, renderer, scene, camera, camState, entityGroup, fxGroup, aragornMesh
 } from "./escena.js";
-import { limpiarEntidadesYEfectosConDispose, createPickup3D } from "./pools.js";
-import { buildRoom3D } from "./biomas.js";
+import {
+  limpiarEntidadesYEfectosConDispose, createPickup3D,
+  acquireParticleMesh, releaseParticleMesh, acquireRippleMesh, releaseRippleMesh,
+  acquireProjectileMesh, releaseProjectileMesh, acquireArrow3DMesh, releaseArrow3DMesh,
+  acquireShockwaveEntry, releaseShockwaveEntry, acquireBossAoEEntry, releaseBossAoEEntry
+} from "./pools.js";
+import { cargarBioma, buildRoom3D } from "./biomas.js";
 
     export function createOpenWorldStructures() {
       // Coberturas tácticas, terrazas, rocas y plataformas escalables dentro de la Zona 2 (Camino / Emboscada: wx ∈ [-24, 24], wz ∈ [-22, 26])
