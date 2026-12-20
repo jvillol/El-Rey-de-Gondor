@@ -1,3 +1,4 @@
+import { NIVELES, /* lo que ya importes de datos.js */ } from "./datos.js";
 import * as THREE from "three";
 import { CONFIG, LEVELS, SHOP_COMPANIONS } from "./datos.js";
 import {
