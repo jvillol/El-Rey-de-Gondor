@@ -8,7 +8,7 @@ import {
   disposeObjeto3D, liberarEscenaCompletaGPU, addContactShadow, cargarDioramaEscenarioGLB
 } from "./modelosLoader.js";
 import { createBrego3D } from "./modelosProcedurales.js";
-import { state, getCurrentLevel, getCurrentRoom } from "./estado.js";
+import { state, to2DX, to2DY, getCurrentLevel, getCurrentRoom } from "./estado.js";
 import {
   S, to3DX, to3DZ, WATER_Y, biomeHasFluidPlane, getTerrainHeight3D, getTerrainHeight2D,
   scene, ambientLight, hemiLight, dirLight, fillLight, heroLight,

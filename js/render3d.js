@@ -1,13 +1,14 @@
 import * as THREE from "three";
 import { AJUSTES_MODELOS, CONFIG } from "./datos.js";
 import { modeloCaballoGLTF } from "./modelosProcedurales.js";
-import { state, aragorn, getCurrentRoom, getBowMaxCharge } from "./estado.js";
+import { state, aragorn, S, getCurrentRoom, getBowMaxCharge } from "./estado.js";
 import {
   to3DX, to3DZ, WATER_Y, getTerrainHeight3D, getTerrainHeight2D,
-  scene, camera, camState, ambientLight, dirLight, heroLight,
-  skyGroup, ambCount, ambPositions, ambPhases, ambGeo,
-  torchLights, campBonfire3D, aragornMesh
+  scene, camera, camState, ambientLight, dirLight, fillLight, heroLight,
+  skyGroup, ambCount, ambPositions, ambPhases, ambGeo, ambParticles,
+  sharedWaterBumpTex, sharedFogGateTex, torchLights, campBonfire3D, aragornMesh
 } from "./escena.js";
+import { isSprintHeld } from "./controles.js";
 
     export function sync3DScene(dt = 0.016) {
       // Parpadeo orgánico de los halos aditivos de hogueras, antorchas y braseros (0 PointLights dinámicas)

@@ -1,22 +1,22 @@
 import * as THREE from "three";
 import { CONFIG, LEVELS } from "./datos.js";
 import {
-  state, aragorn, mouse, keys, gpState, arrows, SHIFT_TAP_MS, GAMEPAD_DEADZONE,
+  state, aragorn, mouse, keys, gpState, arrows, enemyArrows, SHIFT_TAP_MS, GAMEPAD_DEADZONE,
   getCurrentLevel, getCurrentRoom, getSwordCooldown, getBowMaxCharge,
   getDashCooldown, triggerShake, showBanner, applyUpgrade, chooseLevelUp,
   getLevelUpCardRects, getShopCardRects, restartButton, shopContinueButton
 } from "./estado.js";
 import {
   S, to3DX, to3DZ, to2DX, to2DY, WATER_Y, biomeHasFluidPlane,
-  getTerrainHeight3D, getTerrainHeight2D, stage, camera, camState,
+  getTerrainHeight3D, getTerrainHeight2D, stage, camera, camState, roomGroup,
   MOUSE_YAW_SENS, MOUSE_PITCH_SENS, raycaster, groundPlane, rayHitPoint
 } from "./escena.js";
 import {
-  spawnParticles, addFloatingText, spawnWaterOrAirRing, createArrow3DMesh
+  spawnParticles, addFloatingText, spawnWaterOrAirRing, createArrow3DMesh, releaseProjectileMesh
 } from "./pools.js";
 import { actualizarVisualPuertaSala3 } from "./biomas.js";
 import {
-  spawnSala3Boss, setCompanion, enterNextDungeonLevel, irANivelDePrueba, resetGame
+  spawnSala3Boss, setCompanion, enterNextDungeonLevel, advanceToNextLevel, irANivelDePrueba, resetGame
 } from "./niveles.js";
 
     window.addEventListener("gamepadconnected", (e) => {

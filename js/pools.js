@@ -3,12 +3,12 @@ import { CONFIG } from "./datos.js";
 import { makeMat } from "./materiales.js";
 import { marcarActivoCompartido, disposeObjeto3D } from "./modelosLoader.js";
 import {
-  state, aragorn, arrows, enemyArrows, allyProjectiles,
+  S, state, aragorn, arrows, enemyArrows, allyProjectiles,
   bossHazards, bossShockwaves, particles, effects, triggerShake
 } from "./estado.js";
 import {
   to3DX, to3DZ, WATER_Y, getTerrainHeight2D,
-  entityGroup, fxGroup, aragornMesh, waterRipples
+  roomGroup, entityGroup, fxGroup, aragornMesh, waterRipples
 } from "./escena.js";
 
     const SHARED_PICKUP_COIN_GEO = new THREE.CylinderGeometry(0.32, 0.32, 0.1, 14);

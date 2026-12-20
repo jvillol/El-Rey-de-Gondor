@@ -1,11 +1,11 @@
-import { CONFIG, LEVELS } from "./datos.js";
+import { CONFIG, NIVELES, LEVELS } from "./datos.js";
 import {
   state, aragorn, mouse, gpState, effects,
   getCurrentLevel, getCurrentRoom, getBowMaxCharge, getDamageReduction,
   getLevelUpCardRects, getShopCardRects, shopContinueButton, restartButton
 } from "./estado.js";
 import {
-  ctx, to3DX, to3DZ, WATER_Y, biomeHasFluidPlane, getTerrainHeight3D, getTerrainHeight2D,
+  ctx, to3DX, to3DZ, to2DX, to2DY, WATER_Y, biomeHasFluidPlane, getTerrainHeight3D, getTerrainHeight2D,
   camState, project3DToScreen
 } from "./escena.js";
 import {

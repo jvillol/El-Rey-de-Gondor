@@ -1,16 +1,17 @@
 import * as THREE from "three";
-import { CONFIG, LEVELS } from "./datos.js";
+import { CONFIG, NIVELES, LEVELS } from "./datos.js";
 import { disposeObjeto3D } from "./modelosLoader.js";
 import {
-  state, aragorn, arrows, enemyArrows, allyProjectiles,
+  state, aragorn, keys, arrows, enemyArrows, allyProjectiles,
   bossHazards, bossShockwaves, particles, effects,
+  to2DX, to2DY, getTerrainHeight3D,
   getCurrentLevel, getCurrentRoom, getSwordDamage, getSwordReach,
   getBowMaxCharge, getMoveSpeed, getDamageReduction,
   triggerShake, showBanner, openLevelUpMenu, circleRectCollision, resolveObstacles
 } from "./estado.js";
 import {
   S, to3DX, to3DZ, WATER_Y, biomeHasFluidPlane, getTerrainHeight2D,
-  camState, entityGroup, fxGroup, waterRipples
+  stage, camState, roomGroup, entityGroup, fxGroup, waterRipples
 } from "./escena.js";
 import {
   releaseParticleMesh, releaseRippleMesh, releaseProjectileMesh, releaseArrow3DMesh,

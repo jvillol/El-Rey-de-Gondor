@@ -8,7 +8,9 @@ import {
   aragornCloakMat, aragornCoatMat, aragornHairMat, horseCoatMat,
   balrogBodyMat, woodCrateTex
 } from "./materiales.js";
-import { addContactShadow, conectarModeloGLBConRespaldo, marcarActivoCompartido } from "./modelosLoader.js";
+import {
+  modelosGLBCache, acoplarArma, addContactShadow, conectarModeloGLBConRespaldo, marcarActivoCompartido
+} from "./modelosLoader.js";
 
     // --- MODELO 3D DE BREGO / CORCEL (USA modelos/caballo.glb CON ANIMACIONES REALES + RESPALDO PROCEDURAL) ---
     export const activeHorseContainers = new Set();
