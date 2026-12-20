@@ -686,21 +686,43 @@ let dioramaLoadToken = 0;
           buildDwarvenBrazier3D(bx, bz, bx + bz);
         }
       } else {
+        const isMinasTirith = bioma === "minas_tirith";
         const arenaCX = 0, arenaCZ = -51.5, arenaR = 24.2;
-        const segs = 20;
+
+        if (isMinasTirith) {
+          // Cierre perimetral hermético en Nivel 3 (Sala 1, Sala 2 y Sala 3) con altura 30 para impedir
+          // salirse hacia la ladera exterior incluso a galope o con doble salto montado en Brego.
+          pushCollider3D(-38, -84, -22.2, -24.0, 30); // Muro exterior Oeste Sala 3
+          pushCollider3D(22.2, -84, 38, -24.0, 30);   // Muro exterior Este Sala 3
+          pushCollider3D(-38, -88, 38, -73.8, 30);    // Muro exterior Norte Sala 3
+          // Hombros sólidos a ambos lados de la Puerta de Niebla (cierra huecos entre rx=±4.0 y ±24)
+          pushCollider3D(-30, -30.5, -4.1, -24.0, 30);
+          pushCollider3D(4.1, -30.5, 30, -24.0, 30);
+          // Refuerzo de altura y esquinas en Sala 1 y Sala 2
+          pushCollider3D(-38, 31.5, -24.0, 76, 30);
+          pushCollider3D(24.0, 31.5, 38, 76, 30);
+          pushCollider3D(-38, -27.0, -26.8, 33.0, 30);
+          pushCollider3D(26.8, -27.0, 38, 33.0, 30);
+        }
+
+        const segs = isMinasTirith ? 24 : 20;
         for (let s = 0; s < segs; s++) {
           const ang = (s / segs) * Math.PI * 2;
           const rx = arenaCX + Math.sin(ang) * arenaR;
           const rz = arenaCZ + Math.cos(ang) * arenaR;
-          if (rz > -29.2 && Math.abs(rx) < 6.4) continue;
+          if (rz > -29.2 && Math.abs(rx) < (isMinasTirith ? 4.8 : 6.4)) continue;
           const ry = getTerrainHeight3D(rx, rz);
-          pushCollider3D(rx - 3.6, rz - 3.6, rx + 3.6, rz + 3.6, 16);
+          const colPad = isMinasTirith ? 4.3 : 3.6;
+          pushCollider3D(rx - colPad, rz - colPad, rx + colPad, rz + colPad, isMinasTirith ? 30 : 16);
 
           if (isWalledFortress) {
             const wh = 5.4 + (s % 2) * 1.6;
             const pillar = addBox(grupoEscenario, 4.5, wh + 2, 2.6, rx, ry + wh * 0.5 - 0.5, rz, s % 2 === 0 ? wallMat : trimMat);
             pillar.rotation.y = ang;
-            if (s % 2 === 0) {
+            if (isMinasTirith) pillar.castShadow = false;
+            // En Minas Tirith solo 4 antorchas clave (puntos cardinales) para mantener FPS altos; resto emisivo
+            const placeTorch = isMinasTirith ? (s % 6 === 0) : (s % 2 === 0);
+            if (placeTorch) {
               const tx = arenaCX + Math.sin(ang) * (arenaR - 2.6);
               const tz = arenaCZ + Math.cos(ang) * (arenaR - 2.6);
               buildStandingTorch3D(tx, tz, s * 1.1);
@@ -956,15 +978,51 @@ let dioramaLoadToken = 0;
         });
 
         // =====================================================================
-        // [HOOK PASO 2 - MINAS TIRITH ESTILO DARK SOULS]
-        // NO usar la malla completa de Minas_Tirith.glb (132k tris) como colisión física.
-        // En el Paso 2 conectaremos aquí:
-        //   1) Trazado jugable por zonas/anillos concéntricos (Anillo 1: Puerta / Patios,
-        //      Anillo 2: Terrazas y Rampas elevadas, Anillo 3: Plaza del Árbol Blanco / Jefe),
-        //   2) Rampas con altura continua en getTerrainHeight3D() (js/escena.js),
-        //   3) Atajos desbloqueables (portones/escaleras estilo Dark Souls) y colisiones
-        //      simplificadas mediante pushCollider3D() / room.obstacles.
+        // PASO 2 - ESQUELETO ESTILO DARK SOULS (2 ALTURAS + RAMPAS ANCHAS + FLANQUEO)
+        // - Ruta Oeste (Nivel Alto +2.4u): Rampa Sur (wz 27->16) -> Terraza Oeste -> Rampa Norte (wz -12->-22)
+        // - Ruta Este (Nivel Bajo): Patio con muretes tácticos y arcos para cubrirse y flanquear
         // =====================================================================
+        const addStaticStoneBox = (w, h, d, x, y, z, mat) => {
+          const m = addBox(grupoEscenario, w, h, d, x, y, z, mat);
+          m.castShadow = false;
+          return m;
+        };
+
+        // 1) Muro de contención y parapetos del borde Este de la Terraza Alta Oeste (wx = -5.8)
+        // Deja un balcón abierto en wz ∈ [-1.5, 6.0] para atacar en caída o disparar desde la altura
+        for (const [zStart, zEnd] of [[6.2, 16.0], [-12.2, -1.8]]) {
+          const len = zEnd - zStart;
+          const zMid = (zStart + zEnd) * 0.5;
+          const baseY = getTerrainHeight3D(-5.8, zMid);
+          addStaticStoneBox(1.15, 3.1, len, -5.8, baseY - 0.1, zMid, wallMat);
+          addStaticStoneBox(1.35, 0.45, len + 0.2, -5.8, baseY + 1.55, zMid, trimMat);
+          pushCollider3D(-6.45, zStart, -5.15, zEnd, 3.9);
+        }
+
+        // 2) Pilastras guía en las bocas de la Rampa Sur (subida) y Rampa Norte (bajada)
+        for (const [px, pz] of [[-5.6, 26.2], [-23.5, 26.2], [-5.6, -21.2], [-23.5, -21.2]]) {
+          const py = getTerrainHeight3D(px, pz);
+          addStaticStoneBox(1.35, 3.6, 1.35, px, py + 1.7, pz, trimMat);
+          addStaticStoneBox(1.65, 0.45, 1.65, px, py + 3.6, pz, wallMat);
+        }
+
+        // 3) Coberturas tácticas (muretes bajos y parapetos en L) en el Patio Bajo Este y Terraza Oeste
+        const tacticalWalls = [
+          // Patio Bajo Este (ruta de flanqueo con cobertura)
+          { x: 6.5, z: 16.5, w: 4.8, d: 1.1, h: 1.85 },
+          { x: 15.0, z: 7.5, w: 1.2, d: 5.4, h: 2.05 },
+          { x: 7.2, z: -4.5, w: 5.2, d: 1.1, h: 1.85 },
+          { x: 15.5, z: -13.5, w: 4.6, d: 1.1, h: 1.95 },
+          // Parapeto de cobertura en la Terraza Alta Oeste
+          { x: -16.5, z: 9.5, w: 4.2, d: 1.0, h: 1.55 },
+          { x: -15.5, z: -5.5, w: 4.2, d: 1.0, h: 1.55 }
+        ];
+        for (const tw of tacticalWalls) {
+          const ty = getTerrainHeight3D(tw.x, tw.z);
+          addStaticStoneBox(tw.w, tw.h, tw.d, tw.x, ty + tw.h * 0.5 - 0.1, tw.z, wallMat);
+          addStaticStoneBox(tw.w + 0.2, 0.28, tw.d + 0.2, tw.x, ty + tw.h, tw.z, trimMat);
+          pushCollider3D(tw.x - tw.w * 0.5, tw.z - tw.d * 0.5, tw.x + tw.w * 0.5, tw.z + tw.d * 0.5, tw.h + 0.4);
+        }
 
         const buildRuinedMarbleArch = (ax, az, rotY = 0, broken = false) => {
           if (overlapsStructure3D(ax, az, 0.9)) return;
@@ -972,45 +1030,49 @@ let dioramaLoadToken = 0;
           const aGrp = new THREE.Group();
           aGrp.position.set(ax, ay, az);
           aGrp.rotation.y = rotY;
-          addCyl(aGrp, 0.58, 0.68, 5.4, -2.4, 2.6, 0, wallMat, 12);
-          addCyl(aGrp, 0.58, 0.68, broken ? 3.1 : 5.4, 2.4, broken ? 1.45 : 2.6, 0, wallMat, 12);
+          addCyl(aGrp, 0.58, 0.68, 5.4, -2.4, 2.6, 0, wallMat, 10).castShadow = false;
+          addCyl(aGrp, 0.58, 0.68, broken ? 3.1 : 5.4, 2.4, broken ? 1.45 : 2.6, 0, wallMat, 10).castShadow = false;
           if (!broken) {
-            addBox(aGrp, 6.2, 1.15, 1.35, 0, 5.6, 0, trimMat);
+            addBox(aGrp, 6.2, 1.15, 1.35, 0, 5.6, 0, trimMat).castShadow = false;
           } else {
             const lintel = addBox(aGrp, 3.4, 1.0, 1.3, -1.3, 5.4, 0, trimMat);
             lintel.rotation.z = -0.18;
-            const fallen = addCyl(aGrp, 0.52, 0.55, 2.5, 3.2, 0.48, 0.7, wallMat, 10);
+            lintel.castShadow = false;
+            const fallen = addCyl(aGrp, 0.52, 0.55, 2.5, 3.2, 0.48, 0.7, wallMat, 8);
             fallen.rotation.set(0.2, 0.4, Math.PI / 2 - 0.1);
+            fallen.castShadow = false;
           }
           grupoEscenario.add(aGrp);
           pushCollider3D(ax - 3.0, az - 0.85, ax - 1.7, az + 0.85, 5.5);
           pushCollider3D(ax + 1.7, az - 0.85, ax + 3.0, az + 0.85, 4.0);
         };
 
+        // Arcos en Sala 1 y en la ruta de flanqueo Este (dejando limpias las rampas de la Terraza Oeste)
         for (const [ax, az, ry, brk] of [
           [-13.5, 53.0, 0.15, true], [13.5, 50.0, -0.18, false],
-          [-13.0, 22.0, 0.25, true], [13.5, 20.0, -0.22, true],
-          [-14.5, 4.0, 0.08, false], [14.5, 2.0, -0.12, true],
-          [-12.5, -14.0, -0.2, true], [12.5, -15.0, 0.2, false]
+          [13.5, 20.5, -0.22, true], [16.5, 0.5, -0.14, true],
+          [12.5, -16.5, 0.2, false]
         ]) {
           buildRuinedMarbleArch(ax, az, ry, brk);
         }
 
+        // Focos de fuego de asedio: solo 2 puntos clave con halo de luz; el resto llamas emisivas puras (mejor FPS)
         const siegeFires = [
-          [-8.5, 47.0], [8.5, 55.0],
-          [6.5, 14.5], [-15.5, 1.5], [15.5, -9.5], [-6.8, -19.0]
+          [-8.5, 47.0, true], [8.5, 55.0, false],
+          [8.0, 12.0, true], [-18.5, 2.0, false], [17.5, -8.5, false]
         ];
         for (let i = 0; i < siegeFires.length; i++) {
-          const [fx, fz] = siegeFires[i];
+          const [fx, fz, withHalo] = siegeFires[i];
           const fy = getTerrainHeight3D(fx, fz);
-          addLowPolyIco(grupoEscenario, 0.95, fx, fy + 0.3, fz, wallMat, i * 19 + 5, 1, 0.22, 1.3, 0.55, 1.1, true);
+          addLowPolyIco(grupoEscenario, 0.95, fx, fy + 0.3, fz, wallMat, i * 19 + 5, 1, 0.22, 1.3, 0.55, 1.1, false);
           for (let l = 0; l < 3; l++) {
             const beam = addBox(grupoEscenario, 0.24, 0.22, 1.9, fx, fy + 0.45, fz, woodPlankMat);
             beam.rotation.set(0.22, l * 1.05, 0.15);
+            beam.castShadow = false;
           }
-          addCyl(grupoEscenario, 0.08, 0.68, 2.1, fx, fy + 1.15, fz, outerFlameMat, 9);
-          addCyl(grupoEscenario, 0.04, 0.38, 1.5, fx, fy + 1.0, fz, innerFlameMat, 8);
-          addBiomePointLight(fx, fy + 2.6, fz, 0xff8824, 6.2, 32, i * 1.6);
+          addCyl(grupoEscenario, 0.08, 0.68, 2.1, fx, fy + 1.15, fz, outerFlameMat, 8);
+          addCyl(grupoEscenario, 0.04, 0.38, 1.5, fx, fy + 1.0, fz, innerFlameMat, 7);
+          if (withHalo) addBiomePointLight(fx, fy + 2.6, fz, 0xff8824, 6.2, 32, i * 1.6);
         }
       } else if (bioma === "helm") {
         // --- NIVEL 4: ABISMO DE HELM (Noche de tormenta con lluvia ligera, relámpagos ocasionales y murallas grises) ---

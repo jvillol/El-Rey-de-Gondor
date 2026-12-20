@@ -812,17 +812,39 @@ import { AJUSTES_MODELOS } from "./datos.js";
                   if (idx) triCount += Math.floor(idx.count / 3);
                   else if (pos) triCount += Math.floor(pos.count / 3);
                 }
-                // Optimización crítica para +130k triángulos: sin sombras pesadas y con frustum culling activo
+                // Optimización crítica para +130k triángulos: sin sombras pesadas, frustum culling activo
+                // y conversión de PBR pesado (MeshStandardMaterial) a MeshLambertMaterial ligero para el fondo
                 nodo.castShadow = false;
                 nodo.receiveShadow = false;
                 nodo.frustumCulled = true;
                 if (nodo.material) {
-                  const mats = Array.isArray(nodo.material) ? nodo.material : [nodo.material];
-                  for (const m of mats) {
-                    if (!m) continue;
+                  const toLiteBackdropMat = (m) => {
+                    if (!m) return m;
+                    if (m.isMeshStandardMaterial || m.isMeshPhysicalMaterial) {
+                      const lite = new THREE.MeshLambertMaterial({
+                        color: m.color ? m.color.clone() : 0xffffff,
+                        map: m.map || null,
+                        emissive: m.emissive ? m.emissive.clone() : 0x000000,
+                        emissiveIntensity: m.emissiveIntensity ?? 1.0,
+                        transparent: Boolean(m.transparent),
+                        opacity: m.opacity ?? 1.0,
+                        alphaTest: m.alphaTest || 0,
+                        side: m.side,
+                        fog: true
+                      });
+                      // Libera mapas PBR costosos que no se usan en el diorama lejano
+                      for (const k of ["normalMap", "bumpMap", "roughnessMap", "metalnessMap", "aoMap", "lightMap"]) {
+                        if (m[k] && typeof m[k].dispose === "function") m[k].dispose();
+                      }
+                      m.dispose();
+                      return lite;
+                    }
                     m.fog = true;
-                    if (typeof m.roughness === "number") m.roughness = Math.max(0.55, m.roughness);
-                  }
+                    return m;
+                  };
+                  nodo.material = Array.isArray(nodo.material)
+                    ? nodo.material.map(toLiteBackdropMat)
+                    : toLiteBackdropMat(nodo.material);
                 }
               }
             });

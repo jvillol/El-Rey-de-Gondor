@@ -264,11 +264,11 @@ import { cargarBioma, buildRoom3D } from "./biomas.js";
         add2(8.6, -4.5, "warrior", "Uruk-hai", 3, "uruk_hai");
         add2(0.0, -15.5, "warrior", "Uruk de Isengard", 3, "uruk");
       } else if (levelData.bioma === "minas_tirith") {
-        // Nivel 3 (Minas Tirith): 4 Troll.fbx clonados
-        add2(-5.4, 17.5, "troll", "Troll de Asedio", 2, "troll");
-        add2(5.4, 16.5, "troll", "Troll de Asedio", 2, "troll");
-        add2(-8.8, -1.0, "troll", "Troll de Asedio", 3, "troll");
-        add2(0.0, -15.0, "troll", "Troll de Asedio", 3, "troll");
+        // Nivel 3 (Minas Tirith - Paso 2): 4 Trolls repartidos entre la Terraza Alta Oeste, Rampa Sur y Patio Este
+        add2(-12.5, 20.5, "troll", "Troll de Asedio", 2, "troll"); // Custodia la subida de la Rampa Sur
+        add2(11.5, 11.0, "troll", "Troll de Asedio", 2, "troll");  // Patio Bajo Este tras muretes tácticos
+        add2(-15.0, 2.5, "troll", "Troll de Asedio", 3, "troll");  // Terraza Alta Oeste (+2.4u)
+        add2(1.5, -14.5, "troll", "Troll de Asedio", 3, "troll");  // Confluencia Norte ante la Puerta de Niebla
       } else if (levelData.bioma === "helm") {
         // Nivel 4 (Abismo de Helm): 4 Olifante.glb clonados con .clone() y embestida
         add2(-6.2, 17.5, "mumakil", "Olifante de Guerra", 2, "olifante");

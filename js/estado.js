@@ -232,8 +232,42 @@ export const state = {
         return h;
       }
 
-      // Nivel 3 - Minas Tirith y Nivel 4 - Abismo de Helm: patios pavimentados de mármol blanco o piedra gris de fortaleza
-      if (state.activeBiomeType === "minas_tirith" || state.activeBiomeType === "helm") {
+      // Nivel 3 - Minas Tirith (Paso 2 Dark Souls: 2 alturas jugables conectadas por rampas anchas + Arena elevada)
+      if (state.activeBiomeType === "minas_tirith") {
+        const smooth = (t) => {
+          const c = Math.max(0, Math.min(1, t));
+          return c * c * (3 - 2 * c);
+        };
+        let h = 0.24 + Math.sin(wx * 0.04) * Math.cos(wz * 0.04) * 0.05;
+
+        // Terraza elevada Oeste en Sala 2 (Nivel Alto: +2.40u) conectada por Rampa Sur (wz 27->16) y Rampa Norte (wz -12->-22)
+        if (wz > -22.5 && wz < 27.5 && wx < -4.8) {
+          const xBlend = smooth((-4.8 - wx) / 2.6); // Transición suave en el borde Este de la terraza
+          let zBlend = 1.0;
+          if (wz > 16.0) zBlend = smooth((27.0 - wz) / 11.0);       // Rampa Sur ancha (subida suave)
+          else if (wz < -12.0) zBlend = smooth((wz + 22.0) / 10.0); // Rampa Norte ancha (bajada hacia Puerta de Niebla)
+          h += 2.40 * xBlend * zBlend;
+        }
+
+        // Sala 1 (Patio de entrada al sur) y Sala 3 (Explanada elevada de la Ciudadela del Jefe)
+        if (wz > 33) {
+          const f = smooth((wz - 33) / 4.5);
+          h = h * (1 - f * 0.85) + 0.26 * (f * 0.85);
+        } else if (wz < -26) {
+          const f = smooth((-26 - wz) / 6.0);
+          h = h * (1 - f * 0.92) + 1.05 * (f * 0.92);
+        }
+
+        // Ladera exterior más allá de las murallas
+        if (Math.abs(wx) > 28.5) {
+          const c = Math.min(1, (Math.abs(wx) - 28.5) / 24);
+          h += c * c * 3.8;
+        }
+        return Math.max(0.10, h);
+      }
+
+      // Nivel 4 - Abismo de Helm: patios pavimentados de piedra gris de fortaleza
+      if (state.activeBiomeType === "helm") {
         let h = 0.22 + Math.sin(wx * 0.05) * Math.cos(wz * 0.05) * 0.14;
         if (Math.abs(wx) < 6.0) {
           const rf = 1 - Math.abs(wx) / 6.0;
