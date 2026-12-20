@@ -1,0 +1,679 @@
+import * as THREE from "three";
+import { CONFIG, LEVELS, SHOP_COMPANIONS } from "./datos.js";
+import {
+  modelosGLBCache, gestionarModelosBajoDemandaNivel,
+  cargarAragornUnicoFBX, disposeObjeto3D
+} from "./modelosLoader.js";
+import { createCompanion3D, createEnemy3D } from "./modelosProcedurales.js";
+import {
+  state, aragorn, arrows, enemyArrows, allyProjectiles,
+  bossHazards, bossShockwaves, particles, effects,
+  getCurrentLevel, getCurrentRoom, showBanner, resolveObstacles
+} from "./estado.js";
+import {
+  to3DX, to3DZ, to2DX, to2DY, WATER_Y, getTerrainHeight2D,
+  renderer, scene, camera, camState, entityGroup, aragornMesh
+} from "./escena.js";
+import { limpiarEntidadesYEfectosConDispose, createPickup3D } from "./pools.js";
+import { buildRoom3D } from "./biomas.js";
+
+    export function createOpenWorldStructures() {
+      // Coberturas tácticas, terrazas, rocas y plataformas escalables dentro de la Zona 2 (Camino / Emboscada: wx ∈ [-24, 24], wz ∈ [-22, 26])
+      const mkPlat = (wx, wz, w, h, h3D, style) => {
+        const x = Math.round(to2DX(wx) - w / 2);
+        const y = Math.round(to2DY(wz) - h / 2);
+        return { x, y, w, h, h3D, style, baseY: getTerrainHeight3D(wx, wz) };
+      };
+      const platforms = [
+        // Vanguardia sur junto al vado / entrada de Zona 2
+        mkPlat(11.0, 17.5, 124, 86, 1.35, "terrace"),
+        mkPlat(11.0, 21.0, 66, 58, 0.68, "step"),
+        mkPlat(-8.5, 16.0, 88, 70, 0.88, "rock"),
+
+        // Flanco oeste de emboscada (-16, 2)
+        mkPlat(-14.5, 5.5, 68, 62, 0.74, "step"),
+        mkPlat(-17.5, 1.5, 132, 92, 1.45, "terrace"),
+
+        // Flanco este de emboscada (16, -7)
+        mkPlat(14.0, -3.5, 68, 62, 0.75, "step"),
+        mkPlat(17.5, -7.5, 132, 96, 1.48, "wood"),
+
+        // Baluartes previos a la Puerta de Niebla (wz ~ -16)
+        mkPlat(-9.5, -15.5, 110, 78, 1.25, "terrace"),
+        mkPlat(-9.5, -12.0, 62, 56, 0.65, "step"),
+        mkPlat(9.5, -15.5, 110, 78, 1.25, "terrace"),
+        mkPlat(9.5, -12.0, 62, 56, 0.65, "step")
+      ];
+
+      const mkObs = (wx, wz, w, h, h3D = 1.7) => ({
+        x: Math.round(to2DX(wx) - w / 2),
+        y: Math.round(to2DY(wz) - h / 2),
+        w, h, h3D, baseY: getTerrainHeight3D(wx, wz)
+      });
+      // Muretes / bloques de piedra en Zona 2 para cubrirse de las flechas orcas
+      const obstacles = [
+        mkObs(-5.5, 22.5, 58, 46, 1.60),
+        mkObs(5.8, 8.5, 60, 48, 1.65),
+        mkObs(-6.2, -3.5, 60, 48, 1.70),
+        mkObs(0.0, -11.0, 64, 44, 1.55)
+      ];
+
+      const mkCrate = (wx, wz) => ({
+        x: Math.round(to2DX(wx) - 18),
+        y: Math.round(to2DY(wz) - 18),
+        w: 36, h: 36, h3D: 1.25, hp: 1, mesh: null,
+        baseY: getTerrainHeight3D(wx, wz)
+      });
+      const crates = [
+        mkCrate(7.5, 15.5), mkCrate(-11.5, 18.5),
+        mkCrate(-19.5, -2.0), mkCrate(-14.0, -2.5),
+        mkCrate(19.5, -11.0), mkCrate(13.5, -11.5),
+        mkCrate(-12.5, -18.5)
+      ];
+
+      return { platforms, obstacles, crates };
+    }
+
+    export function createOrcEntity(x, y, levelData, role = "warrior", customHp = null, customName = null, campId = 0, glbKey = null) {
+      const isBoss = ["balrog", "cave_troll", "lurtz", "orthanc_specter", "witch_king", "sauron"].includes(role);
+      const isWarg = role === "warg";
+      const isMumakil = role === "mumakil";
+      const isWraithEnemy = role === "wraith";
+      const isTroll = role === "troll" || role === "brute" || role === "cave_troll";
+      const isBerserker = role === "berserker";
+      const isBlackGuard = role === "black_guard";
+      const isArcher = role === "archer";
+
+      let hp = levelData.orcHp;
+      if (isBoss) hp = customHp || levelData.bossHp;
+      else if (isMumakil) hp = Math.round(levelData.orcHp * 1.45);
+      else if (isTroll) hp = Math.round(levelData.orcHp * 1.36);
+      else if (isBlackGuard) hp = Math.round(levelData.orcHp * 1.38);
+      else if (isWraithEnemy) hp = Math.round(levelData.orcHp * 1.35);
+      else if (isBerserker) hp = Math.round(levelData.orcHp * 1.22);
+      else if (isWarg) hp = Math.round(levelData.orcHp * 1.15);
+      else if (isArcher) hp = Math.round(levelData.orcHp * 0.86);
+
+      let speed = levelData.orcSpeed * (0.96 + Math.random() * 0.20);
+      if (isWarg) speed = levelData.orcSpeed * 3.96;
+      else if (isMumakil) speed = levelData.orcSpeed * 0.94;
+      else if (isBerserker) speed = levelData.orcSpeed * 1.38;
+      else if (isBlackGuard) speed = levelData.orcSpeed * 1.08;
+      else if (role === "balrog") speed = levelData.orcSpeed * 1.04;
+      else if (role === "lurtz") speed = levelData.orcSpeed * 1.18;
+      else if (role === "orthanc_specter") speed = levelData.orcSpeed * 1.20;
+      else if (role === "witch_king") speed = levelData.orcSpeed * 1.15;
+      else if (role === "sauron") speed = levelData.orcSpeed * 1.06;
+      else if (role === "cave_troll") speed = levelData.orcSpeed * 0.98;
+      else if (isWraithEnemy) speed = levelData.orcSpeed * 1.16;
+      else if (isTroll) speed = levelData.orcSpeed * 0.88;
+
+      const radius = role === "balrog" ? 32 : isMumakil ? 30 : role === "sauron" ? 31 : role === "cave_troll" ? 30 : isTroll ? 25 : (role === "witch_king" || role === "lurtz" || role === "orthanc_specter") ? 23 : (isWraithEnemy || isWarg) ? 21 : (isBlackGuard || isBerserker) ? 19 : 17;
+      const damage = role === "sauron" ? Math.round(levelData.orcDamage * 1.72) : role === "balrog" ? Math.round(levelData.orcDamage * 1.56) : role === "cave_troll" ? Math.round(levelData.orcDamage * 1.52) : (role === "witch_king" || role === "lurtz" || role === "orthanc_specter") ? Math.round(levelData.orcDamage * 1.46) : isMumakil ? Math.round(levelData.orcDamage * 1.35) : isTroll ? Math.round(levelData.orcDamage * 1.32) : isBlackGuard ? Math.round(levelData.orcDamage * 1.34) : isBerserker ? Math.round(levelData.orcDamage * 1.30) : (isWarg || isWraithEnemy) ? Math.round(levelData.orcDamage * 1.24) : levelData.orcDamage;
+
+      const resolvedGlbKey = glbKey || (
+        role === "balrog" ? "ballrog"
+        : role === "sauron" ? "sauron"
+        : role === "witch_king" ? "rey_brujo"
+        : (role === "orthanc_specter" || isWraithEnemy) ? "espectro"
+        : role === "lurtz" ? "lurtz"
+        : isMumakil ? "olifante"
+        : isTroll ? "troll"
+        : isBlackGuard ? "capitan_orco"
+        : "orco"
+      );
+
+      const basePoise = role === "sauron" ? 165 : isBoss ? 135 : (isMumakil ? 82 : (isTroll ? 70 : (isBlackGuard ? 58 : 42)));
+
+      return {
+        x, y, homeX: x, homeY: y, campId, aggroed: false, roomStage: 1,
+        glbKey: resolvedGlbKey,
+        animPhase: Math.random() * Math.PI * 2,
+        radius, vx: 0, vy: 0, knockbackVx: 0, knockbackVy: 0,
+        speed, baseBossSpeed: speed, facing: -1, walkCycle: Math.random() * 6,
+        faction: levelData.faction, role, isBoss,
+        name: customName || levelData.bossName,
+        hp, maxHp: hp, damage,
+        poise: basePoise,
+        maxPoise: basePoise,
+        staggerTimer: 0,
+        state: "walk", stateTimer: 0,
+        // Máquina de estados estilo Elden Ring para Jefes ("chase", "prepare", "attack", "recover", "phase_transition")
+        bossState: "chase",
+        bossTimer: 0,
+        bossAttackType: "heavy_slash", // "heavy_slash", "jump_shockwave", "rush_charge"
+        lastBossAttack: "",
+        bossAttackAngle: Math.PI / 2,
+        chargeDirX: 0,
+        chargeDirY: 1,
+        jumpStartX: x,
+        jumpStartY: y,
+        jumpTargetX: x,
+        jumpTargetY: y,
+        bossJumpZ: 0,
+        bossComboLeft: 0,
+        chaseDuration: 0,
+        phaseTwoTriggered: false,
+        phaseTwoActive: false,
+        shootCooldown: 0.8 + Math.random(),
+        specialCooldown: 2.0 + Math.random(),
+        hasDealtDamage: false, hitFlashTimer: 0,
+        lastHitSwingId: -1, chargeHitCooldown: 0,
+        mesh: null
+      };
+    }
+
+
+    export function instanciarEnemigo3D(orc) {
+      orc.mesh = createEnemy3D(orc);
+      addContactShadow(
+        orc.mesh,
+        orc.role === "mumakil" ? 2.2 : (orc.role === "balrog" || orc.role === "sauron") ? 1.65 : (orc.role === "troll" || orc.role === "brute" || orc.role === "cave_troll") ? 1.45 : orc.isBoss ? 1.25 : 0.82
+      );
+      const oy = Math.max(WATER_Y - 0.14, getTerrainHeight2D(orc.x, orc.y));
+      orc.mesh.position.set(to3DX(orc.x), oy, to3DZ(orc.y));
+      entityGroup.add(orc.mesh);
+    }
+
+
+    export function syncRoomEntities3D() {
+      limpiarEntidadesYEfectosConDispose();
+
+      const room = getCurrentRoom();
+      for (const orc of room.orcs) {
+        instanciarEnemigo3D(orc);
+      }
+      for (const item of room.pickups) {
+        item.mesh = createPickup3D(item);
+        const iy = Math.max(WATER_Y, getTerrainHeight2D(item.x, item.y));
+        item.mesh.position.set(to3DX(item.x), iy + 0.45, to3DZ(item.y));
+        entityGroup.add(item.mesh);
+      }
+    }
+
+
+    export function spawnEnemyInRoomStage(room, levelData, stageNum, wx, wz, role, hp = null, name = null, campId = 1, glbKey = null, spawnMeshNow = false) {
+      const o = createOrcEntity(to2DX(wx), to2DY(wz), levelData, role, hp, name, campId, glbKey);
+      o.roomStage = stageNum;
+      resolveObstacles(o, room);
+      room.orcs.push(o);
+      if (spawnMeshNow) {
+        instanciarEnemigo3D(o);
+      }
+      return o;
+    }
+
+    export function spawnSala1Enemies(room, levelData) {
+      // SALA 1 (Vanguardia: wz entre 33 y 72) — Clona los modelos exactos del nivel actual
+      const add1 = (wx, wz, role, name = null, glbKey = null) =>
+        spawnEnemyInRoomStage(room, levelData, 1, wx, wz, role, null, name, 1, glbKey, false);
+
+      if (levelData.bioma === "moria") {
+        // Nivel 1 (Moria): Enemigos modelos/Orco_Moria.fbx (clonados + Espada_Orco.glb)
+        add1(-4.4, 43.0, "warrior", "Orco de Moria", "orco_moria");
+        add1(4.4, 42.5, "warrior", "Orco de Moria", "orco_moria");
+        add1(0.0, 38.2, "warrior", "Orco de Moria", "orco_moria");
+      } else if (levelData.bioma === "isengard") {
+        // Nivel 2 (Isengard): Enemigos modelos/Uruk.fbx y modelos/Uruk_Hai.fbx (clonados + Espada_Uruk.glb)
+        add1(-4.6, 43.2, "warrior", "Uruk de Isengard", "uruk");
+        add1(4.6, 42.6, "warrior", "Uruk-hai", "uruk_hai");
+        add1(0.0, 38.4, "warrior", "Uruk de Isengard", "uruk");
+      } else if (levelData.bioma === "minas_tirith") {
+        // Nivel 3 (Minas Tirith): Enemigos modelos/Troll.fbx (clonados)
+        add1(-5.4, 43.4, "troll", "Troll de Asedio", "troll");
+        add1(5.4, 43.0, "troll", "Troll de Asedio", "troll");
+        add1(0.0, 38.2, "troll", "Troll de Asedio", "troll");
+      } else if (levelData.bioma === "helm") {
+        // Nivel 4 (Abismo de Helm): Enemigos modelos/Olifante.glb (estático clonado con .clone() y movimiento de embestida/avance)
+        add1(-6.0, 43.8, "mumakil", "Olifante de Guerra", "olifante");
+        add1(6.0, 43.2, "mumakil", "Olifante de Guerra", "olifante");
+        add1(0.0, 38.0, "mumakil", "Olifante de Guerra", "olifante");
+      } else {
+        // Nivel 5 (Mordor): Enemigos modelos/Orco.fbx y modelos/Capitan_Orco.fbx (clonados + Espada_Orco.glb)
+        add1(-5.2, 43.6, "warrior", "Orco de Mordor", "orco");
+        add1(5.2, 43.6, "black_guard", "Capitán Orco", "capitan_orco");
+        add1(-1.6, 40.0, "warrior", "Orco de Mordor", "orco");
+        add1(2.8, 37.6, "black_guard", "Capitán Orco", "capitan_orco");
+      }
+    }
+
+    export function spawnSala2Enemies(room, levelData) {
+      // SALA 2 (Emboscada: wz entre -25 y +31) — Se genera SOLO al abrirse la barrera de la Sala 1
+      if (room.room2Spawned) return;
+      room.room2Spawned = true;
+      const add2 = (wx, wz, role, name = null, campId = 2, glbKey = null) =>
+        spawnEnemyInRoomStage(room, levelData, 2, wx, wz, role, null, name, campId, glbKey, true);
+
+      if (levelData.bioma === "moria") {
+        // Nivel 1 (Moria): 4 Orco_Moria.fbx clonados
+        add2(-4.5, 17.5, "warrior", "Orco de Moria", 2, "orco_moria");
+        add2(5.2, 16.0, "warrior", "Orco de Moria", 2, "orco_moria");
+        add2(-8.2, -3.5, "warrior", "Orco de Moria", 3, "orco_moria");
+        add2(7.5, -14.5, "warrior", "Orco de Moria", 3, "orco_moria");
+      } else if (levelData.bioma === "isengard") {
+        // Nivel 2 (Isengard): 5 Uruk.fbx y Uruk_Hai.fbx clonados
+        add2(-4.8, 17.5, "warrior", "Uruk-hai", 2, "uruk_hai");
+        add2(5.5, 16.0, "warrior", "Uruk de Isengard", 2, "uruk");
+        add2(-9.2, 1.5, "warrior", "Uruk de Isengard", 3, "uruk");
+        add2(8.6, -4.5, "warrior", "Uruk-hai", 3, "uruk_hai");
+        add2(0.0, -15.5, "warrior", "Uruk de Isengard", 3, "uruk");
+      } else if (levelData.bioma === "minas_tirith") {
+        // Nivel 3 (Minas Tirith): 4 Troll.fbx clonados
+        add2(-5.4, 17.5, "troll", "Troll de Asedio", 2, "troll");
+        add2(5.4, 16.5, "troll", "Troll de Asedio", 2, "troll");
+        add2(-8.8, -1.0, "troll", "Troll de Asedio", 3, "troll");
+        add2(0.0, -15.0, "troll", "Troll de Asedio", 3, "troll");
+      } else if (levelData.bioma === "helm") {
+        // Nivel 4 (Abismo de Helm): 4 Olifante.glb clonados con .clone() y embestida
+        add2(-6.2, 17.5, "mumakil", "Olifante de Guerra", 2, "olifante");
+        add2(6.2, 16.0, "mumakil", "Olifante de Guerra", 2, "olifante");
+        add2(-8.5, -1.5, "mumakil", "Olifante de Guerra", 3, "olifante");
+        add2(0.0, -15.0, "mumakil", "Olifante de Guerra", 3, "olifante");
+      } else {
+        // Nivel 5 (Mordor): 5 Orco.fbx y Capitan_Orco.fbx clonados
+        add2(-5.0, 18.0, "black_guard", "Capitán Orco", 2, "capitan_orco");
+        add2(5.0, 18.0, "warrior", "Orco de Mordor", 2, "orco");
+        add2(-8.5, 1.5, "black_guard", "Capitán Orco", 3, "capitan_orco");
+        add2(8.5, -4.0, "warrior", "Orco de Mordor", 3, "orco");
+        add2(0.0, -15.5, "black_guard", "Capitán Orco", 3, "capitan_orco");
+      }
+    }
+
+    export function obtenerConfigBossNivel(levelData) {
+      if (levelData.bossType === "lurtz") return { bossRole: "lurtz", bossGlb: "lurtz" };
+      if (levelData.bossType === "orthanc_specter") return { bossRole: "orthanc_specter", bossGlb: "espectro" };
+      if (levelData.bossType === "witch_king") return { bossRole: "witch_king", bossGlb: "rey_brujo" };
+      if (levelData.bossType === "sauron") return { bossRole: "sauron", bossGlb: "sauron" };
+      return { bossRole: "balrog", bossGlb: "ballrog" };
+    }
+
+    // Pre-instancia al Jefe de la Sala 3 oculto en la escena para calentar su esqueleto, texturas y shaders antes del primer frame jugable
+    export function prepararBossSala3Precalentado(room, levelData) {
+      if (!room || room.bossSpawned) return null;
+      if (room.prewarmedBoss && room.prewarmedBoss.mesh) return room.prewarmedBoss;
+      const { bossRole, bossGlb } = obtenerConfigBossNivel(levelData);
+      const boss = createOrcEntity(to2DX(0), to2DY(-51.5), levelData, bossRole, levelData.bossHp, levelData.bossName, 99, bossGlb);
+      boss.roomStage = 3;
+      resolveObstacles(boss, room);
+      instanciarEnemigo3D(boss);
+      if (boss.mesh) boss.mesh.visible = false;
+      room.prewarmedBoss = boss;
+      return boss;
+    }
+
+    export function spawnSala3Boss(room, levelData) {
+      // SALA 3 (Arena del Jefe: wz < -27) — Reutiliza la instancia ya compilada en GPU (0 ms de tirón al cruzar la niebla)
+      if (room.bossSpawned) return null;
+      room.bossSpawned = true;
+      if (room.prewarmedBoss && room.prewarmedBoss.mesh) {
+        const boss = room.prewarmedBoss;
+        room.prewarmedBoss = null;
+        boss.mesh.visible = true;
+        boss.aggroed = true;
+        if (!room.orcs.includes(boss)) room.orcs.push(boss);
+        return boss;
+      }
+      const { bossRole, bossGlb } = obtenerConfigBossNivel(levelData);
+      const boss = spawnEnemyInRoomStage(room, levelData, 3, 0, -51.5, bossRole, levelData.bossHp, levelData.bossName, 99, bossGlb, true);
+      boss.aggroed = true;
+      return boss;
+    }
+
+
+    // Pre-sube texturas a VRAM, avanza 0.001s todos los AnimationMixer y compila todos los shaders (armas, jefe y efectos) antes de jugar
+    export function calentarEscenaYShadersGPU(room, levelData) {
+      if (!room) return;
+      const preBoss = prepararBossSala3Precalentado(room, levelData);
+
+      // 1) Calienta esqueletos con mixer.update(0.001) en Aragorn, compañero, enemigos y jefe
+      const u = aragornMesh.userData;
+      if (u && u.glbInst && u.glbInst.mixer) u.glbInst.mixer.update(0.001);
+      if (u && u.horse && u.horse.userData && u.horse.userData.mixer) u.horse.userData.mixer.update(0.001);
+      if (state.companionMesh && state.companionMesh.userData?.glbInst?.mixer) state.companionMesh.userData.glbInst.mixer.update(0.001);
+      for (const o of room.orcs) {
+        if (o.mesh && o.mesh.userData?.glbInst?.mixer) o.mesh.userData.glbInst.mixer.update(0.001);
+      }
+      if (preBoss && preBoss.mesh && preBoss.mesh.userData?.glbInst?.mixer) {
+        preBoss.mesh.userData.glbInst.mixer.update(0.001);
+      }
+
+      // 2) Muestra temporalmente armas ocultas (Arco.glb / Espada_Aragorn.glb), efectos del jefe y pools para que renderer.compile compile todo
+      const visBackups = [];
+      const forceVis = (obj) => {
+        if (!obj) return;
+        visBackups.push([obj, obj.visible]);
+        obj.visible = true;
+      };
+      if (u) {
+        forceVis(aragornMesh);
+        forceVis(u.swordGroup);
+        forceVis(u.bowGroup);
+        forceVis(u.slashArc);
+        forceVis(u.blockAura);
+        if (u.glbInst) {
+          forceVis(u.glbInst.armaDerechaObj);
+          forceVis(u.glbInst.armaIzquierdaObj);
+        }
+      }
+      forceVis(state.roomPortalMesh);
+      if (preBoss && preBoss.mesh) {
+        forceVis(preBoss.mesh);
+        const bu = preBoss.mesh.userData;
+        if (bu) {
+          forceVis(bu.telegraphBeacon);
+          forceVis(bu.bossSlashArc);
+          forceVis(bu.phaseTwoAura);
+        }
+      }
+
+      const dPart = acquireParticleMesh(0xffd166, 0.9, 1.0);
+      const dRip = acquireRippleMesh(0xffe07d);
+      const dProj = acquireProjectileMesh(0xff7b29, 1.0);
+      const dArrN = acquireArrow3DMesh(false);
+      const dArrC = acquireArrow3DMesh(true);
+      const dSw = acquireShockwaveEntry(0xff3b1a, false);
+      const dAoe = acquireBossAoEEntry(0xff3b2f, 2.0);
+      for (const fxDummy of [dPart, dRip, dProj, dArrN, dArrC, dSw.group, dAoe.group]) {
+        fxGroup.add(fxDummy);
+      }
+
+      // 3) Pre-sube todas las texturas a GPU para evitar micro-tirones al enfocar por primera vez un arma o al jefe
+      if (typeof renderer.initTexture === "function") {
+        const seenTex = new Set();
+        scene.traverse((n) => {
+          if (!n.isMesh || !n.material) return;
+          const mats = Array.isArray(n.material) ? n.material : [n.material];
+          for (const m of mats) {
+            if (!m) continue;
+            for (const tk of ["map", "bumpMap", "normalMap", "roughnessMap", "metalnessMap", "alphaMap", "emissiveMap"]) {
+              const tx = m[tk];
+              if (tx && tx.image && !seenTex.has(tx)) {
+                seenTex.add(tx);
+                try { renderer.initTexture(tx); } catch (_) {}
+              }
+            }
+          }
+        });
+      }
+
+      try {
+        renderer.compile(scene, camera);
+      } catch (_) {}
+
+      releaseParticleMesh(dPart);
+      releaseRippleMesh(dRip);
+      releaseProjectileMesh(dProj);
+      releaseArrow3DMesh(dArrN);
+      releaseArrow3DMesh(dArrC);
+      releaseShockwaveEntry(dSw);
+      releaseBossAoEEntry(dAoe);
+      for (let i = visBackups.length - 1; i >= 0; i--) {
+        visBackups[i][0].visible = visBackups[i][1];
+      }
+    }
+
+    export function generateDungeon(levelIndex) {
+      const levelData = NIVELES[levelIndex];
+      state.activeBiomeType = levelData.bioma || "moria";
+      state.finalVictoryTimer = 0;
+      const miTokenCarga = ++state.tokenCargaNivel;
+      state.nivelCargandoGPU = true;
+
+      // Carga en paralelo (Promise.all) los modelos y armas de este nivel (usando caché instantánea si ya estaban cargados)
+      const promesaModelos = gestionarModelosBajoDemandaNivel(levelData.id, state.companion ? state.companion.id : null);
+      const { platforms, obstacles, crates } = createOpenWorldStructures();
+
+      const room = {
+        key: "0,0", gx: 0, gy: 0, type: "openworld",
+        visited: true, cleared: false,
+        doors: { N: false, S: false, E: false, W: false },
+        platforms, obstacles, crates, decorations: [],
+        orcs: [], pickups: [],
+        // Progresión por 3 salas cerradas: Sala 1 (Vanguardia) -> Sala 2 (Emboscada) -> Sala 3 (Arena del Jefe)
+        currentStage: 1,
+        room1Cleared: false,
+        room2Spawned: false,
+        room2Cleared: false,
+        bossSpawned: false,
+        // Sala 1: Punto de Gracia inicial al sur (0, 58.5) y Brego junto a la entrada (9.5, 62.0)
+        horsePickup: !aragorn.hasHorse ? { x: to2DX(9.5), y: to2DY(62.0), collected: false } : null,
+        shrinePos: { x: to2DX(0), y: to2DY(58.5) },
+        shrineUsed: false,
+        // Puerta de Niebla del Jefe en (0, -26) separando Sala 2 y Sala 3 (sellada hasta despejar la Sala 2)
+        fogGatePos: { x: to2DX(0), y: to2DY(-26.0) },
+        fogGateCrossed: false,
+        fogGateLocked: false,
+        bossDefeated: false,
+        bossMarkerPos: { x: to2DX(0), y: to2DY(-51.5) },
+        // Nueva Gracia / Portal dorado que aparece en el suelo de la Arena al derrotar al Jefe
+        portalPos: { x: to2DX(0), y: to2DY(-58.5) },
+        portalActive: false, portalDelay: 0,
+        campCenters: [
+          { x: to2DX(0.0), y: to2DY(41.0), label: "Sala 1 · Vanguardia" },
+          { x: to2DX(-6.5), y: to2DY(6.5), label: "Sala 2 · Emboscada" },
+          { x: to2DX(0.0), y: to2DY(-15.5), label: "Pórtico del Jefe" }
+        ]
+      };
+      // Rendimiento óptimo: al iniciar el nivel solo se generan los 3-4 enemigos de la Sala 1
+      spawnSala1Enemies(room, levelData);
+      for (const o of room.orcs) resolveObstacles(o, room);
+
+      state.dungeon = { "0,0": room };
+      state.currentRoomKey = "0,0";
+
+      // Comienza en la Sala 1 junto al Punto de Gracia inicial mirando hacia el Norte (-Z)
+      aragorn.x = to2DX(0);
+      aragorn.y = to2DY(66.0);
+      const startH = Math.max(WATER_Y - 0.16, getTerrainHeight2D(aragorn.x, aragorn.y));
+      state.lockedTarget = null;
+      camState.yaw = 0;
+      camState.targetYaw = 0;
+      camState.pitch = 0.30;
+      camState.targetPitch = 0.30;
+      camState.zSmooth = startH;
+      aragorn.z = startH;
+      aragorn.vz = 0;
+      aragorn.grounded = true;
+      aragorn.groundZ = startH;
+      aragorn.jumpsLeft = aragorn.mounted ? 2 : 1;
+      aragorn.turnLean = 0;
+      aragorn.aimAngle = -Math.PI / 2; // Mirando hacia el Norte (-Z)
+      camState.curPos.set(to3DX(aragorn.x), startH + 4.4, to3DZ(aragorn.y) + 9.2);
+      camState.curLook.set(to3DX(aragorn.x), startH + 2.0, to3DZ(aragorn.y) - 6.0);
+      if (state.companion) { state.companion.x = aragorn.x - 45; state.companion.y = aragorn.y + 24; }
+      state.bossUiLastBossRef = null;
+      state.bossUiComboDmg = 0;
+      state.bossUiComboTimer = 0;
+      effects.length = 0;
+
+      cargarBioma(levelData);
+      for (const o of room.orcs) resolveObstacles(o, room);
+      syncRoomEntities3D();
+
+      // Antes de soltar el control al jugador, espera la carga paralela, pre-instancia el jefe y ejecuta mixer.update(0.001) + renderer.compile
+      const timeoutSeguridad = new Promise((resolve) => setTimeout(resolve, 4500));
+      Promise.race([promesaModelos, timeoutSeguridad]).finally(() => {
+        if (miTokenCarga !== state.tokenCargaNivel) return;
+        calentarEscenaYShadersGPU(room, levelData);
+        state.nivelCargandoGPU = false;
+        state.lastTime = 0;
+        showBanner(
+          `Nivel ${levelData.id}: ${levelData.name}`,
+          `Sala 1/3 · Derrota a los ${room.orcs.length} enemigos de vanguardia para abrir la barrera`,
+          3.6
+        );
+      });
+    }
+
+    export function setCompanion(id) {
+      if (state.companionMesh) {
+        entityGroup.remove(state.companionMesh);
+        disposeObjeto3D(state.companionMesh);
+        state.companionMesh = null;
+      }
+      if (!id) { state.companion = null; return; }
+      const data = SHOP_COMPANIONS.find((c) => c.id === id);
+      state.companion = {
+        id, name: data.name, x: aragorn.x - 36, y: aragorn.y + 24,
+        radius: 15, vx: 0, vy: 0, facing: 1, walkCycle: 0,
+        hp: data.maxHp, maxHp: data.maxHp, invulnTimer: 0,
+        attackCooldown: 0.5, swingTimer: 0, healTimer: 7.5,
+        dodgeTimer: 0, dodgeCooldown: 0, dodgeDirX: 0, dodgeDirY: 0,
+        isBlocking: false, strafeDir: 1, strafeTimer: 1.2, levelsRemaining: 1
+      };
+      // Carga bajo demanda el compañero comprado (Gandalf.fbx, Gimli.fbx, Legolas.fbx o Faramir.fbx) y su arma
+      asegurarModeloPersonajeCargado(id);
+      state.companionMesh = createCompanion3D(id);
+      entityGroup.add(state.companionMesh);
+    }
+
+    export function enterNextDungeonLevel() {
+      state.gameState = "playing";
+      state.roomTransitionAlpha = 0.85;
+      generateDungeon(state.currentLevelIndex);
+    }
+
+    export function advanceToNextLevel() {
+      if (state.currentLevelIndex + 1 >= LEVELS.length) { state.gameState = "victory"; return; }
+      if (state.companion) {
+        state.companion.levelsRemaining -= 1;
+        if (state.companion.levelsRemaining <= 0) setCompanion(null);
+      }
+      aragorn.hasMinimap = false; // El mapa comprado dura 1 nivel
+      state.currentLevelIndex += 1;
+      aragorn.hp = Math.min(aragorn.maxHp, aragorn.hp + 35);
+      aragorn.flasks = aragorn.maxFlasks;
+      aragorn.stamina = aragorn.maxStamina;
+      state.lockedTarget = null;
+      if (document.pointerLockElement === stage) document.exitPointerLock();
+      aragorn.arrows += 4;
+
+      if (state.currentLevelIndex >= 2 && aragorn.coins >= 35 && Math.random() < 0.6) {
+        state.gameState = "shop";
+        state.shopMessage = "Recluta un aliado (1 nivel) o compra mejoras para Aragorn";
+        state.shopMessageTimer = 5;
+        aragorn.isBlocking = false;
+        aragorn.isChargingBow = false;
+        aragorn.isAimingBow = false;
+        aragorn.bowCharge = 0;
+        return;
+      }
+      enterNextDungeonLevel();
+    }
+
+    // Atajos de prueba (teclas 1 al 5) con limpieza completa de memoria WebGL (dispose())
+    export function irANivelDePrueba(targetIdx) {
+      if (targetIdx < 0 || targetIdx >= NIVELES.length) return;
+      limpiarEntidadesYEfectosConDispose();
+      state.currentLevelIndex = targetIdx;
+      state.gameState = "playing";
+      state.finalVictoryTimer = 0;
+      state.victoryBannerTimer = 0;
+      state.pendingLevelUps = 0;
+      state.levelUpChoices = [];
+      aragorn.isBlocking = false;
+      aragorn.isChargingBow = false;
+      aragorn.isAimingBow = false;
+      aragorn.bowCharge = 0;
+      aragorn.hp = aragorn.maxHp;
+      aragorn.stamina = aragorn.maxStamina;
+      aragorn.flasks = aragorn.maxFlasks;
+      aragorn.arrows = Math.max(aragorn.arrows, CONFIG.startingArrows);
+      state.roomTransitionAlpha = 0.65;
+      generateDungeon(targetIdx);
+    }
+
+    export function resetGame() {
+      state.gameState = "playing";
+      state.currentLevelIndex = 0;
+      state.finalVictoryTimer = 0;
+      state.victoryBannerTimer = 0;
+      state.orcsDefeated = 0;
+      state.pendingLevelUps = 0;
+      state.levelUpChoices = [];
+      limpiarEntidadesYEfectosConDispose();
+      setCompanion(null);
+
+      aragorn.hp = CONFIG.baseMaxHp;
+      aragorn.maxHp = CONFIG.baseMaxHp;
+      aragorn.stamina = 100;
+      aragorn.maxStamina = 100;
+      aragorn.staminaDelay = 0;
+      aragorn.flasks = 3;
+      aragorn.maxFlasks = 3;
+      aragorn.invulnTimer = 0;
+      aragorn.xp = 0;
+      aragorn.xpToNext = 100;
+      aragorn.level = 1;
+      aragorn.coins = 0;
+      aragorn.hasMinimap = false;
+      aragorn.weapon = "sword";
+      aragorn.isBlocking = false;
+      aragorn.parryWindowTimer = 0;
+      aragorn.swordTimer = 0;
+      aragorn.swordCooldownTimer = 0;
+      aragorn.swordSwingId = 0;
+      aragorn.comboStep = 0;
+      aragorn.comboResetTimer = 0;
+      aragorn.isHeavyAttack = false;
+      aragorn.arrows = CONFIG.startingArrows;
+      aragorn.isChargingBow = false;
+      aragorn.isAimingBow = false;
+      aragorn.bowCharge = 0;
+      aragorn.dashTimer = 0;
+      aragorn.z = 0; aragorn.vz = 0; aragorn.grounded = true; aragorn.groundZ = 0;
+      aragorn.dashCooldownTimer = 0;
+      aragorn.hasHorse = false;
+      aragorn.mounted = false;
+      aragorn.upgrades = { speed: 0, attack: 0, defense: 0, bowCharge: 0, swordSpeed: 0, vitality: 0 };
+      state.lockedTarget = null;
+      camState.yaw = 0;
+      camState.targetYaw = 0;
+      camState.pitch = 0.36;
+
+      generateDungeon(0);
+    }
+
+
+    export function enterRoom(dir) {
+      const room = getCurrentRoom();
+      const off = { N: { dx: 0, dy: -1 }, S: { dx: 0, dy: 1 }, E: { dx: 1, dy: 0 }, W: { dx: -1, dy: 0 } }[dir];
+      const nextKey = `${room.gx + off.dx},${room.gy + off.dy}`;
+      if (!state.dungeon[nextKey]) return;
+      state.currentRoomKey = nextKey;
+      const next = getCurrentRoom();
+      next.visited = true;
+      state.lockedTarget = null;
+
+      const margin = CONFIG.wallThickness + 42;
+      if (dir === "N") { aragorn.x = CONFIG.width / 2; aragorn.y = CONFIG.height - margin; }
+      else if (dir === "S") { aragorn.x = CONFIG.width / 2; aragorn.y = margin; }
+      else if (dir === "E") { aragorn.x = margin; aragorn.y = CONFIG.height / 2; }
+      else { aragorn.x = CONFIG.width - margin; aragorn.y = CONFIG.height / 2; }
+
+      aragorn.z = 0; aragorn.vz = 0; aragorn.grounded = true; aragorn.groundZ = 0;
+      camState.zSmooth = 0;
+      const fwdX = Math.sin(camState.yaw), fwdZ = -Math.cos(camState.yaw);
+      camState.curPos.set(to3DX(aragorn.x) - fwdX * camState.dist, 5.2, to3DZ(aragorn.y) - fwdZ * camState.dist);
+      camState.curLook.set(to3DX(aragorn.x) + fwdX * 3.8, 2.0, to3DZ(aragorn.y) + fwdZ * 3.8);
+
+      if (state.companion) { state.companion.x = aragorn.x - 28; state.companion.y = aragorn.y + 18; }
+      arrows.length = 0;
+      enemyArrows.length = 0;
+      allyProjectiles.length = 0;
+      bossHazards.length = 0;
+      bossShockwaves.length = 0;
+      state.bossUiLastBossRef = null;
+      state.bossUiComboDmg = 0;
+      state.bossUiComboTimer = 0;
+      particles.length = 0;
+      state.roomTransitionAlpha = 0.5;
+
+      cargarBioma(getCurrentLevel());
+      for (const o of room.orcs) resolveObstacles(o, room);
+      syncRoomEntities3D();
+      if (next.type === "horse" && !aragorn.hasHorse) showBanner("Claro de Brego", "Derrota a los enemigos y acércate a tu caballo", 2.5);
+      else if (next.type === "shrine" && !next.shrineUsed) showBanner("Sitio de Gracia · Athelas", "Acércate a la luz dorada para curarte y recargar tus Frascos", 2.6);
+      else if (next.type === "boss" && !next.cleared) showBanner(getCurrentLevel().bossName, "¡Fija objetivo con F/Tab y derrota al Jefe!", 2.8);
+    }
+

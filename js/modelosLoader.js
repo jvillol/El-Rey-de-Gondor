@@ -1,0 +1,786 @@
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
+import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
+import { AJUSTES_MODELOS } from "./datos.js";
+
+ // Sombra suave de contacto (Ambient Occlusion bajo los pies) para que ningún personaje parezca flotar dentro de zonas de sombra
+    export const contactShadowTex = (() => {
+      const c = document.createElement("canvas");
+      c.width = 64; c.height = 64;
+      const g = c.getContext("2d");
+      const rad = g.createRadialGradient(32, 32, 3, 32, 32, 30);
+      rad.addColorStop(0.0, "rgba(10, 12, 10, 0.58)");
+      rad.addColorStop(0.55, "rgba(10, 12, 10, 0.26)");
+      rad.addColorStop(1.0, "rgba(10, 12, 10, 0)");
+      g.fillStyle = rad;
+      g.fillRect(0, 0, 64, 64);
+      return new THREE.CanvasTexture(c);
+    })();
+    export const contactShadowMat = new THREE.MeshBasicMaterial({
+      map: contactShadowTex,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2
+    });
+    export const CONTACT_SHADOW_GEO = new THREE.PlaneGeometry(2, 2);
+    export function addContactShadow(parent, radius = 0.85) {
+      const disc = new THREE.Mesh(CONTACT_SHADOW_GEO, contactShadowMat);
+      disc.userData.keepGeo = true;
+      disc.scale.set(radius, radius, 1);
+      disc.rotation.x = -Math.PI / 2;
+      disc.position.y = 0.035;
+      disc.renderOrder = 1;
+      parent.add(disc);
+      return disc;
+    }
+
+    // =========================================================================
+    // GESTOR DE MODELOS 3D (.FBX DE MIXAMO + .GLB) Y ARMAS BAJO DEMANDA POR NIVEL
+    // - Importa GLTFLoader, FBXLoader y SkeletonUtils para clonar sin romper esqueletos
+    // - Carga únicamente los modelos del nivel actual y libera los anteriores con .dispose()
+    // - Acopla armas a los huesos de las manos (RightHand / LeftHand) con acoplarArma()
+    // =========================================================================
+    const gltfLoader = new GLTFLoader();
+    const fbxLoader = new FBXLoader();
+
+    // Lista exacta de modelos y armas requeridos por cada uno de los 5 niveles (carga bajo demanda)
+    const MODELOS_POR_NIVEL = {
+      1: ["orco_moria", "ballrog", "espada_orco"],
+      2: ["uruk", "uruk_hai", "lurtz", "espada_uruk", "arco"],
+      3: ["troll", "espectro", "espectro_espada"],
+      4: ["olifante", "rey_brujo", "espectro_espada"],
+      5: ["orco", "capitan_orco", "sauron", "espada_orco", "sauron_maza"]
+    };
+
+    export const modelosGLBCache = {};       // Caché activa de personajes (.fbx / .glb) del nivel actual
+    const armas3DCache = {};          // Caché activa de armas (.glb / .fbx) del nivel actual
+    const promesasModelos3D = {};     // Evita descargas duplicadas simultáneas
+    const promesasArmas3D = {};
+    const contenedoresPendientesGLB = {};
+    let nivelModelosActivo = 0;
+
+    export function contarMallasVisibles(raiz) {
+      if (!raiz) return 0;
+      let total = 0;
+      raiz.traverse((n) => {
+        if (n.isMesh && n.geometry) total++;
+      });
+      return total;
+    }
+
+    export function tieneEsqueletoHumanoide(raiz) {
+      if (!raiz) return false;
+      let found = false;
+      raiz.traverse((n) => {
+        if (n.isSkinnedMesh || (n.isBone && /Hips/i.test(n.name))) found = true;
+      });
+      return found;
+    }
+
+    // Evita que animaciones Mixamo con Root Motion desplacen la malla lejos de su colisión física
+    export function estabilizarClipMixamoInPlace(clip, nombreForzado = null) {
+      if (!clip) return null;
+      const clonClip = clip.clone();
+      if (nombreForzado) clonClip.name = nombreForzado;
+      for (const track of clonClip.tracks) {
+        if (/(^|:|_|\/)Hips\.position$/i.test(track.name) || /mixamorig.*Hips\.position$/i.test(track.name)) {
+          const vals = track.values;
+          if (vals && vals.length >= 3) {
+            const x0 = vals[0];
+            const z0 = vals[2];
+            for (let i = 0; i < vals.length; i += 3) {
+              vals[i] = x0;
+              vals[i + 2] = z0;
+            }
+          }
+        }
+      }
+      return clonClip;
+    }
+
+    // Configura materiales y sombras: sombras activas SOLO en personajes principales (NO en armas pequeñas)
+    export function prepararMallasModelo(escena, esArma = false) {
+      let hasSkin = false;
+      escena.traverse((nodo) => {
+        if (nodo.isSkinnedMesh) hasSkin = true;
+        if (nodo.isMesh) {
+          nodo.castShadow = !esArma;
+          nodo.receiveShadow = !esArma;
+          if (!esArma) nodo.frustumCulled = false;
+          const mats = Array.isArray(nodo.material) ? nodo.material : [nodo.material];
+          for (const m of mats) {
+            if (!m) continue;
+            m.shadowSide = THREE.FrontSide;
+            if (m.map) {
+              m.map.colorSpace = THREE.SRGBColorSpace;
+              // Algunos FBX de Mixamo exportan DiffuseColor casi negro multiplicando la textura; restauramos blanco puro
+              if (m.color && (m.color.r + m.color.g + m.color.b) < 0.08) {
+                m.color.setHex(0xffffff);
+              }
+            }
+            if (typeof m.shininess === "number") {
+              m.shininess = Math.min(28, m.shininess);
+            }
+          }
+        }
+      });
+      return hasSkin;
+    }
+
+    export function liberarEscenaCompletaGPU(raiz) {
+      if (!raiz) return;
+      raiz.traverse((n) => {
+        if (n.geometry) {
+          delete n.geometry.userData?.sharedAsset;
+          n.geometry.dispose();
+        }
+        if (n.material) {
+          const mats = Array.isArray(n.material) ? n.material : [n.material];
+          for (const m of mats) {
+            if (!m) continue;
+            delete m.userData?.sharedAsset;
+            for (const k of ["map", "bumpMap", "normalMap", "roughnessMap", "metalnessMap", "alphaMap", "emissiveMap"]) {
+              if (m[k] && typeof m[k].dispose === "function") {
+                delete m[k].userData?.sharedAsset;
+                m[k].dispose();
+              }
+            }
+            if (typeof m.dispose === "function") m.dispose();
+          }
+        }
+      });
+    }
+
+    function cargarArchivo3DPromesa(ruta, tipo = "fbx", rutaAlternativa = null) {
+      return new Promise((resolve, reject) => {
+        const intentar = (urlActual, permitirAlternativa) => {
+          const encoded = encodeURI(urlActual);
+          const onOk = (res) => resolve(tipo === "glb" ? res : { scene: res, animations: res.animations || [] });
+          const onErr = (err) => {
+            if (permitirAlternativa && rutaAlternativa && rutaAlternativa !== urlActual) {
+              console.warn(`[El Rey de Gondor] Probando ruta alternativa "${rutaAlternativa}" para "${urlActual}"...`);
+              intentar(rutaAlternativa, false);
+              return;
+            }
+            reject(err);
+          };
+          if (tipo === "glb") {
+            gltfLoader.load(encoded, onOk, undefined, onErr);
+          } else {
+            fbxLoader.load(encoded, onOk, undefined, onErr);
+          }
+        };
+        intentar(ruta, Boolean(rutaAlternativa));
+      });
+    }
+
+    function calcularCajaPersonaje(escena, cfg) {
+      escena.updateMatrixWorld(true);
+      const caja = new THREE.Box3().setFromObject(escena);
+      const tamano = new THREE.Vector3();
+      const centro = new THREE.Vector3();
+      caja.getSize(tamano);
+      caja.getCenter(centro);
+
+      let sumX = 0, sumZ = 0, countBase = 0;
+      const cortePiesY = caja.min.y + tamano.y * 0.14;
+      const vTmp = new THREE.Vector3();
+      escena.traverse((nodo) => {
+        if (nodo.isMesh && nodo.geometry && nodo.geometry.attributes.position) {
+          const pos = nodo.geometry.attributes.position;
+          const step = Math.max(1, Math.floor(pos.count / 1200));
+          for (let i = 0; i < pos.count; i += step) {
+            vTmp.fromBufferAttribute(pos, i).applyMatrix4(nodo.matrixWorld);
+            if (vTmp.y <= cortePiesY) {
+              sumX += vTmp.x;
+              sumZ += vTmp.z;
+              countBase++;
+            }
+          }
+        }
+      });
+      const baseX = countBase > 0 ? sumX / countBase : centro.x;
+      const baseZ = countBase > 0 ? sumZ / countBase : centro.z;
+
+      // En Mixamo (.fbx), los personajes miden ~180 cm y usan escala base 0.01 en AJUSTES_MODELOS;
+      // normalizamos suavemente a la proporción de nuestro mundo (~2.55 m a escala 0.01) para que encajen con puertas y cámara
+      let factorBase = 1.0;
+      if (cfg.tipo === "fbx") {
+        const alturaNativa = tamano.y > 0.001 ? tamano.y : 180;
+        factorBase = (180 / alturaNativa) * 1.42;
+      } else {
+        const alturaObjetivo = cfg.alturaBase || 2.55;
+        factorBase = tamano.y > 0.001 ? alturaObjetivo / tamano.y : 1.0;
+      }
+
+      return {
+        factorBase,
+        minY: Number.isFinite(caja.min.y) ? caja.min.y : 0,
+        baseX: Number.isFinite(baseX) ? baseX : 0,
+        baseZ: Number.isFinite(baseZ) ? baseZ : 0
+      };
+    }
+
+    // =========================================================================
+    // UNIÓN DE ARMAS A LOS HUESOS DE LAS MANOS (RightHand / LeftHand / mixamorigRightHand)
+    // =========================================================================
+    function buscarHuesoMano(modeloPersonaje, mano = "derecha") {
+      if (!modeloPersonaje) return null;
+      const esIzquierda = mano === "izquierda" || mano === "left";
+      const regexExacto = esIzquierda
+        ? /(^|:|_|mixamorig)LeftHand$/i
+        : /(^|:|_|mixamorig)RightHand$/i;
+      const regexAlternativo = esIzquierda
+        ? /(LeftHand|Hand_L|L_Hand|Bip01_L_Hand)/i
+        : /(RightHand|Hand_R|R_Hand|Bip01_R_Hand)/i;
+      const regexDedos = /(Thumb|Index|Middle|Ring|Pinky|End|Finger)/i;
+
+      let huesoExacto = null;
+      let huesoAlt = null;
+      modeloPersonaje.traverse((n) => {
+        if (!n.name || regexDedos.test(n.name)) return;
+        if ((n.isBone || n.type === "Bone") && regexExacto.test(n.name) && !huesoExacto) {
+          huesoExacto = n;
+        } else if ((n.isBone || n.type === "Bone") && regexAlternativo.test(n.name) && !huesoAlt) {
+          huesoAlt = n;
+        }
+      });
+      if (huesoExacto || huesoAlt) return huesoExacto || huesoAlt;
+
+      // Segunda pasada por si algún exportador FBX convirtió los huesos en nodos Object3D estándar
+      modeloPersonaje.traverse((n) => {
+        if (!n.name || regexDedos.test(n.name)) return;
+        if (regexExacto.test(n.name) && !huesoExacto) huesoExacto = n;
+        else if (regexAlternativo.test(n.name) && !huesoAlt) huesoAlt = n;
+      });
+      return huesoExacto || huesoAlt;
+    }
+
+    function asegurarArmaCargada(claveArma) {
+      const cfg = AJUSTES_MODELOS[claveArma];
+      if (!cfg || !cfg.ruta) return Promise.resolve(null);
+      if (armas3DCache[claveArma]) return Promise.resolve(armas3DCache[claveArma]);
+      if (promesasArmas3D[claveArma]) return promesasArmas3D[claveArma];
+
+      promesasArmas3D[claveArma] = cargarArchivo3DPromesa(cfg.ruta, cfg.tipo || "glb", cfg.rutaAlternativa || null)
+        .then(async (res) => {
+          let escenaArma = res.scene;
+          // Protección: si un archivo de arma .fbx (ej. Espada.fbx) contiene por error un personaje entero con esqueleto, usa su arma .glb de respaldo
+          if (tieneEsqueletoHumanoide(escenaArma) && cfg.rutaRespaldoArma) {
+            console.warn(
+              `[El Rey de Gondor] Aviso: "${cfg.ruta}" contiene un personaje con esqueleto completo en vez de solo un arma. Usando respaldo "${cfg.rutaRespaldoArma}" para la mano.`
+            );
+            liberarEscenaCompletaGPU(escenaArma);
+            const resResp = await cargarArchivo3DPromesa(cfg.rutaRespaldoArma, "glb");
+            escenaArma = resResp.scene;
+          }
+
+          prepararMallasModelo(escenaArma, true); // Sombras desactivadas en armas pequeñas para máximo rendimiento
+          escenaArma.updateMatrixWorld(true);
+          const caja = new THREE.Box3().setFromObject(escenaArma);
+          const tam = new THREE.Vector3();
+          const cen = new THREE.Vector3();
+          caja.getSize(tam);
+          caja.getCenter(cen);
+
+          // Alinea automáticamente el eje más largo del arma con +Y y sitúa el agarre en (0,0,0)
+          let maxAxis = "y";
+          let maxLen = tam.y;
+          if (tam.x > maxLen) { maxAxis = "x"; maxLen = tam.x; }
+          if (tam.z > maxLen) { maxAxis = "z"; maxLen = tam.z; }
+          const largoObjetivo = cfg.largoBase || 1.35;
+          const factorLargo = maxLen > 0.0001 ? largoObjetivo / maxLen : 1.0;
+
+          const pivoteNormalizado = new THREE.Group();
+          const orientGroup = new THREE.Group();
+          escenaArma.scale.setScalar(factorLargo);
+
+          // Para arcos y varas agarra cerca del centro; para espadas, hachas y mazas agarra en la empuñadura (~20% desde la base)
+          const fracAgarre = (cfg.esArco || cfg.esVara) ? 0.50 : 0.20;
+          let offX = -cen.x * factorLargo;
+          let offY = -cen.y * factorLargo;
+          let offZ = -cen.z * factorLargo;
+          if (maxAxis === "y") {
+            offY = -(caja.min.y + tam.y * fracAgarre) * factorLargo;
+          } else if (maxAxis === "z") {
+            offZ = -(caja.min.z + tam.z * fracAgarre) * factorLargo;
+            orientGroup.rotation.x = -Math.PI / 2;
+          } else {
+            offX = -(caja.min.x + tam.x * fracAgarre) * factorLargo;
+            orientGroup.rotation.z = Math.PI / 2;
+          }
+          escenaArma.position.set(offX, offY, offZ);
+          orientGroup.add(escenaArma);
+          pivoteNormalizado.add(orientGroup);
+
+          marcarActivoCompartido(pivoteNormalizado);
+          const entry = { template: pivoteNormalizado, cfg };
+          armas3DCache[claveArma] = entry;
+          delete promesasArmas3D[claveArma];
+          console.log(`[El Rey de Gondor] Arma 3D "${cfg.ruta}" lista para acoplar.`);
+          return entry;
+        })
+        .catch((err) => {
+          delete promesasArmas3D[claveArma];
+          console.warn(`[El Rey de Gondor] No se pudo cargar el arma "${cfg.ruta}" (se mantiene respaldo):`, err);
+          return null;
+        });
+
+      return promesasArmas3D[claveArma];
+    }
+
+    function clearGroup(grp) {
+      while (grp.children.length > 0) grp.remove(grp.children[0]);
+    }
+
+    const _boneWorldScaleTmp = new THREE.Vector3();
+    export function acoplarArma(modeloPersonaje, claveArma, mano = "derecha", onAcoplada = null) {
+      if (!modeloPersonaje || !claveArma) return null;
+      const contenedorArma = new THREE.Group();
+      contenedorArma.name = `Arma_${claveArma}_${mano}`;
+
+      const hueso = buscarHuesoMano(modeloPersonaje, mano);
+      const destino = hueso || modeloPersonaje;
+      destino.add(contenedorArma);
+
+      const montarMallaArma = (datosArma) => {
+        if (!datosArma || !contenedorArma.parent) return;
+        const cfg = datosArma.cfg;
+        const clonArma = datosArma.template.clone(true);
+        clonArma.traverse((n) => {
+          if (n.isMesh) {
+            n.castShadow = false;
+            n.receiveShadow = false;
+          }
+        });
+
+        // Compensa la escala del hueso padre de Mixamo (0.01) para que el arma tenga su tamaño real en metros
+        destino.updateWorldMatrix(true, false);
+        destino.getWorldScale(_boneWorldScaleTmp);
+        const parentScale = Math.max(0.0001, Math.abs(_boneWorldScaleTmp.y) || Math.abs(_boneWorldScaleTmp.x) || 1.0);
+        const userScale = cfg.tipo === "fbx" ? ((cfg.escala || 0.01) * 100.0) : (cfg.escala || 1.0);
+        const compScale = userScale / parentScale;
+
+        clonArma.scale.setScalar(compScale);
+        const px = ((cfg.posicion && cfg.posicion.x) || 0) / parentScale;
+        const py = (((cfg.posicion && cfg.posicion.y) || 0) + (cfg.alturaY || 0)) / parentScale;
+        const pz = ((cfg.posicion && cfg.posicion.z) || 0) / parentScale;
+        clonArma.position.set(px, py, pz);
+        clonArma.rotation.set(
+          THREE.MathUtils.degToRad((cfg.rotacion && cfg.rotacion.x) || 0),
+          THREE.MathUtils.degToRad((cfg.rotacion && cfg.rotacion.y) || 0),
+          THREE.MathUtils.degToRad((cfg.rotacion && cfg.rotacion.z) || 0)
+        );
+
+        clearGroup(contenedorArma);
+        contenedorArma.add(clonArma);
+        if (onAcoplada) onAcoplada(contenedorArma, hueso);
+      };
+
+      // Si el arma ya está en caché, la acopla de forma síncrona (lista de inmediato para renderer.compile)
+      if (armas3DCache[claveArma]) {
+        montarMallaArma(armas3DCache[claveArma]);
+      } else {
+        asegurarArmaCargada(claveArma).then(montarMallaArma);
+      }
+
+      return contenedorArma;
+    }
+
+    // =========================================================================
+    // CARGA DE ARAGORN (3 ANIMACIONES FBX) Y PERSONAJES FBX / GLB BAJO DEMANDA
+    // =========================================================================
+    export function cargarAragornUnicoFBX() {
+      const clave = "aragorn";
+      if (modelosGLBCache[clave]) return Promise.resolve(modelosGLBCache[clave]);
+      if (promesasModelos3D[clave]) return promesasModelos3D[clave];
+      const cfg = AJUSTES_MODELOS.aragorn;
+
+      // Descarga los 3 FBX de Aragorn y sus 2 armas (.glb) en paralelo total (Promise.all) y los guarda en caché permanente
+      promesasModelos3D[clave] = Promise.all([
+        cargarArchivo3DPromesa(cfg.ruta, "fbx").catch((e) => {
+          console.warn(`[El Rey de Gondor] Aviso al cargar "${cfg.ruta}":`, e);
+          return null;
+        }),
+        cargarArchivo3DPromesa(cfg.rutaAnimEspada, "fbx").catch((e) => {
+          console.warn(`[El Rey de Gondor] Aviso al cargar "${cfg.rutaAnimEspada}":`, e);
+          return null;
+        }),
+        cargarArchivo3DPromesa(cfg.rutaAnimArco, "fbx").catch((e) => {
+          console.warn(`[El Rey de Gondor] Aviso al cargar "${cfg.rutaAnimArco}":`, e);
+          return null;
+        }),
+        asegurarArmaCargada("espada_aragorn"),
+        asegurarArmaCargada("arco")
+      ]).then(([resCorrer, resEspada, resArco]) => {
+        delete promesasModelos3D[clave];
+        if (!resCorrer && !resEspada && !resArco) {
+          console.warn("[El Rey de Gondor] No se pudieron cargar los FBX de Aragorn; usando figura de respaldo.");
+          return null;
+        }
+
+        // Extrae únicamente los clips de animación y libera enseguida las mallas sobrantes para ahorrar memoria
+        const clips = [];
+        const clipCorrer = resCorrer && resCorrer.animations[0] ? estabilizarClipMixamoInPlace(resCorrer.animations[0], "correr") : null;
+        const clipEspada = resEspada && resEspada.animations[0] ? estabilizarClipMixamoInPlace(resEspada.animations[0], "espada") : null;
+        const clipArco = resArco && resArco.animations[0] ? estabilizarClipMixamoInPlace(resArco.animations[0], "arco") : null;
+        if (clipCorrer) clips.push(clipCorrer);
+        if (clipEspada) clips.push(clipEspada);
+        if (clipArco) clips.push(clipArco);
+
+        // Usa Aragorn_correr.fbx como malla base (o Aragorn_Espada.fbx si Aragorn_correr.fbx fue exportado de Mixamo "Without Skin")
+        let fuenteMalla = null;
+        if (resCorrer && contarMallasVisibles(resCorrer.scene) > 0) {
+          fuenteMalla = resCorrer;
+        } else if (resEspada && contarMallasVisibles(resEspada.scene) > 0) {
+          console.info('[El Rey de Gondor] "Aragorn_correr.fbx" contiene solo esqueleto/clip; usando malla 3D de "Aragorn_Espada.fbx" + los 3 clips de animación.');
+          fuenteMalla = resEspada;
+        } else if (resArco && contarMallasVisibles(resArco.scene) > 0) {
+          fuenteMalla = resArco;
+        }
+
+        for (const cand of [resCorrer, resEspada, resArco]) {
+          if (cand && cand !== fuenteMalla && cand.scene) {
+            liberarEscenaCompletaGPU(cand.scene);
+          }
+        }
+        if (!fuenteMalla) return null;
+
+        const escena = fuenteMalla.scene;
+        const hasSkin = prepararMallasModelo(escena, false);
+        const metricas = calcularCajaPersonaje(escena, cfg);
+        marcarActivoCompartido(escena);
+
+        modelosGLBCache[clave] = {
+          scene: escena,
+          animations: clips,
+          clipCorrer,
+          clipEspada,
+          clipArco,
+          hasSkin,
+          ...metricas
+        };
+
+        console.log(`[El Rey de Gondor] Aragorn FBX y armas en caché con ${clips.length} animaciones (correr, espada, arco).`);
+        notificarContenedoresPendientes(clave);
+        return modelosGLBCache[clave];
+      });
+
+      return promesasModelos3D[clave];
+    }
+
+    export function asegurarModeloPersonajeCargado(clave) {
+      if (clave === "aragorn") return cargarAragornUnicoFBX();
+      const cfg = AJUSTES_MODELOS[clave];
+      if (!cfg || !cfg.ruta) return Promise.resolve(null);
+      if (modelosGLBCache[clave]) return Promise.resolve(modelosGLBCache[clave]);
+      if (promesasModelos3D[clave]) return promesasModelos3D[clave];
+
+      // Carga en paralelo el personaje (.fbx/.glb) y sus armas para no esperar en serie
+      const promArmas = [];
+      if (cfg.armaDerecha) promArmas.push(asegurarArmaCargada(cfg.armaDerecha));
+      if (cfg.armaIzquierda) promArmas.push(asegurarArmaCargada(cfg.armaIzquierda));
+
+      promesasModelos3D[clave] = Promise.all([
+        cargarArchivo3DPromesa(cfg.ruta, cfg.tipo || "fbx", cfg.rutaAlternativa || null),
+        ...promArmas
+      ])
+        .then(async ([res]) => {
+          delete promesasModelos3D[clave];
+          let escena = res.scene;
+          const animsOriginales = (res.animations || []).map((c) => estabilizarClipMixamoInPlace(c));
+
+          // Si un FBX fue exportado desde Mixamo "Without Skin" (0 mallas visibles):
+          if (contarMallasVisibles(escena) === 0) {
+            if (cfg.rutaMallaRespaldo) {
+              console.warn(
+                `[El Rey de Gondor] "${cfg.ruta}" fue exportado sin malla ("Without Skin"); aplicando su animación sobre "${cfg.rutaMallaRespaldo}".`
+              );
+              liberarEscenaCompletaGPU(escena);
+              const resDonante = await cargarArchivo3DPromesa(cfg.rutaMallaRespaldo, "fbx");
+              escena = resDonante.scene;
+            } else {
+              console.warn(
+                `[El Rey de Gondor] Aviso: "${cfg.ruta}" no contiene malla 3D (exportado "Without Skin" en Mixamo). Usando figura provisional de respaldo para evitar personaje invisible.`
+              );
+              liberarEscenaCompletaGPU(escena);
+              return null;
+            }
+          }
+
+          const hasSkin = prepararMallasModelo(escena, false);
+          const metricas = calcularCajaPersonaje(escena, cfg);
+          marcarActivoCompartido(escena);
+
+          // Se conserva en caché en memoria para no volver a descargar ni parsear modelos/animaciones ya cargados
+          modelosGLBCache[clave] = {
+            scene: escena,
+            animations: animsOriginales,
+            hasSkin,
+            ...metricas
+          };
+
+          console.log(`[El Rey de Gondor] Modelo "${cfg.ruta}" en caché (${animsOriginales.length} clips).`);
+          notificarContenedoresPendientes(clave);
+          return modelosGLBCache[clave];
+        })
+        .catch((error) => {
+          delete promesasModelos3D[clave];
+          console.warn(
+            `[El Rey de Gondor] Aviso al cargar "${cfg.ruta}". Se usa la figura provisional de respaldo:`,
+            error
+          );
+          return null;
+        });
+
+      return promesasModelos3D[clave];
+    }
+
+    function notificarContenedoresPendientes(clave) {
+      const setPend = contenedoresPendientesGLB[clave];
+      if (!setPend) return;
+      for (const entry of setPend) {
+        if (entry.slotGroup && entry.slotGroup.parent) {
+          aplicarEntradaGLB(clave, entry);
+        }
+      }
+      setPend.clear();
+    }
+
+    // Carga en paralelo (Promise.all) todos los modelos y armas del nivel (Sala 1, Sala 2 y Jefe) manteniendo la caché en memoria
+    export function gestionarModelosBajoDemandaNivel(nivelId, companionId = null) {
+      nivelModelosActivo = nivelId;
+      const clavesRequeridas = new Set(["aragorn", ...(MODELOS_POR_NIVEL[nivelId] || [])]);
+      const armasRequeridas = new Set(["espada_aragorn", "arco"]);
+
+      for (const c of clavesRequeridas) {
+        const cfg = AJUSTES_MODELOS[c];
+        if (cfg && cfg.esArma) armasRequeridas.add(c);
+        if (cfg && cfg.armaDerecha) armasRequeridas.add(cfg.armaDerecha);
+        if (cfg && cfg.armaIzquierda) armasRequeridas.add(cfg.armaIzquierda);
+      }
+      if (companionId && AJUSTES_MODELOS[companionId]) {
+        clavesRequeridas.add(companionId);
+        const cComp = AJUSTES_MODELOS[companionId];
+        if (cComp.armaDerecha) armasRequeridas.add(cComp.armaDerecha);
+        if (cComp.armaIzquierda) armasRequeridas.add(cComp.armaIzquierda);
+      }
+
+      const promesas = [cargarAragornUnicoFBX()];
+      for (const claveArma of armasRequeridas) {
+        promesas.push(asegurarArmaCargada(claveArma));
+      }
+      for (const claveNivel of clavesRequeridas) {
+        if (claveNivel === "aragorn") continue;
+        const cfg = AJUSTES_MODELOS[claveNivel];
+        if (cfg && cfg.esArma) promesas.push(asegurarArmaCargada(claveNivel));
+        else promesas.push(asegurarModeloPersonajeCargado(claveNivel));
+      }
+      return Promise.all(promesas);
+    }
+
+    function crearInstanciaClonadaGLB(clave, extraScale = 1.0, proyectarSombra = false) {
+      const datos = modelosGLBCache[clave];
+      const cfg = AJUSTES_MODELOS[clave];
+      if (!datos || !cfg) return null;
+
+      // Clona con SkeletonUtils.clone() para personajes animados .fbx sin romper esqueletos ni duplicar geometría en GPU
+      const clon = datos.hasSkin ? SkeletonUtils.clone(datos.scene) : datos.scene.clone(true);
+      const castShadowActivo = Boolean(clave === "aragorn" || proyectarSombra);
+      clon.traverse((nodo) => {
+        if (nodo.isMesh) {
+          nodo.castShadow = castShadowActivo;
+          nodo.receiveShadow = true;
+          nodo.frustumCulled = false;
+        }
+      });
+
+      const f = datos.factorBase * (cfg.escala || (cfg.tipo === "fbx" ? 0.01 : 1.0)) * extraScale;
+      const normPivot = new THREE.Group();
+      clon.scale.setScalar(f);
+      clon.position.set(-datos.baseX * f, -datos.minY * f, -datos.baseZ * f);
+      normPivot.add(clon);
+
+      const ajustePivot = new THREE.Group();
+      ajustePivot.position.y = cfg.alturaY || 0;
+      ajustePivot.rotation.set(
+        THREE.MathUtils.degToRad((cfg.rotacion && cfg.rotacion.x) || 0),
+        THREE.MathUtils.degToRad((cfg.rotacion && cfg.rotacion.y) || 0),
+        THREE.MathUtils.degToRad((cfg.rotacion && cfg.rotacion.z) || 0)
+      );
+      ajustePivot.add(normPivot);
+
+      const animPivot = new THREE.Group();
+      animPivot.add(ajustePivot);
+
+      // Acopla desde el inicio ambas armas a los huesos RightHand / LeftHand (para alternar solo .visible sin clonar al vuelo)
+      let armaDerechaObj = null;
+      let armaIzquierdaObj = null;
+      if (cfg.armaDerecha) {
+        armaDerechaObj = acoplarArma(clon, cfg.armaDerecha, "derecha");
+      }
+      if (cfg.armaIzquierda) {
+        armaIzquierdaObj = acoplarArma(clon, cfg.armaIzquierda, "izquierda");
+        if (clave === "aragorn" && armaIzquierdaObj) {
+          armaIzquierdaObj.visible = false; // Aragorn solo muestra el arco en la mano izquierda mientras dispara
+        }
+      }
+
+      let mixer = null;
+      let playClip = null;
+      if (datos.animations && datos.animations.length > 0) {
+        mixer = new THREE.AnimationMixer(clon);
+        const clips = datos.animations;
+
+        if (clave === "aragorn") {
+          // Prepara y calienta desde el inicio los 3 AnimationAction (correr, espada, arco) para que cambiar de arma solo haga visible + crossFadeTo
+          const actionMap = {
+            correr: (datos.clipCorrer || clips[0]) ? mixer.clipAction(datos.clipCorrer || clips[0]) : null,
+            espada: (datos.clipEspada || clips[0]) ? mixer.clipAction(datos.clipEspada || clips[0]) : null,
+            arco: (datos.clipArco || clips[0]) ? mixer.clipAction(datos.clipArco || clips[0]) : null
+          };
+          for (const k of ["espada", "arco", "correr"]) {
+            const act = actionMap[k];
+            if (act) {
+              act.play();
+              mixer.update(0.001);
+              act.stop();
+            }
+          }
+
+          let activeAction = null;
+          let activeKind = null;
+          playClip = (kind, timeScale = 1.0) => {
+            if (kind === "idle") {
+              const idleAct = actionMap.correr;
+              if (!idleAct) return;
+              if (activeKind !== "idle") {
+                if (activeAction && activeAction !== idleAct) {
+                  idleAct.enabled = true;
+                  idleAct.play();
+                  activeAction.crossFadeTo(idleAct, 0.16, false);
+                } else if (!activeAction) {
+                  idleAct.reset().play();
+                }
+                activeAction = idleAct;
+                activeKind = "idle";
+              }
+              idleAct.timeScale = 0; // Postura firme sin correr en el sitio cuando Aragorn está quieto
+              return;
+            }
+            const nextAction = actionMap[kind] || actionMap.correr;
+            if (!nextAction) return;
+            nextAction.timeScale = timeScale;
+            if (activeKind === kind) return;
+            nextAction.enabled = true;
+            nextAction.reset().play();
+            if (activeAction && activeAction !== nextAction) {
+              activeAction.crossFadeTo(nextAction, 0.14, false);
+            }
+            activeAction = nextAction;
+            activeKind = kind;
+          };
+          playClip("correr", 1.0);
+          mixer.update(0.001);
+          playClip("idle", 0);
+        } else {
+          // Enemigos, Bosses y Compañeros .fbx: reproduce automáticamente animations[0] en bucle con AnimationMixer ya calentado
+          const mainClip = clips[0];
+          const mainAction = mixer.clipAction(mainClip);
+          mainAction.play();
+          mixer.update(0.001 + Math.random() * 0.65);
+          playClip = (kind, timeScale = 1.0) => {
+            mainAction.timeScale = timeScale;
+          };
+        }
+      }
+
+      return {
+        root: animPivot,
+        ajustePivot,
+        clon,
+        mixer,
+        playClip,
+        clave,
+        armaDerechaObj,
+        armaIzquierdaObj
+      };
+    }
+
+    export function conectarModeloGLBConRespaldo(clave, slotGroup, fallbackGroup, onApplied = null, extraScale = 1.0, proyectarSombra = false) {
+      const entry = { slotGroup, fallbackGroup, onApplied, extraScale, proyectarSombra };
+      if (modelosGLBCache[clave]) {
+        aplicarEntradaGLB(clave, entry);
+      } else {
+        if (!contenedoresPendientesGLB[clave]) contenedoresPendientesGLB[clave] = new Set();
+        contenedoresPendientesGLB[clave].add(entry);
+        asegurarModeloPersonajeCargado(clave);
+      }
+      return entry;
+    }
+
+    function aplicarEntradaGLB(clave, entry) {
+      const inst = crearInstanciaClonadaGLB(clave, entry.extraScale || 1.0, Boolean(entry.proyectarSombra));
+      if (!inst) return;
+      clearGroup(entry.slotGroup);
+      entry.slotGroup.add(inst.root);
+      entry.slotGroup.visible = true;
+      if (entry.fallbackGroup) entry.fallbackGroup.visible = false;
+      if (entry.onApplied) entry.onApplied(inst);
+    }
+
+    // Caché de texturas procedurales PBR compartidas entre los 5 niveles (no se destruyen al hacer dispose() de un mapa)
+    export function marcarTexturasCompartidas(texSet) {
+      if (!texSet) return;
+      for (const k of ["map", "bumpMap", "roughnessMap", "alphaMap"]) {
+        if (texSet[k]) texSet[k].userData = { ...(texSet[k].userData || {}), sharedAsset: true };
+      }
+    }
+    export function marcarActivoCompartido(root) {
+      if (!root) return;
+      if (root.isMaterial) {
+        root.userData = { ...(root.userData || {}), sharedAsset: true };
+        for (const k of ["map", "bumpMap", "roughnessMap", "alphaMap", "emissiveMap"]) {
+          if (root[k]) root[k].userData = { ...(root[k].userData || {}), sharedAsset: true };
+        }
+        return;
+      }
+      if (root.traverse) {
+        root.traverse((n) => {
+          if (n.geometry) n.geometry.userData = { ...(n.geometry.userData || {}), sharedAsset: true };
+          if (n.material) {
+            const mats = Array.isArray(n.material) ? n.material : [n.material];
+            for (const m of mats) marcarActivoCompartido(m);
+          }
+        });
+      }
+    }
+    export function disposeObjeto3D(obj, protectedRoots = null) {
+      if (!obj || (protectedRoots && protectedRoots.has(obj))) return;
+      if (obj.children) {
+        for (const ch of obj.children) disposeObjeto3D(ch, protectedRoots);
+      }
+      if (obj.geometry && !obj.userData?.keepGeo && !obj.geometry.userData?.sharedAsset) {
+        obj.geometry.dispose();
+      }
+      if (obj.material) {
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) {
+          if (!m || m.userData?.sharedAsset) continue;
+          for (const k of ["map", "bumpMap", "roughnessMap", "alphaMap", "emissiveMap"]) {
+            if (m[k] && !m[k].userData?.sharedAsset && typeof m[k].dispose === "function") {
+              m[k].dispose();
+            }
+          }
+          if (typeof m.dispose === "function") m.dispose();
+        }
+      }
+    }
+if (contactShadowTex) contactShadowTex.userData = { ...(contactShadowTex.userData || {}), sharedAsset: true };
+if (CONTACT_SHADOW_GEO) CONTACT_SHADOW_GEO.userData = { ...(CONTACT_SHADOW_GEO.userData || {}), sharedAsset: true };
+for (const mat of [contactShadowMat, wargFurMat, elephantSkinMat, fellSkinMat, wraithClothMat]) {
+  marcarActivoCompartido(mat);
+}
+   

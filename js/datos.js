@@ -405,3 +405,25 @@
       }
     ];
     export const LEVELS = NIVELES;
+
+    export const SHOP_COMPANIONS = [
+      { id: "faramir", name: "Faramir", title: "Capitán de Ithilien", cost: 35, maxHp: 140, desc: "Escudo y espada · 140 Vida (1 nivel)", accent: "#6c8ebf" },
+      { id: "legolas", name: "Legolas", title: "Arquero Élfico", cost: 40, maxHp: 105, desc: "Flechas élficas · 105 Vida (1 nivel)", accent: "#63e6be" },
+      { id: "gimli",   name: "Gimli",   title: "Hijo de Glóin",       cost: 40, maxHp: 155, desc: "Hacha doble · 155 Vida (1 nivel)", accent: "#e88d4f" },
+      { id: "gandalf", name: "Gandalf el Gris", title: "Mago Istari", cost: 55, maxHp: 120, desc: "Luz blanca y cura · 120 Vida (1 nivel)", accent: "#d8ecff" }
+    ];
+
+    export const SHOP_SUPPLIES = [
+      { id: "minimap", name: "Mapa del Nivel (revela salas)", cost: 16 },
+      { id: "arrows",  name: "Carcaj (+8 flechas)", cost: 15 },
+      { id: "heal",    name: "Hierba Athelas (+45 Vida)", cost: 18 }
+    ];
+
+    export const UPGRADE_POOL = [
+      { id: "speed",      name: "Pasos de Montaraz",  stat: "Velocidad",     desc: "+14% velocidad y esquiva más rápida", accent: "#63e6be", baseCost: 20 },
+      { id: "attack",     name: "Filo de Andúril",    stat: "Ataque",        desc: "+8 daño espada y +6 daño arco", accent: "#ff857a", baseCost: 24 },
+      { id: "defense",    name: "Cota de Mithril",    stat: "Defensa",       desc: "-14% daño recibido y +15 vida máx.", accent: "#70cbff", baseCost: 24 },
+      { id: "bowCharge",  name: "Tensión Élfica",     stat: "Carga de Arco", desc: "Carga arco 22% más rápido", accent: "#ffd166", baseCost: 22 },
+      { id: "swordSpeed", name: "Maestría de Espada", stat: "Espada Rápida", desc: "Espadazos 14% más rápidos y +8 alcance", accent: "#e2cfa2", baseCost: 24 },
+      { id: "vitality",   name: "Vigor Dúnedain",     stat: "Vitalidad",     desc: "+30 vida máx. y cura +35 al instante", accent: "#8ce99a", baseCost: 22 }
+    ];

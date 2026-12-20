@@ -1,0 +1,530 @@
+import * as THREE from "three";
+import { AJUSTES_MODELOS, CONFIG } from "./datos.js";
+import { modeloCaballoGLTF } from "./modelosProcedurales.js";
+import { state, aragorn, getCurrentRoom, getBowMaxCharge } from "./estado.js";
+import {
+  to3DX, to3DZ, WATER_Y, getTerrainHeight3D, getTerrainHeight2D,
+  scene, camera, camState, ambientLight, dirLight, heroLight,
+  skyGroup, ambCount, ambPositions, ambPhases, ambGeo,
+  torchLights, campBonfire3D, aragornMesh
+} from "./escena.js";
+
+    export function sync3DScene(dt = 0.016) {
+      // Parpadeo orgánico de los halos aditivos de hogueras, antorchas y braseros (0 PointLights dinámicas)
+      for (let i = 0; i < torchLights.length; i++) {
+        const tl = torchLights[i];
+        if (tl.mat) {
+          const wave = Math.sin(state.worldTime * 10.5 + tl.phase) * 0.08 + Math.cos(state.worldTime * 17.3 + tl.phase * 1.7) * 0.04;
+          tl.mat.opacity = Math.max(0.16, tl.baseOpacity + wave);
+          const sc = 1.0 + wave * 0.55;
+          tl.mesh.scale.setScalar(sc);
+        } else if (tl.light) {
+          tl.light.intensity =
+            tl.baseInt +
+            Math.sin(state.worldTime * 10.5 + tl.phase) * (tl.baseInt * 0.22) +
+            Math.cos(state.worldTime * 17.3 + tl.phase * 1.7) * (tl.baseInt * 0.10);
+        }
+      }
+      if (state.roomPortalMesh && state.roomPortalMesh.visible) {
+        if (state.roomPortalMesh.userData && state.roomPortalMesh.userData.portalRing) {
+          state.roomPortalMesh.userData.portalRing.rotation.z = state.worldTime * 2.1;
+          if (state.roomPortalMesh.userData.graceCore) {
+            state.roomPortalMesh.userData.graceCore.rotation.y = state.worldTime * 2.6;
+            state.roomPortalMesh.userData.graceCore.position.y = 0.72 + Math.sin(state.worldTime * 3.4) * 0.08;
+          }
+        } else {
+          state.roomPortalMesh.rotation.y = state.worldTime * 1.8;
+        }
+      }
+      // Animación de neblina dorada en la Puerta de Niebla, pulso del Punto de Gracia y runas en el suelo de la Arena del Jefe
+      sharedFogGateTex.offset.x = (sharedFogGateTex.offset.x + dt * 0.09) % 1;
+      sharedFogGateTex.offset.y = (sharedFogGateTex.offset.y + dt * 0.045) % 1;
+      if (state.roomShrineMesh && state.roomShrineMesh.userData) {
+        if (state.roomShrineMesh.userData.water) {
+          state.roomShrineMesh.userData.water.rotation.y = state.worldTime * 1.4;
+          state.roomShrineMesh.userData.water.position.y = 0.68 + Math.sin(state.worldTime * 3.2) * 0.06;
+        }
+        if (state.roomShrineMesh.userData.floorRing) {
+          state.roomShrineMesh.userData.floorRing.rotation.z = state.worldTime * 0.45;
+        }
+      }
+      if (state.roomBossMarkerMesh && state.roomBossMarkerMesh.userData) {
+        const curRoomRef = getCurrentRoom();
+        const bmu = state.roomBossMarkerMesh.userData;
+        const hideEmblem = Boolean(curRoomRef && (curRoomRef.bossDefeated || curRoomRef.orcs.some((o) => o.isBoss)));
+        if (bmu.emblem) {
+          bmu.emblem.visible = !hideEmblem;
+          bmu.emblem.rotation.y = state.worldTime * 1.6;
+          bmu.emblem.position.y = 1.65 + Math.sin(state.worldTime * 2.6) * 0.22;
+        }
+        if (bmu.outerRune) bmu.outerRune.rotation.z = state.worldTime * 0.35;
+        if (bmu.innerRune) bmu.innerRune.rotation.z = -state.worldTime * 0.65;
+      }
+      const posAttr = ambGeo.attributes.position;
+      for (let i = 0; i < ambCount; i++) {
+        const ph = ambPhases[i];
+        let px = posAttr.getX(i) + Math.sin(state.worldTime * 0.7 + ph) * dt * 0.38 + dt * 0.16;
+        let py = posAttr.getY(i) + (0.18 + Math.sin(state.worldTime * 1.1 + ph * 1.7) * 0.22) * dt;
+        let pz = posAttr.getZ(i) + Math.cos(state.worldTime * 0.6 + ph * 1.3) * dt * 0.34;
+        if (px > 29) px = -29;
+        if (px < -29) px = 29;
+        if (py > 14) py = 0.5;
+        if (py < 0.35) py = 13.5;
+        if (pz > 29) pz = -29;
+        if (pz < -29) pz = 29;
+        posAttr.setXYZ(i, px, py, pz);
+      }
+      posAttr.needsUpdate = true;
+
+      // Corriente suave del agua y posición estabilizada de la cámara de sombras (evita el parpadeo/shimmering al caminar o saltar)
+      sharedWaterBumpTex.offset.x = (sharedWaterBumpTex.offset.x + dt * 0.022) % 1;
+      sharedWaterBumpTex.offset.y = (sharedWaterBumpTex.offset.y + dt * 0.015) % 1;
+
+      const ax = to3DX(aragorn.x), az = to3DZ(aragorn.y);
+      const camBackX = -Math.sin(camState.yaw) * 2.4;
+      const camBackZ = Math.cos(camState.yaw) * 2.4;
+      heroLight.position.set(ax + camBackX, 3.0 + aragorn.z, az + camBackZ);
+      skyGroup.position.set(ax, 0, az);
+      ambParticles.position.set(ax, Math.max(0, aragorn.z * 0.5), az);
+
+      // Lluvia 3D ligera y relámpagos ocasionales en Nivel 4 - Abismo de Helm
+      if (state.helmRainMesh) {
+        state.helmRainMesh.position.set(ax, Math.max(0, aragorn.z), az);
+        const rArr = state.helmRainMesh.geometry.attributes.position.array;
+        const fall = dt * 28.0;
+        const wind = dt * 4.4;
+        for (let i = 0; i < rArr.length; i += 6) {
+          rArr[i] -= wind;
+          rArr[i + 1] -= fall;
+          rArr[i + 3] -= wind;
+          rArr[i + 4] -= fall;
+          if (rArr[i + 1] < 0) {
+            const nx = (Math.random() - 0.5) * 52;
+            const nz = (Math.random() - 0.5) * 52;
+            const ny = 18 + Math.random() * 4;
+            rArr[i] = nx; rArr[i + 1] = ny; rArr[i + 2] = nz;
+            rArr[i + 3] = nx - 0.22; rArr[i + 4] = ny - 1.35; rArr[i + 5] = nz + 0.12;
+          }
+        }
+        state.helmRainMesh.geometry.attributes.position.needsUpdate = true;
+      }
+      if (state.activeBiomeType === "helm") {
+        state.stormLightningTimer -= dt;
+        if (state.stormLightningTimer <= 0) {
+          state.stormLightningTimer = 5.2 + Math.random() * 4.8;
+          state.stormFlashIntensity = 1.0;
+        }
+        if (state.stormFlashIntensity > 0) {
+          state.stormFlashIntensity = Math.max(0, state.stormFlashIntensity - dt * 3.8);
+          const pulse = state.stormFlashIntensity > 0.55 && state.stormFlashIntensity < 0.72 ? 0.25 : state.stormFlashIntensity;
+          dirLight.intensity = state.currentBiomeBaseDirInt + pulse * 3.6;
+          ambientLight.intensity = state.currentBiomeBaseAmbInt + pulse * 0.85;
+          scene.background.setHex(pulse > 0.35 ? 0x2c4466 : state.currentBiomeBaseFogHex);
+          scene.fog.color.setHex(pulse > 0.35 ? 0x2c4466 : state.currentBiomeBaseFogHex);
+        } else {
+          dirLight.intensity = state.currentBiomeBaseDirInt;
+          ambientLight.intensity = state.currentBiomeBaseAmbInt;
+        }
+      }
+
+      // El Ojo de Sauron vigilando el horizonte en Nivel 5 - Mordor
+      if (state.eyeOfSauronGroup && state.eyeOfSauronGroup.userData && state.eyeOfSauronGroup.userData.eyePivot) {
+        const ep = state.eyeOfSauronGroup.userData.eyePivot;
+        ep.rotation.y = Math.sin(state.worldTime * 0.65) * 0.32;
+        if (state.eyeOfSauronGroup.userData.outerEyeGlow) {
+          const sPulse = 1.0 + Math.sin(state.worldTime * 5.2) * 0.08;
+          state.eyeOfSauronGroup.userData.outerEyeGlow.scale.set(1.45 * sPulse, 0.78 * sPulse, 0.45);
+        }
+      }
+      const snapX = Math.round(ax / 1.5) * 1.5;
+      const snapZ = Math.round(az / 1.5) * 1.5;
+      dirLight.position.set(snapX - 28, 40, snapZ - 34);
+      dirLight.target.position.set(snapX, 0, snapZ);
+      dirLight.target.updateMatrixWorld();
+      // Luz de relleno suave opuesta al sol para que las espaldas de Aragorn y orcos nunca queden negras a contraluz
+      fillLight.position.set(snapX + 26, 22, snapZ + 38);
+      fillLight.target.position.set(snapX, 1.2, snapZ);
+      fillLight.target.updateMatrixWorld();
+
+      camState.zSmooth += (aragorn.z - camState.zSmooth) * Math.min(1, dt * 6.5);
+
+      // Si hay objetivo fijado (F/Tab), orienta suavemente la cámara hacia el enemigo
+      if (state.lockedTarget && state.lockedTarget.hp > 0) {
+        const desiredYaw = Math.atan2(state.lockedTarget.x - aragorn.x, -(state.lockedTarget.y - aragorn.y));
+        let diff = desiredYaw - camState.targetYaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        camState.targetYaw += diff * Math.min(1, dt * 3.0);
+      }
+
+      // Interpolación suave de cámara con ratón de baja sensibilidad
+      let yawDiff = camState.targetYaw - camState.yaw;
+      while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+      while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+      camState.yaw += yawDiff * Math.min(1, dt * 10.0);
+      camState.pitch += (camState.targetPitch - camState.pitch) * Math.min(1, dt * 10.0);
+
+      const isMovingNow = Math.hypot(aragorn.vx, aragorn.vy) > 30;
+      const isBowAim = aragorn.weapon === "bow" && (aragorn.isChargingBow || aragorn.isAimingBow);
+      // FOV dinámico: zoom cómodo al apuntar con el arco, amplitud al galopar con Brego
+      const targetFov = isBowAim ? 43.5 : (aragorn.mounted && isMovingNow ? 60 : (isSprintHeld() && isMovingNow ? 57.5 : 54));
+      if (Math.abs(camera.fov - targetFov) > 0.05) {
+        camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 6.5);
+        camera.updateProjectionMatrix();
+      }
+
+      const fwdX = Math.sin(camState.yaw), fwdZ = -Math.cos(camState.yaw);
+      const rgtX = Math.cos(camState.yaw), rgtZ = Math.sin(camState.yaw);
+      const targetDist = isBowAim ? 6.4 : (aragorn.mounted ? 11.4 : camState.dist);
+      const horizDist = targetDist * Math.cos(camState.pitch);
+      const camY = (aragorn.mounted ? 3.1 : 2.32) + camState.zSmooth * 0.92 + targetDist * Math.sin(camState.pitch);
+      const shoulderOffset = isBowAim ? 1.05 : 0.36;
+
+      _camDesiredPos.set(
+        ax - fwdX * horizDist + rgtX * shoulderOffset,
+        camY,
+        az - fwdZ * horizDist + rgtZ * shoulderOffset
+      );
+      const limX = CONFIG.worldWidth * S * 0.49;
+      const limZ = CONFIG.worldHeight * S * 0.49;
+      _camDesiredPos.x = Math.max(-limX, Math.min(limX, _camDesiredPos.x));
+      _camDesiredPos.z = Math.max(-limZ, Math.min(limZ, _camDesiredPos.z));
+      // Evita que la cámara atraviese colinas o acantilados
+      const terrUnderCam = Math.max(WATER_Y, getTerrainHeight3D(_camDesiredPos.x, _camDesiredPos.z));
+      _camDesiredPos.y = Math.max(terrUnderCam + 1.35, _camDesiredPos.y);
+
+      const lookDist = isBowAim ? 18.0 : 6.8;
+      const pitchLookOffset = (0.30 - camState.pitch) * (isBowAim ? 19.5 : 6.2);
+      let lookX = ax + fwdX * lookDist + rgtX * (isBowAim ? 0.98 : 0);
+      let lookY = (aragorn.mounted ? 2.55 : 1.88) + camState.zSmooth * 0.92 + pitchLookOffset;
+      let lookZ = az + fwdZ * lookDist + rgtZ * (isBowAim ? 0.98 : 0);
+      if (state.lockedTarget && state.lockedTarget.hp > 0) {
+        const tx = to3DX(state.lockedTarget.x), tz = to3DZ(state.lockedTarget.y);
+        const ty = Math.max(WATER_Y, getTerrainHeight3D(tx, tz));
+        lookX = ax * 0.38 + tx * 0.62;
+        lookZ = az * 0.38 + tz * 0.62;
+        lookY = ty + (state.lockedTarget.role === "mumakil" || state.lockedTarget.role === "balrog" ? 3.2 : 2.0);
+      }
+
+      const smooth = Math.min(1, dt * 9.5);
+      camState.curPos.lerp(_camDesiredPos, smooth);
+      camState.curLook.lerp(_camDesiredLook.set(lookX, lookY, lookZ), smooth);
+      camera.position.copy(camState.curPos);
+      camera.lookAt(camState.curLook);
+
+      // Aragorn 3D (con inclinación natural al girar, salto, doble salto con Brego y voltereta)
+      const u = aragornMesh.userData;
+      aragornMesh.position.set(ax, aragorn.z, az);
+      aragornMesh.rotation.y = Math.atan2(Math.cos(aragorn.aimAngle), Math.sin(aragorn.aimAngle));
+      aragornMesh.rotation.z = aragorn.turnLean || 0;
+      aragornMesh.visible = !(aragorn.invulnTimer > 0 && aragorn.dashTimer <= 0 && Math.floor(aragorn.invulnTimer * 18) % 2 === 0);
+
+      // Anima a Brego esperando en el prado si aún no ha sido reclamado
+      if (state.roomHorseMesh && state.roomHorseMesh.userData && state.roomHorseMesh.userData.mixer) {
+        state.roomHorseMesh.userData.mixer.update(dt);
+      }
+
+      u.horse.visible = aragorn.mounted;
+      const seatY = (modeloCaballoGLTF ? modeloCaballoGLTF.riderSeatY * AJUSTES_MODELOS.caballo.escala : 1.55) + (AJUSTES_MODELOS.aragorn.alturaEnCaballoY || 0);
+      if (aragorn.dashTimer > 0 && !aragorn.mounted) {
+        // Voltereta 3D real estilo Elden Ring
+        const rollP = 1 - aragorn.dashTimer / Math.max(0.05, aragorn.dashDurationCur);
+        u.rider.rotation.x = rollP * Math.PI * 2;
+        u.rider.position.y = Math.sin(rollP * Math.PI) * 0.75 + 0.55;
+      } else {
+        u.rider.rotation.x = 0;
+        u.rider.position.y = aragorn.mounted ? seatY : 0;
+      }
+
+      const curMoveSpd = Math.hypot(aragorn.vx, aragorn.vy);
+      const isMoving = curMoveSpd > 10;
+      const swing = isMoving ? Math.sin(aragorn.walkCycle) * 0.65 : 0;
+
+      if (aragorn.mounted) {
+        if (u.horse.userData.mixer && u.horse.userData.playAnim) {
+          // Reproduce las animaciones esqueléticas reales de modelos/caballo.glb
+          if (!aragorn.grounded) {
+            u.horse.userData.playAnim("Gallop_Jump", 1.05);
+          } else if (aragorn.dashTimer > 0 || curMoveSpd > 330) {
+            u.horse.userData.playAnim("Gallop", 1.15);
+          } else if (isMoving) {
+            u.horse.userData.playAnim("Walk", 1.25);
+          } else {
+            u.horse.userData.playAnim("Idle", 1.0);
+          }
+          u.horse.userData.mixer.update(dt);
+        } else {
+          const hAir = !aragorn.grounded ? 0.45 : swing;
+          u.horse.userData.legs.forEach((l, idx) => { l.rotation.x = !aragorn.grounded ? (idx < 2 ? -0.55 : 0.45) : (idx % 2 === 0 ? hAir : -hAir); });
+        }
+        u.leftLeg.rotation.x = 0.25; u.rightLeg.rotation.x = 0.25;
+      } else if (!aragorn.grounded && aragorn.dashTimer <= 0) {
+        u.leftLeg.rotation.x = 0.52;
+        u.rightLeg.rotation.x = -0.28;
+      } else {
+        u.leftLeg.rotation.x = swing; u.rightLeg.rotation.x = -swing;
+      }
+      u.cloak.rotation.x = 0.15 + (!aragorn.grounded ? 0.48 : (isMoving ? 0.35 + Math.sin(aragorn.walkCycle) * 0.1 : 0));
+
+      // Muestra el arco en la mano izquierda y oculta la espada SOLO mientras Aragorn dispara / tensa el arco
+      const disparandoArcoAhora = Boolean(
+        (aragorn.weapon === "bow" && (aragorn.isChargingBow || aragorn.isAimingBow)) ||
+        (aragorn.fbxBowAnimTimer && aragorn.fbxBowAnimTimer > 0)
+      );
+      if (aragorn.fbxSwordAnimTimer > 0) aragorn.fbxSwordAnimTimer = Math.max(0, aragorn.fbxSwordAnimTimer - dt);
+      if (aragorn.fbxBowAnimTimer > 0) aragorn.fbxBowAnimTimer = Math.max(0, aragorn.fbxBowAnimTimer - dt);
+
+      u.swordGroup.visible = !u.glbInst && !disparandoArcoAhora;
+      u.bowGroup.visible = !u.glbInst && disparandoArcoAhora;
+      if (u.sheathedHilt) u.sheathedHilt.visible = !u.glbInst && disparandoArcoAhora;
+      u.blockAura.visible = aragorn.isBlocking && aragorn.weapon === "sword";
+      if (u.blockAura.visible) {
+        u.blockAura.material.color.setHex(aragorn.parryWindowTimer > 0 ? 0xffd966 : 0x70cbff);
+      }
+      u.slashArc.visible = aragorn.swordTimer > 0;
+      if (u.slashArc.visible) {
+        u.slashArc.material.color.setHex(aragorn.isHeavyAttack ? 0xffd966 : (aragorn.comboStep === 3 ? 0x9ed8ff : 0xe6f4ff));
+        const sc = aragorn.isHeavyAttack ? 1.38 : (aragorn.comboStep === 3 ? 1.18 : 1.0);
+        u.slashArc.scale.set(sc, sc, 1);
+      }
+
+      if (aragorn.swordTimer > 0) {
+        const p = 1 - aragorn.swordTimer / Math.max(0.05, aragorn.swordDurationCur);
+        if (aragorn.isHeavyAttack) {
+          u.armPivot.rotation.y = -1.6 + p * 3.2;
+          u.armPivot.rotation.x = -0.55 + Math.sin(p * Math.PI) * 1.1;
+        } else if (aragorn.comboStep === 2) {
+          u.armPivot.rotation.y = 1.25 - p * 2.5;
+          u.armPivot.rotation.x = 0;
+        } else {
+          u.armPivot.rotation.y = -1.25 + p * 2.5;
+          u.armPivot.rotation.x = aragorn.comboStep === 3 ? Math.sin(p * Math.PI) * 0.7 : 0;
+        }
+      } else if (aragorn.isBlocking) {
+        u.armPivot.rotation.y = -0.85;
+        u.armPivot.rotation.x = -0.25;
+      } else if (aragorn.weapon === "bow") {
+        // Anima la postura del brazo del arco, la cuerda tensándose y la flecha colocada
+        const drawRatio = aragorn.isChargingBow ? Math.min(aragorn.bowCharge / getBowMaxCharge(), 1) : 0;
+        u.armPivot.rotation.y = 0;
+        u.armPivot.rotation.x = (aragorn.isChargingBow || aragorn.isAimingBow) ? -(0.30 - camState.pitch) * 0.75 : 0.08;
+        if (u.nockedArrow) {
+          u.nockedArrow.visible = aragorn.arrows > 0 && (aragorn.isChargingBow || aragorn.isAimingBow);
+          const pullX = -drawRatio * 0.46;
+          u.nockedArrow.position.x = pullX;
+          const ang = Math.atan2(-pullX, 0.81);
+          const lenScale = Math.hypot(0.81, pullX) / 0.81;
+          u.bowStringTop.position.set(pullX * 0.5, 0.41, 0);
+          u.bowStringTop.rotation.z = ang;
+          u.bowStringTop.scale.y = lenScale;
+          u.bowStringBot.position.set(pullX * 0.5, -0.41, 0);
+          u.bowStringBot.rotation.z = -ang;
+          u.bowStringBot.scale.y = lenScale;
+        }
+      } else {
+        u.armPivot.rotation.y = 0;
+        u.armPivot.rotation.x = 0;
+      }
+
+      // Animación Mixamo de Aragorn (correr, espada, arco) + alternancia Espada_Aragorn.glb (mano der) / Arco.glb (mano izq solo mientras dispara)
+      if (u.glbInst) {
+        const gi = u.glbInst;
+        if (gi.armaDerechaObj) gi.armaDerechaObj.visible = !disparandoArcoAhora;
+        if (gi.armaIzquierdaObj) gi.armaIzquierdaObj.visible = disparandoArcoAhora;
+
+        if (gi.mixer && gi.playClip) {
+          if (aragorn.swordTimer > 0 || (aragorn.fbxSwordAnimTimer && aragorn.fbxSwordAnimTimer > 0)) {
+            gi.playClip("espada", aragorn.isHeavyAttack ? 1.45 : 1.75);
+          } else if (disparandoArcoAhora) {
+            gi.playClip("arco", aragorn.isChargingBow ? 0.90 : 1.25);
+          } else if (isMoving && !aragorn.mounted) {
+            gi.playClip("correr", isSprintHeld() ? 1.28 : 1.0);
+          } else {
+            gi.playClip("idle", 0);
+          }
+          gi.mixer.update(dt);
+        }
+      }
+
+      // Acompañante 3D sobre terreno continuo (con soporte completo para legolas.glb, faramir.glb, gimli.glb y gandalf.glb)
+      if (state.companion && state.companionMesh) {
+        const cu = state.companionMesh.userData;
+        const cy = Math.max(WATER_Y - 0.14, getTerrainHeight2D(state.companion.x, state.companion.y));
+        state.companionMesh.position.set(to3DX(state.companion.x), cy, to3DZ(state.companion.y));
+        const compSpd = Math.hypot(state.companion.vx, state.companion.vy);
+        const compMoving = compSpd > 8;
+        const ang = compSpd > 5 ? Math.atan2(state.companion.vx, state.companion.vy) : (state.companion.facing > 0 ? Math.PI / 2 : -Math.PI / 2);
+        state.companionMesh.rotation.y = ang;
+        state.companionMesh.visible = !(state.companion.invulnTimer > 0 && Math.floor(state.companion.invulnTimer * 18) % 2 === 0);
+        const cs = compMoving ? Math.sin(state.companion.walkCycle) * 0.6 : 0;
+        if (cu.leftLeg) { cu.leftLeg.rotation.x = cs; cu.rightLeg.rotation.x = -cs; }
+        if (cu.weaponPivot) cu.weaponPivot.rotation.x = state.companion.swingTimer > 0 ? 1.0 : 0;
+        if (cu.shieldMesh) cu.shieldMesh.position.z = state.companion.isBlocking ? 0.62 : 0.36;
+
+        if (cu.glbInst) {
+          const gi = cu.glbInst;
+          if (gi.mixer && gi.playClip) {
+            if (state.companion.swingTimer > 0) gi.playClip("attack", 1.3);
+            else if (compMoving) gi.playClip("walk", 1.15);
+            else gi.playClip("idle", 1.0);
+            gi.mixer.update(dt);
+          } else if (gi.root) {
+            const isDwarfComp = state.companion.id === "gimli";
+            const walkBob = compMoving ? Math.abs(Math.sin(state.companion.walkCycle)) * (isDwarfComp ? 0.085 : 0.068) : Math.sin(state.worldTime * 2.4) * 0.014;
+            const swayZ = compMoving ? Math.sin(state.companion.walkCycle) * (isDwarfComp ? 0.07 : 0.048) : 0;
+            let leanX = compMoving ? 0.06 : 0;
+            let twistY = compMoving ? Math.sin(state.companion.walkCycle) * 0.05 : 0;
+            if (state.companion.dodgeTimer > 0) {
+              leanX = 0.24;
+            } else if (state.companion.swingTimer > 0) {
+              leanX = 0.26;
+              twistY = 0.38;
+            } else if (state.companion.isBlocking) {
+              leanX = -0.07;
+              twistY = -0.22;
+            }
+            gi.root.position.y = walkBob;
+            gi.root.rotation.set(leanX, twistY, swayZ);
+          }
+        }
+      }
+
+      // Enemigos y Jefes 3D sobre terreno continuo (actualiza AnimationMixer y renderiza solo los vivos de la sala actual)
+      const room = getCurrentRoom();
+      const heroStageActiva = (room && room.fogGateCrossed) || az < -26.2 ? 3 : (az > 32.0 ? 1 : 2);
+      for (const orc of room.orcs) {
+        if (!orc.mesh) continue;
+        const enSalaActiva = (orc.roomStage || heroStageActiva) === heroStageActiva;
+        orc.mesh.visible = orc.hp > 0 && enSalaActiva;
+        if (!orc.mesh.visible) continue;
+        const oy = Math.max(WATER_Y - 0.14, getTerrainHeight2D(orc.x, orc.y));
+        orc.mesh.position.set(to3DX(orc.x), oy + (orc.bossJumpZ || 0), to3DZ(orc.y));
+        if (orc.isBoss && orc.bossState === "attack" && (orc.bossAttackType === "heavy_slash" || orc.bossAttackType === "rush_charge")) {
+          // Fija la orientación 3D del jefe hacia el ángulo exacto del tajo o embestida
+          orc.mesh.rotation.y = Math.atan2(Math.cos(orc.bossAttackAngle), Math.sin(orc.bossAttackAngle));
+        } else if (orc.aggroed) {
+          orc.mesh.rotation.y = Math.atan2(aragorn.x - orc.x, aragorn.y - orc.y);
+        } else if (Math.hypot(orc.vx, orc.vy) > 3) {
+          orc.mesh.rotation.y = Math.atan2(orc.vx, orc.vy);
+        }
+        const ou = orc.mesh.userData;
+        const os = Math.hypot(orc.vx, orc.vy) > 5 ? Math.sin(orc.walkCycle) * 0.65 : 0;
+
+        if (ou.leftLeg) { ou.leftLeg.rotation.x = os; ou.rightLeg.rotation.x = -os; }
+        if (ou.legs) ou.legs.forEach((l, idx) => { l.rotation.x = idx % 2 === 0 ? os : -os; });
+        if (ou.horse) {
+          if (ou.horse.userData.mixer && ou.horse.userData.playAnim) {
+            const orcSpd = Math.hypot(orc.vx, orc.vy);
+            ou.horse.userData.playAnim(orcSpd > 135 ? "Gallop" : (orcSpd > 8 ? "Walk" : "Idle"), 1.05);
+            ou.horse.userData.mixer.update(dt);
+          } else {
+            ou.horse.userData.legs.forEach((l, idx) => { l.rotation.x = idx % 2 === 0 ? os : -os; });
+          }
+        }
+        if (ou.leftWing && orc.role === "fell_beast") {
+          const flap = Math.sin(state.worldTime * 5.2) * 0.55;
+          ou.leftWing.rotation.z = flap;
+          ou.rightWing.rotation.z = -flap;
+          ou.body.position.y = 2.6 + Math.sin(state.worldTime * 3.8) * 0.35;
+        }
+        if (ou.whip) ou.whip.rotation.y = Math.sin(state.worldTime * 8) * 0.55;
+        if (ou.weaponPivot) {
+          ou.weaponPivot.rotation.x = orc.staggerTimer > 0 ? 0.55 : (orc.state === "windup" ? -1.25 : orc.state === "attack" ? 0.95 : 0);
+        }
+
+        // Efectos visuales 3D telegrafiados y Aura de Fuego de Fase 2 para los Bosses estilo Elden Ring
+        if (orc.isBoss) {
+          if (ou.telegraphBeacon) {
+            const showBeacon = orc.staggerTimer <= 0 && (orc.bossState === "prepare" || orc.bossState === "phase_transition");
+            ou.telegraphBeacon.visible = showBeacon;
+            if (showBeacon) {
+              const pulse = 1 + Math.sin(state.worldTime * 26) * 0.28;
+              ou.telegraphBeacon.scale.set(pulse, pulse, pulse);
+              if (ou.haloRing) ou.haloRing.rotation.z = state.worldTime * 7.5;
+              const colHex = orc.bossState === "phase_transition"
+                ? 0xff2a00
+                : (orc.bossAttackType === "heavy_slash" ? (orc.phaseTwoActive ? 0xff4d1a : 0xffe066) : (orc.bossAttackType === "jump_shockwave" ? 0xff3b1a : 0xff9500));
+              if (ou.coreOrb) ou.coreOrb.material.color.setHex(0xffffff);
+              if (ou.haloRing) ou.haloRing.material.color.setHex(colHex);
+              if (ou.telegraphLight) {
+                ou.telegraphLight.color.setHex(colHex);
+                ou.telegraphLight.intensity = 4.2 + Math.sin(state.worldTime * 28) * 1.4;
+              }
+            }
+          }
+          if (ou.bossSlashArc) {
+            const showArc = orc.staggerTimer <= 0 && orc.bossState === "attack" && orc.bossAttackType === "heavy_slash";
+            ou.bossSlashArc.visible = showArc;
+            if (showArc) {
+              const p = 1 - Math.max(0, orc.bossTimer) / Math.max(0.05, orc.bossMaxTimer || 0.3);
+              ou.bossSlashArc.material.color.setHex(orc.phaseTwoActive ? 0xff4518 : 0xffd97d);
+              ou.bossSlashArc.material.opacity = Math.max(0.2, Math.sin(p * Math.PI) * 0.92);
+              ou.bossSlashArc.rotation.z = -1.1 + p * 2.2;
+            }
+          }
+          if (ou.phaseTwoAura) {
+            const showAura = Boolean(orc.phaseTwoActive || orc.bossState === "phase_transition");
+            ou.phaseTwoAura.visible = showAura;
+            if (showAura) {
+              if (ou.phaseFireRing) ou.phaseFireRing.rotation.z = state.worldTime * 2.6;
+              if (ou.phaseEmbers) {
+                for (const emb of ou.phaseEmbers) {
+                  const a = state.worldTime * 3.1 + emb.userData.phase;
+                  emb.position.x = Math.cos(a) * emb.userData.rad;
+                  emb.position.z = Math.sin(a) * emb.userData.rad;
+                  emb.position.y = emb.userData.baseY + Math.sin(state.worldTime * 6.5 + emb.userData.phase) * 0.24;
+                }
+              }
+            }
+          }
+        }
+
+        // Animación de modelos .FBX (AnimationMixer con animations[0]) y movimiento de embestida/avance para Olifante.glb estático
+        if (ou.glbInst) {
+          const gi = ou.glbInst;
+          const orcSpd = Math.hypot(orc.vx, orc.vy);
+          const orcMoving = orcSpd > 6;
+          if (gi.mixer && gi.playClip) {
+            const animSpd = (orc.state === "windup" || orc.state === "attack")
+              ? (orc.phaseTwoActive ? 1.50 : 1.32)
+              : (orcMoving ? (orc.phaseTwoActive ? 1.28 : 1.05) : 0.68);
+            gi.playClip("loop", animSpd);
+            gi.mixer.update(dt);
+          } else if (gi.root) {
+            const ph = orc.animPhase || 0;
+            const isOlifante = gi.clave === "olifante" || orc.role === "mumakil";
+            const isChargingOlifante = Boolean(isOlifante && orc.mumakChargeTimer && orc.mumakChargeTimer > 0);
+            let bobY = 0, tiltX = 0, twistY = 0, swayZ = 0;
+
+            if (isOlifante) {
+              // Movimiento pesado de avance y embestida para modelos/Olifante.glb (modelo estático .glb sin esqueleto)
+              if (orcMoving) {
+                bobY = Math.abs(Math.sin(orc.walkCycle)) * (isChargingOlifante ? 0.19 : 0.12);
+                swayZ = Math.sin(orc.walkCycle) * (isChargingOlifante ? 0.08 : 0.05);
+                tiltX = isChargingOlifante ? 0.18 : 0.06;
+              } else {
+                bobY = Math.sin(state.worldTime * 1.8 + ph) * 0.025;
+              }
+              if (orc.state === "windup") tiltX = -0.14;
+              else if (orc.state === "attack") tiltX = 0.24;
+            } else {
+              if (orcMoving) {
+                bobY = Math.abs(Math.sin(orc.walkCycle)) * 0.07;
+                swayZ = Math.sin(orc.walkCycle) * 0.055;
+                twistY = Math.sin(orc.walkCycle) * 0.05;
+                tiltX = 0.05;
+              } else {
+                bobY = Math.sin(state.worldTime * 2.2 + ph) * 0.018;
+              }
+            }
+            if (orc.hitFlashTimer > 0) tiltX -= 0.14;
+            gi.root.position.y = bobY;
+            gi.root.rotation.set(tiltX, twistY, swayZ);
+          }
+        }
+
+        // Inclinación visible cuando el enemigo está aturdido (Postura rota / Parry)
+        orc.mesh.rotation.x = orc.staggerTimer > 0 ? 0.28 + Math.sin(state.worldTime * 22) * 0.05 : 0;
+      }
+    }
+

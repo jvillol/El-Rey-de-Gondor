@@ -1,0 +1,945 @@
+import { CONFIG, LEVELS } from "./datos.js";
+import {
+  state, aragorn, mouse, gpState, effects,
+  getCurrentLevel, getCurrentRoom, getBowMaxCharge, getDamageReduction,
+  getLevelUpCardRects, getShopCardRects, shopContinueButton, restartButton
+} from "./estado.js";
+import {
+  ctx, to3DX, to3DZ, WATER_Y, biomeHasFluidPlane, getTerrainHeight3D, getTerrainHeight2D,
+  camState, project3DToScreen
+} from "./escena.js";
+import {
+  getCurrentZoneInfo, isNearGrace, isNearLockedRoom1Gate, isNearLockedFogGate,
+  isNearFogGate, computeBowAim3D
+} from "./controles.js";
+
+    export function drawMinimap() {
+      if (!aragorn.hasMinimap) return;
+      const mapW = 186, mapH = 198, mapX = CONFIG.width - mapW - 14, mapY = 64;
+      const room = getCurrentRoom();
+
+      ctx.save();
+      ctx.fillStyle = "rgba(12, 16, 14, 0.86)";
+      ctx.fillRect(mapX, mapY, mapW, mapH);
+      ctx.strokeStyle = "rgba(226, 207, 162, 0.6)";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(mapX, mapY, mapW, mapH);
+
+      const mx = (wx) => mapX + 10 + (wx / CONFIG.worldWidth) * (mapW - 20);
+      const my = (wy) => mapY + 10 + (wy / CONFIG.worldHeight) * (mapH - 20);
+
+      // Detalle ambiental del bioma en el minimapa (foso de lava en Mordor, pilares en Moria)
+      if (biomeHasFluidPlane()) {
+        ctx.fillStyle = "rgba(230, 80, 20, 0.38)";
+        ctx.fillRect(mapX + 10, my(to2DY(14)), mapW - 20, 18);
+      } else if (state.activeBiomeType === "moria") {
+        ctx.fillStyle = "rgba(255, 110, 30, 0.25)";
+        ctx.fillRect(mx(to2DX(-8)), mapY + 18, 4, mapH - 36);
+        ctx.fillRect(mx(to2DX(7)), mapY + 18, 4, mapH - 36);
+      }
+
+      // Divisiones de las 3 salas conectadas y estado de las barreras en el minimapa
+      ctx.strokeStyle = "rgba(218, 186, 118, 0.45)";
+      ctx.lineWidth = 1.4;
+      const div1Y = my(to2DY(32));
+      const div2Y = my(to2DY(-26));
+      ctx.beginPath();
+      ctx.moveTo(mapX + 10, div1Y); ctx.lineTo(mx(to2DX(-5)), div1Y);
+      ctx.moveTo(mx(to2DX(5)), div1Y); ctx.lineTo(mapX + mapW - 10, div1Y);
+      ctx.moveTo(mapX + 10, div2Y); ctx.lineTo(mx(to2DX(-4.2)), div2Y);
+      ctx.moveTo(mx(to2DX(4.2)), div2Y); ctx.lineTo(mapX + mapW - 10, div2Y);
+      ctx.stroke();
+
+      // Barrera de la Sala 1 (roja si sigue cerrada)
+      if (!room.room1Cleared) {
+        ctx.strokeStyle = "#ff4d3d";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(mx(to2DX(-5)), div1Y);
+        ctx.lineTo(mx(to2DX(5)), div1Y);
+        ctx.stroke();
+      }
+
+      // Puerta de Niebla del Jefe (roja mientras Sala 2 tenga enemigos, dorada cuando ya puedes cruzar)
+      if (!room.bossDefeated) {
+        ctx.strokeStyle = room.room2Cleared ? "#ffe066" : "#ff4d3d";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(mx(to2DX(-4.2)), div2Y);
+        ctx.lineTo(mx(to2DX(4.2)), div2Y);
+        ctx.stroke();
+      }
+
+      // Punto de Gracia en Zona 1
+      if (room.shrinePos) {
+        ctx.fillStyle = "#ffe066";
+        ctx.beginPath(); ctx.arc(mx(room.shrinePos.x), my(room.shrinePos.y), 4.2, 0, Math.PI * 2); ctx.fill();
+      }
+      // Marcador central de la Arena del Jefe en Zona 3
+      if (room.bossMarkerPos && room.orcs.every((o) => !o.isBoss)) {
+        ctx.strokeStyle = "#ff9e3d";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(mx(room.bossMarkerPos.x), my(room.bossMarkerPos.y), 4.5, 0, Math.PI * 2); ctx.stroke();
+      }
+      // Enemigos y Jefe
+      for (const o of room.orcs) {
+        ctx.fillStyle = o.isBoss ? "#ff4747" : "#c96a4b";
+        ctx.beginPath(); ctx.arc(mx(o.x), my(o.y), o.isBoss ? 4.8 : 2.4, 0, Math.PI * 2); ctx.fill();
+      }
+      // Portal activo
+      if (room.portalActive) {
+        ctx.fillStyle = "#70e8ff";
+        ctx.beginPath(); ctx.arc(mx(room.portalPos.x), my(room.portalPos.y), 5, 0, Math.PI * 2); ctx.fill();
+      }
+      // Posición de Aragorn
+      ctx.fillStyle = "#8ce99a";
+      ctx.beginPath(); ctx.arc(mx(aragorn.x), my(aragorn.y), 4, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
+    export function drawHUD() {
+      ctx.clearRect(0, 0, CONFIG.width, CONFIG.height);
+
+      // Barras de vida 2D proyectadas sobre enemigos cercanos, acompañante, Lock-On y textos flotantes
+      const room = getCurrentRoom();
+      for (const orc of room.orcs) {
+        const dHero = Math.hypot(orc.x - aragorn.x, orc.y - aragorn.y);
+        if (dHero > 1150 && state.lockedTarget !== orc) continue;
+        const oy = Math.max(WATER_Y - 0.14, getTerrainHeight2D(orc.x, orc.y)) + (orc.bossJumpZ || 0);
+        const h = orc.role === "mumakil" ? 6.1 : orc.role === "balrog" ? 5.2 : orc.role === "sauron" ? 5.0 : (orc.role === "troll" || orc.role === "brute" || orc.role === "cave_troll") ? 4.8 : (orc.role === "witch_king" || orc.role === "orthanc_specter" || orc.role === "lurtz") ? 3.9 : orc.role === "wraith" ? 3.35 : 2.95;
+        const sp = project3DToScreen(to3DX(orc.x), oy + h, to3DZ(orc.y));
+        if (sp.visible) {
+          // Los enemigos comunes muestran su barra encima; el Jefe usa la gran barra épica inferior estilo Elden Ring
+          if (!orc.isBoss) {
+            const bw = 44;
+            ctx.fillStyle = "rgba(10, 12, 16, 0.86)";
+            ctx.fillRect(sp.x - bw / 2 - 1, sp.y - 4, bw + 2, 7);
+            ctx.fillStyle = orc.staggerTimer > 0 ? "#ffd966" : "#b83227";
+            ctx.fillRect(sp.x - bw / 2, sp.y - 3, bw * Math.max(0, orc.hp / orc.maxHp), 5);
+          }
+          if (orc.staggerTimer > 0) {
+            ctx.font = "700 11px 'Segoe UI', sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillStyle = "#ffd966";
+            ctx.fillText("¡ATURDIDO! (CRÍTICO)", sp.x, sp.y - 9);
+          }
+        }
+
+        // Retícula icónica de Lock-On estilo Elden Ring
+        if (state.lockedTarget === orc) {
+          const lp = project3DToScreen(to3DX(orc.x), oy + h * 0.52, to3DZ(orc.y));
+          if (lp.visible) {
+            ctx.save();
+            ctx.strokeStyle = "rgba(255, 240, 195, 0.92)";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(lp.x, lp.y, 14, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.fillStyle = "#ffffff";
+            ctx.beginPath();
+            ctx.arc(lp.x, lp.y, 4.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+      }
+
+      // Mira de precisión 3D para el Arco: punto central exacto, asistencia sobre objetivo, anillo de carga y arco de trayectoria
+      if (aragorn.weapon === "bow" && state.gameState === "playing") {
+        const chargeRatio = aragorn.isChargingBow ? Math.min(aragorn.bowCharge / getBowMaxCharge(), 1) : 0;
+        const aimInfo = computeBowAim3D(aragorn.isChargingBow ? chargeRatio : 0.75);
+        const cx = camState.pointerLocked ? CONFIG.width / 2 : (mouse.screenX || CONFIG.width / 2);
+        const cy = camState.pointerLocked ? CONFIG.height / 2 : (mouse.screenY || CONFIG.height / 2);
+        const hasTarget = Boolean(aimInfo.targetOrc);
+        const isCritReady = aragorn.isChargingBow && chargeRatio >= 0.88;
+
+        ctx.save();
+
+        // Guía de trayectoria balística 3D proyectada cuando estás tensando el arco o haciendo zoom con clic derecho
+        if ((aragorn.isChargingBow || aragorn.isAimingBow) && aragorn.arrows > 0) {
+          const steps = 14;
+          const pts = [];
+          for (let s = 1; s <= steps; s++) {
+            const t = (aimInfo.flightT * s) / steps;
+            const px3 = aimInfo.muzzleX + aimInfo.vx3 * t;
+            const py3 = aimInfo.muzzleY + aimInfo.vy3 * t - 0.5 * aimInfo.grav3D * t * t;
+            const pz3 = aimInfo.muzzleZ + aimInfo.vz3 * t;
+            const sp = project3DToScreen(px3, py3, pz3);
+            if (sp.visible) pts.push(sp);
+          }
+          if (pts.length >= 2) {
+            ctx.strokeStyle = isCritReady ? "rgba(255, 232, 120, 0.72)" : (hasTarget ? "rgba(255, 130, 110, 0.62)" : "rgba(235, 242, 250, 0.45)");
+            ctx.lineWidth = isCritReady ? 2.2 : 1.6;
+            ctx.setLineDash([5, 5]);
+            ctx.beginPath();
+            ctx.moveTo(pts[0].x, pts[0].y);
+            for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k].x, pts[k].y);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Anillo de impacto en el punto 3D exacto donde caerá la flecha
+            const endSp = pts[pts.length - 1];
+            ctx.strokeStyle = hasTarget ? "#ff6b5b" : (isCritReady ? "#ffe066" : "rgba(255, 240, 195, 0.75)");
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.arc(endSp.x, endSp.y, hasTarget ? 8 : 5, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+
+        // Punto central de puntería + cruceta dinámica que se cierra al tensar
+        const spread = aragorn.isChargingBow ? Math.max(5, 18 - chargeRatio * 13) : (aragorn.isAimingBow ? 9 : 14);
+        const mainCol = hasTarget ? "#ff7666" : (isCritReady ? "#ffe680" : (aragorn.isChargingBow ? "#ffd166" : "rgba(238, 244, 252, 0.85)"));
+
+        // Anillo circular de carga alrededor de la mira
+        if (aragorn.isChargingBow) {
+          ctx.strokeStyle = "rgba(12, 16, 22, 0.65)";
+          ctx.lineWidth = 3.6;
+          ctx.beginPath(); ctx.arc(cx, cy, 17, 0, Math.PI * 2); ctx.stroke();
+
+          ctx.strokeStyle = isCritReady ? "#fff0a6" : (hasTarget ? "#ff7b6b" : "#e6b84c");
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.arc(cx, cy, 17, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * chargeRatio);
+          ctx.stroke();
+        }
+
+        // Brazos de la cruceta con sombra oscura para verse nítidos tanto sobre mármol claro como cavernas oscuras
+        for (const [col, lw] of [["rgba(0, 0, 0, 0.65)", 3.4], [mainCol, 1.8]]) {
+          ctx.strokeStyle = col;
+          ctx.lineWidth = lw;
+          ctx.beginPath();
+          ctx.moveTo(cx - spread - 8, cy); ctx.lineTo(cx - spread, cy);
+          ctx.moveTo(cx + spread, cy); ctx.lineTo(cx + spread + 8, cy);
+          ctx.moveTo(cx, cy - spread - 8); ctx.lineTo(cx, cy - spread);
+          ctx.moveTo(cx, cy + spread); ctx.lineTo(cx, cy + spread + 8);
+          ctx.stroke();
+        }
+
+        // Punto central milimétrico
+        ctx.fillStyle = "rgba(0, 0, 0, 0.75)";
+        ctx.beginPath(); ctx.arc(cx, cy, 3.2, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = hasTarget ? "#ff5c4d" : "#fff7d6";
+        ctx.beginPath(); ctx.arc(cx, cy, 2.1, 0, Math.PI * 2); ctx.fill();
+
+        // Corchetes de fijación cuando un enemigo entra en la mira
+        if (hasTarget) {
+          const b = 11;
+          ctx.strokeStyle = "#ff7666";
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(cx - b, cy - b + 4); ctx.lineTo(cx - b, cy - b); ctx.lineTo(cx - b + 4, cy - b);
+          ctx.moveTo(cx + b - 4, cy - b); ctx.lineTo(cx + b, cy - b); ctx.lineTo(cx + b, cy - b + 4);
+          ctx.moveTo(cx - b, cy + b - 4); ctx.lineTo(cx - b, cy + b); ctx.lineTo(cx - b + 4, cy + b);
+          ctx.moveTo(cx + b - 4, cy + b); ctx.lineTo(cx + b, cy + b); ctx.lineTo(cx + b, cy + b - 4);
+          ctx.stroke();
+        }
+
+        if (isCritReady) {
+          ctx.font = "700 11px 'Segoe UI', sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillStyle = "rgba(0,0,0,0.75)";
+          ctx.fillText("CRÍTICO", cx + 1, cy + 31);
+          ctx.fillStyle = "#ffe680";
+          ctx.fillText("CRÍTICO", cx, cy + 30);
+        }
+        ctx.restore();
+      }
+
+      if (state.companion) {
+        const cy = Math.max(WATER_Y - 0.14, getTerrainHeight2D(state.companion.x, state.companion.y));
+        const sp = project3DToScreen(to3DX(state.companion.x), cy + 3.2, to3DZ(state.companion.y));
+        if (sp.visible) {
+          const bw = 42;
+          ctx.fillStyle = "rgba(10, 14, 20, 0.85)";
+          ctx.fillRect(sp.x - bw / 2 - 1, sp.y - 4, bw + 2, 7);
+          ctx.fillStyle = state.companion.hp / state.companion.maxHp > 0.35 ? "#51cf66" : "#ff6b6b";
+          ctx.fillRect(sp.x - bw / 2, sp.y - 3, bw * Math.max(0, state.companion.hp / state.companion.maxHp), 5);
+          ctx.font = "600 11px 'Segoe UI', sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillStyle = "#cfe3f7";
+          ctx.fillText(state.companion.name, sp.x, sp.y - 8);
+        }
+      }
+
+      // La barra de carga del arco ahora está integrada como anillo circular limpio alrededor de la cruceta
+
+      for (const fx of effects) {
+        const sp = project3DToScreen(to3DX(fx.x), fx.offsetY, to3DZ(fx.y));
+        if (!sp.visible) continue;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, fx.timer / fx.maxTimer);
+        ctx.font = `700 ${fx.size}px 'Segoe UI', sans-serif`;
+        ctx.textAlign = "center";
+        ctx.fillStyle = "rgba(0, 0, 0, 0.78)";
+        ctx.fillText(fx.text, sp.x + 1, sp.y + 1);
+        ctx.fillStyle = fx.color;
+        ctx.fillText(fx.text, sp.x, sp.y);
+        ctx.restore();
+      }
+
+      // BRÚJULA DE MUNDO ABIERTO ESTILO ELDEN RING (con separación automática antisolapamiento entre Gracia, Jefe y puntos cardinales)
+      const compW = 430, compH = 28, compX = CONFIG.width / 2 - compW / 2, compY = 14;
+      ctx.save();
+      ctx.fillStyle = "rgba(10, 13, 19, 0.76)";
+      ctx.fillRect(compX, compY, compW, compH);
+      ctx.strokeStyle = "rgba(218, 186, 118, 0.55)";
+      ctx.lineWidth = 1.1;
+      ctx.strokeRect(compX, compY, compW, compH);
+      // Marca central sutil de rumbo actual
+      ctx.fillStyle = "rgba(218, 186, 118, 0.45)";
+      ctx.fillRect(CONFIG.width / 2 - 0.5, compY + 1, 1, 4);
+
+      const angleToCompassPx = (yaw) => {
+        let diff = yaw - camState.yaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        if (Math.abs(diff) >= 1.38) return null;
+        return CONFIG.width / 2 + (diff / 1.38) * (compW * 0.44);
+      };
+
+      const questMarkers = [];
+      const bossTarget = room.orcs.find((o) => o.isBoss);
+      if (bossTarget) {
+        questMarkers.push({ label: "★ Jefe", yaw: Math.atan2(bossTarget.x - aragorn.x, -(bossTarget.y - aragorn.y)), col: "#ff857a" });
+      } else if (!room.fogGateCrossed && room.fogGatePos) {
+        questMarkers.push({ label: "❖ Niebla", yaw: Math.atan2(room.fogGatePos.x - aragorn.x, -(room.fogGatePos.y - aragorn.y)), col: "#ffe07d" });
+      } else if (room.fogGateCrossed && room.bossMarkerPos) {
+        questMarkers.push({ label: "⚔ Arena", yaw: Math.atan2(room.bossMarkerPos.x - aragorn.x, -(room.bossMarkerPos.y - aragorn.y)), col: "#ffb870" });
+      }
+      if (room.portalActive) {
+        questMarkers.push({ label: "◈ Portal", yaw: Math.atan2(room.portalPos.x - aragorn.x, -(room.portalPos.y - aragorn.y)), col: "#70e8ff" });
+      }
+      if (room.shrinePos && !room.fogGateCrossed) {
+        questMarkers.push({ label: "✦ Gracia", yaw: Math.atan2(room.shrinePos.x - aragorn.x, -(room.shrinePos.y - aragorn.y)), col: "#ffe066" });
+      }
+      if (room.horsePickup && !room.horsePickup.collected) {
+        questMarkers.push({ label: "♞ Brego", yaw: Math.atan2(room.horsePickup.x - aragorn.x, -(room.horsePickup.y - aragorn.y)), col: "#ffd966" });
+      }
+
+      ctx.textAlign = "center";
+      ctx.font = "700 12px 'Segoe UI', sans-serif";
+      const visibleQuests = [];
+      for (const q of questMarkers) {
+        const truePx = angleToCompassPx(q.yaw);
+        if (truePx !== null) {
+          const w = ctx.measureText(q.label).width + 18;
+          visibleQuests.push({ ...q, truePx, px: truePx, w });
+        }
+      }
+
+      // Ordena de izquierda a derecha y separa horizontalmente las etiquetas que coinciden en rumbo (ej. ✦ Gracia y ★ Jefe hacia el Norte)
+      visibleQuests.sort((a, b) => a.truePx - b.truePx);
+      for (let pass = 0; pass < 5; pass++) {
+        for (let i = 0; i < visibleQuests.length; i++) {
+          const minX = compX + visibleQuests[i].w * 0.5 + 8;
+          const maxX = compX + compW - visibleQuests[i].w * 0.5 - 8;
+          visibleQuests[i].px = Math.max(minX, Math.min(maxX, visibleQuests[i].px));
+        }
+        for (let i = 0; i < visibleQuests.length - 1; i++) {
+          const a = visibleQuests[i], b = visibleQuests[i + 1];
+          const minGap = (a.w + b.w) * 0.5;
+          const gap = b.px - a.px;
+          if (gap < minGap) {
+            const push = (minGap - gap) * 0.5 + 0.5;
+            a.px -= push;
+            b.px += push;
+          }
+        }
+      }
+      for (let i = 0; i < visibleQuests.length; i++) {
+        const minX = compX + visibleQuests[i].w * 0.5 + 8;
+        const maxX = compX + compW - visibleQuests[i].w * 0.5 - 8;
+        visibleQuests[i].px = Math.max(minX, Math.min(maxX, visibleQuests[i].px));
+      }
+
+      // Puntos cardinales (se ocultan suavemente si hay una etiqueta importante justo encima para que nunca se pisen)
+      const cardinals = [
+        { label: "N", yaw: 0 },
+        { label: "E", yaw: Math.PI / 2 },
+        { label: "S", yaw: Math.PI },
+        { label: "O", yaw: -Math.PI / 2 }
+      ];
+      ctx.font = "600 11px 'Segoe UI', sans-serif";
+      for (const c of cardinals) {
+        const cpx = angleToCompassPx(c.yaw);
+        if (cpx === null) continue;
+        const blocked = visibleQuests.some((q) => Math.abs(cpx - q.px) < q.w * 0.5 + 10);
+        if (!blocked) {
+          ctx.fillStyle = "#98a9bd";
+          ctx.fillText(c.label, cpx, compY + 19);
+        }
+      }
+
+      // Dibuja el marcador triangular exacto arriba y su texto desplazado sin solaparse
+      ctx.font = "700 12px 'Segoe UI', sans-serif";
+      for (const q of visibleQuests) {
+        ctx.fillStyle = q.col;
+        ctx.beginPath();
+        ctx.moveTo(q.truePx - 3.5, compY + 2);
+        ctx.lineTo(q.truePx + 3.5, compY + 2);
+        ctx.lineTo(q.truePx, compY + 6.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillText(q.label, q.px, compY + 20);
+      }
+      ctx.restore();
+
+      // BARRAS ESTILO ELDEN RING (Arriba a la izquierda: Vida Carmesí, Resistencia Esmeralda y XP)
+      const barX = 20, barY = 18, barW = 295;
+      ctx.save();
+      // Marco sutil
+      ctx.fillStyle = "rgba(8, 10, 14, 0.72)";
+      ctx.fillRect(barX - 8, barY - 8, barW + 16, state.companion ? 98 : 78);
+      ctx.strokeStyle = "rgba(214, 185, 118, 0.45)";
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(barX - 8, barY - 8, barW + 16, state.companion ? 98 : 78);
+
+      // Barra de Vida (Carmesí)
+      const hpRatio = Math.max(0, aragorn.hp / aragorn.maxHp);
+      ctx.fillStyle = "#1c1315";
+      ctx.fillRect(barX, barY, barW, 14);
+      ctx.fillStyle = "#a82424";
+      ctx.fillRect(barX, barY, barW * hpRatio, 14);
+      ctx.strokeStyle = "rgba(226, 207, 162, 0.55)";
+      ctx.strokeRect(barX, barY, barW, 14);
+      ctx.textAlign = "left";
+      ctx.font = "600 11px 'Segoe UI', sans-serif";
+      ctx.fillStyle = "#f4f8ff";
+      ctx.fillText(`Vida ${aragorn.hp}/${aragorn.maxHp}   ·   Nv.${aragorn.level}`, barX + 6, barY + 11);
+
+      // Barra de Resistencia / Stamina (Esmeralda)
+      const stRatio = Math.max(0, aragorn.stamina / aragorn.maxStamina);
+      ctx.fillStyle = "#111f16";
+      ctx.fillRect(barX, barY + 20, barW * 0.86, 10);
+      ctx.fillStyle = "#2f9e44";
+      ctx.fillRect(barX, barY + 20, barW * 0.86 * stRatio, 10);
+      ctx.strokeStyle = "rgba(226, 207, 162, 0.45)";
+      ctx.strokeRect(barX, barY + 20, barW * 0.86, 10);
+
+      // Barra de XP (Dorada)
+      ctx.fillStyle = "#1a1812";
+      ctx.fillRect(barX, barY + 35, barW * 0.72, 4);
+      ctx.fillStyle = "#e0bd63";
+      ctx.fillRect(barX, barY + 35, barW * 0.72 * Math.min(1, aragorn.xp / aragorn.xpToNext), 4);
+
+      // Monedas y mejoras compactas
+      ctx.font = "600 11.5px 'Segoe UI', sans-serif";
+      ctx.fillStyle = "#ffd700";
+      ctx.fillText(`Oro: ${aragorn.coins}`, barX, barY + 56);
+      ctx.fillStyle = "#9fb3c8";
+      ctx.fillText(`Vel+${aragorn.upgrades.speed} Atq+${aragorn.upgrades.attack} Def:${Math.round(getDamageReduction() * 100)}%`, barX + 78, barY + 56);
+
+      if (state.companion) {
+        ctx.fillStyle = state.companion.hp / state.companion.maxHp > 0.35 ? "#8ce99a" : "#ff857a";
+        ctx.fillText(`Aliado: ${state.companion.name} (${state.companion.hp}/${state.companion.maxHp})`, barX, barY + 76);
+      }
+      ctx.restore();
+
+      // Indicador visual discreto cuando hay un Mando de Xbox activo
+      if (gpState.connected) {
+        const padX = 12;
+        const padY = 18 + (state.companion ? 98 : 78) + 2;
+        const padW = 148, padH = 24;
+        ctx.save();
+        ctx.fillStyle = "rgba(10, 18, 16, 0.82)";
+        ctx.fillRect(padX, padY, padW, padH);
+        ctx.strokeStyle = "rgba(110, 231, 160, 0.55)";
+        ctx.lineWidth = 1.1;
+        ctx.strokeRect(padX, padY, padW, padH);
+
+        // LED verde de conexión + mini icono de mando dibujado
+        ctx.fillStyle = "#51cf66";
+        ctx.beginPath(); ctx.arc(padX + 12, padY + 12, 3.6, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#d8f5e0";
+        ctx.lineWidth = 1.4;
+        ctx.strokeRect(padX + 22, padY + 7, 14, 9);
+        ctx.fillStyle = "#d8f5e0";
+        ctx.fillRect(padX + 25, padY + 10, 3, 3);
+        ctx.fillRect(padX + 31, padY + 10, 2, 2);
+
+        ctx.textAlign = "left";
+        ctx.font = "600 11px 'Segoe UI', sans-serif";
+        ctx.fillStyle = "#b8f2c9";
+        ctx.fillText("Mando conectado", padX + 42, padY + 16);
+        ctx.restore();
+      }
+
+      // RANURAS RÁPIDAS ESTILO ELDEN RING (Abajo a la izquierda: Arma, Frasco de Athelas, Flechas, Brego)
+      const slotY = CONFIG.height - 86;
+      const drawSlot = (x, title, val, keyHint, accent, active = false) => {
+        ctx.save();
+        ctx.fillStyle = active ? "rgba(32, 40, 48, 0.9)" : "rgba(10, 13, 18, 0.82)";
+        ctx.fillRect(x, slotY, 74, 70);
+        ctx.strokeStyle = active ? "#e2cfa2" : "rgba(214, 185, 118, 0.42)";
+        ctx.lineWidth = active ? 2 : 1.2;
+        ctx.strokeRect(x, slotY, 74, 70);
+        ctx.textAlign = "center";
+        ctx.font = "700 10.5px 'Segoe UI', sans-serif";
+        ctx.fillStyle = "#93a4b8";
+        ctx.fillText(`[${keyHint}]`, x + 37, slotY + 15);
+        ctx.font = "700 13px 'Segoe UI', sans-serif";
+        ctx.fillStyle = accent;
+        ctx.fillText(val, x + 37, slotY + 41);
+        ctx.font = "500 10px 'Segoe UI', sans-serif";
+        ctx.fillStyle = "#d0dbe8";
+        ctx.fillText(title, x + 37, slotY + 60);
+        ctx.restore();
+      };
+      drawSlot(18, "Arma", aragorn.weapon === "sword" ? "Andúril" : "Arco", "Q", "#e2cfa2", true);
+      drawSlot(100, "Athelas", `${aragorn.flasks}/${aragorn.maxFlasks}`, "R", aragorn.flasks > 0 ? "#51cf66" : "#7a8594", aragorn.flasks > 0);
+      drawSlot(182, "Flechas", String(aragorn.arrows), "Arco", aragorn.arrows > 0 ? "#ffe066" : "#e06c75", aragorn.weapon === "bow");
+      drawSlot(264, "Brego", aragorn.hasHorse ? (aragorn.mounted ? "Montado" : "Listo") : "Buscar", "E", aragorn.hasHorse ? "#ffd966" : "#6c7a89", aragorn.mounted);
+
+      // Aviso discreto de cámara con ratón y ajuste de sensibilidad
+      if (state.gameState === "playing") {
+        ctx.save();
+        ctx.fillStyle = "rgba(8, 12, 18, 0.65)";
+        ctx.fillRect(CONFIG.width - 332, CONFIG.height - 32, 318, 22);
+        ctx.font = "500 11px 'Segoe UI', sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#cfdbe8";
+        const hint = camState.pointerLocked
+          ? `Sensibilidad ratón: ${Math.round(camState.sensitivity * 100)}% (- / +) · Esc libera`
+          : "Clic en el juego: cámara con ratón · Espacio: Saltar · C/Shift: Rodar";
+        ctx.fillText(hint, CONFIG.width - 173, CONFIG.height - 17);
+        ctx.restore();
+      }
+
+      // AVISOS CONTEXTUALES DISCRETOS ESTILO DARK SOULS (Puerta de Niebla, Barreras selladas, Punto de Gracia y Nueva Gracia de Victoria)
+      if (state.gameState === "playing") {
+        let promptText = null;
+        if (room.portalActive && room.portalDelay <= 0 && Math.hypot(aragorn.x - room.portalPos.x, aragorn.y - room.portalPos.y) < 92) {
+          promptText = state.currentLevelIndex + 1 < NIVELES.length
+            ? "Tocar la Gracia y avanzar al siguiente nivel [E / Botón A]"
+            : "Tocar la Gracia de la Victoria [E / Botón A]";
+        } else if (isNearFogGate(room)) {
+          promptText = "Atravesar la niebla [E / Botón A]";
+        } else if (isNearLockedRoom1Gate(room)) {
+          const rem1 = room.orcs.filter((o) => o.roomStage === 1 && o.hp > 0).length;
+          promptText = `Barrera sellada · Derrota a los enemigos de la Sala 1 (${rem1})`;
+        } else if (isNearLockedFogGate(room)) {
+          const rem2 = room.orcs.filter((o) => o.roomStage === 2 && o.hp > 0).length;
+          promptText = `Puerta de Niebla sellada · Despeja la Sala 2 (${rem2})`;
+        } else if (isNearGrace(room)) {
+          promptText = "Descansar en la Gracia [E / Botón A / Y]";
+        }
+        if (promptText) {
+          ctx.save();
+          ctx.font = "600 14px Georgia, 'Segoe UI', serif";
+          const pw = Math.max(290, ctx.measureText(promptText).width + 44);
+          const ph = 36;
+          const px = CONFIG.width / 2 - pw / 2;
+          const py = CONFIG.height - 132;
+          ctx.fillStyle = "rgba(8, 10, 14, 0.86)";
+          ctx.fillRect(px, py, pw, ph);
+          ctx.strokeStyle = "rgba(255, 220, 125, 0.78)";
+          ctx.lineWidth = 1.4;
+          ctx.strokeRect(px, py, pw, ph);
+          ctx.fillStyle = "#ffe599";
+          ctx.textAlign = "center";
+          ctx.fillText(promptText, CONFIG.width / 2, py + 23);
+          ctx.restore();
+        }
+      }
+
+      // Etiqueta flotante sobre la nueva Gracia / Portal dorado que aparece en el suelo al derrotar al Boss
+      if (state.gameState === "playing" && room.portalActive && room.portalPos) {
+        const px3 = to3DX(room.portalPos.x), pz3 = to3DZ(room.portalPos.y);
+        const py3 = getTerrainHeight3D(px3, pz3);
+        const sp = project3DToScreen(px3, py3 + 2.35, pz3);
+        if (sp.visible) {
+          ctx.save();
+          ctx.textAlign = "center";
+          ctx.font = "700 13px Georgia, serif";
+          const graceLabel = state.currentLevelIndex + 1 < LEVELS.length ? "✦ Gracia · Siguiente Nivel" : "✦ Gracia del Rey de Gondor";
+          ctx.fillStyle = "rgba(0, 0, 0, 0.78)";
+          ctx.fillText(graceLabel, sp.x + 1, sp.y + 1);
+          ctx.fillStyle = "#ffe680";
+          ctx.fillText(graceLabel, sp.x, sp.y);
+          ctx.restore();
+        }
+      }
+
+      // Etiqueta de nivel, sala actual y contador de FPS arriba a la derecha + Minimapa si fue comprado en la tienda
+      const lvl = getCurrentLevel();
+      const zoneInfo = getCurrentZoneInfo(room);
+      const badgeW = 304, badgeH = 44, badgeX = CONFIG.width - badgeW - 14, badgeY = 14;
+      ctx.fillStyle = "rgba(8, 14, 24, 0.84)";
+      ctx.fillRect(badgeX, badgeY, badgeW, badgeH);
+      ctx.strokeStyle = "rgba(226, 207, 162, 0.48)";
+      ctx.strokeRect(badgeX, badgeY, badgeW, badgeH);
+      ctx.font = "600 12.5px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#e2cfa2";
+      ctx.fillText(`Nivel ${lvl.id} · ${lvl.name}`, badgeX + badgeW / 2, badgeY + 18);
+      ctx.font = "600 11px 'Segoe UI', sans-serif";
+      ctx.fillStyle = zoneInfo.color;
+      ctx.fillText(zoneInfo.short, badgeX + badgeW / 2, badgeY + 35);
+
+      // Contador de FPS en tiempo real (esquina superior derecha junto al cartel de nivel)
+      const fpsW = 74, fpsH = 24, fpsX = badgeX - fpsW - 8, fpsY = 14;
+      ctx.save();
+      ctx.fillStyle = "rgba(8, 14, 22, 0.82)";
+      ctx.fillRect(fpsX, fpsY, fpsW, fpsH);
+      ctx.strokeStyle = state.currentFps >= 50 ? "rgba(110, 231, 160, 0.55)" : (state.currentFps >= 30 ? "rgba(255, 217, 102, 0.55)" : "rgba(255, 118, 102, 0.65)");
+      ctx.lineWidth = 1.1;
+      ctx.strokeRect(fpsX, fpsY, fpsW, fpsH);
+      ctx.font = "700 11.5px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = state.currentFps >= 50 ? "#8ce99a" : (state.currentFps >= 30 ? "#ffd966" : "#ff857a");
+      ctx.fillText(`${state.currentFps} FPS`, fpsX + fpsW / 2, fpsY + 16);
+      ctx.restore();
+
+      drawMinimap();
+
+      // INTERFAZ ÉPICA DE BOSS ESTILO ELDEN RING (en la parte inferior en cuanto Aragorn cruza la Puerta de Niebla, oculta fuera de la Arena)
+      const inBossArena = Boolean(room.fogGateCrossed && zoneInfo.id === 3);
+      const bosses = inBossArena ? room.orcs.filter((o) => o.isBoss && o.hp > 0) : [];
+      if (bosses.length > 0) {
+        const mainBoss = bosses[0];
+        const totalHp = bosses.reduce((a, b) => a + Math.max(0, b.hp), 0);
+        const totalMax = bosses.reduce((a, b) => a + b.maxHp, 0);
+
+        if (state.bossUiLastBossRef !== mainBoss) {
+          state.bossUiLastBossRef = mainBoss;
+          state.bossUiLagHp = totalHp;
+        } else if (state.bossUiLagHp > totalHp) {
+          state.bossUiLagHp = Math.max(totalHp, state.bossUiLagHp - totalMax * 0.34 * (1 / 60));
+        } else {
+          state.bossUiLagHp = totalHp;
+        }
+
+        const bw = 560, bh = 13;
+        const bx = CONFIG.width / 2 - bw / 2;
+        const by = CONFIG.height - 44;
+        const hpFrac = Math.max(0, Math.min(1, totalHp / Math.max(1, totalMax)));
+        const lagFrac = Math.max(hpFrac, Math.min(1, state.bossUiLagHp / Math.max(1, totalMax)));
+        const isPhase2 = bosses.some((b) => b.phaseTwoActive);
+
+        ctx.save();
+        // Sombra degradada elegante bajo el nombre y la barra estilo Elden Ring
+        const bgGrad = ctx.createLinearGradient(bx - 28, 0, bx + bw + 28, 0);
+        bgGrad.addColorStop(0, "rgba(6, 7, 10, 0)");
+        bgGrad.addColorStop(0.12, "rgba(8, 9, 13, 0.84)");
+        bgGrad.addColorStop(0.88, "rgba(8, 9, 13, 0.84)");
+        bgGrad.addColorStop(1, "rgba(6, 7, 10, 0)");
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(bx - 28, by - 32, bw + 56, 56);
+
+        // Nombre y título épico del Jefe encima de la barra
+        const bossTitle = mainBoss.name || lvl.bossName;
+        ctx.textAlign = "left";
+        ctx.font = "600 16.5px Georgia, 'Times New Roman', serif";
+        ctx.fillStyle = "rgba(0, 0, 0, 0.9)";
+        ctx.fillText(bossTitle, bx + 3, by - 9);
+        ctx.fillStyle = isPhase2 ? "#ffd4a3" : "#f2e3bc";
+        ctx.fillText(bossTitle, bx + 2, by - 10);
+
+        if (isPhase2) {
+          ctx.textAlign = "right";
+          ctx.font = "700 11.5px Georgia, serif";
+          ctx.fillStyle = "#ff6b35";
+          ctx.fillText("🔥 FASE II", bx + bw - (state.bossUiComboDmg > 0 ? 64 : 2), by - 10);
+        }
+        if (state.bossUiComboDmg > 0 && state.bossUiComboTimer > 0) {
+          ctx.textAlign = "right";
+          ctx.font = "700 13px 'Segoe UI', sans-serif";
+          ctx.fillStyle = "#e8d399";
+          ctx.fillText(`${state.bossUiComboDmg}`, bx + bw - 2, by - 10);
+        }
+
+        // Fondo oscuro interior de la barra
+        ctx.fillStyle = "#140d0e";
+        ctx.fillRect(bx, by, bw, bh);
+
+        // Estela dorada de daño reciente (clásico efecto Souls/Elden Ring)
+        if (lagFrac > hpFrac) {
+          ctx.fillStyle = "#d9a441";
+          ctx.fillRect(bx + bw * hpFrac, by + 1, bw * (lagFrac - hpFrac), bh - 2);
+        }
+
+        // Relleno rojo carmesí largo y estilizado con brillo superior
+        if (hpFrac > 0) {
+          const barGrad = ctx.createLinearGradient(0, by, 0, by + bh);
+          if (isPhase2) {
+            barGrad.addColorStop(0, "#ff5c33");
+            barGrad.addColorStop(0.45, "#c9251e");
+            barGrad.addColorStop(1, "#6e100c");
+          } else {
+            barGrad.addColorStop(0, "#d9382e");
+            barGrad.addColorStop(0.48, "#a61e19");
+            barGrad.addColorStop(1, "#5c0e0c");
+          }
+          ctx.fillStyle = barGrad;
+          ctx.fillRect(bx, by, bw * hpFrac, bh);
+
+          // Brillo especular fino en el borde superior del carmesí
+          ctx.fillStyle = "rgba(255, 225, 210, 0.24)";
+          ctx.fillRect(bx, by + 1, bw * hpFrac, 2);
+        }
+
+        // Marco metálico dorado envejecido con muesca al 50% (umbral de Fase 2) y remates en diamante
+        ctx.strokeStyle = isPhase2 ? "rgba(255, 165, 95, 0.88)" : "rgba(214, 186, 124, 0.82)";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(bx, by, bw, bh);
+
+        // Marca sutil del 50% de salud
+        ctx.fillStyle = "rgba(226, 207, 162, 0.45)";
+        ctx.fillRect(bx + bw * 0.5 - 0.5, by, 1, 4);
+        ctx.fillRect(bx + bw * 0.5 - 0.5, by + bh - 4, 1, 4);
+
+        // Remates ornamentales laterales estilo Elden Ring
+        ctx.fillStyle = isPhase2 ? "#ff9e5e" : "#dcc07c";
+        for (const endX of [bx - 4, bx + bw + 4]) {
+          ctx.beginPath();
+          ctx.moveTo(endX, by + bh / 2 - 4.5);
+          ctx.lineTo(endX + 4.5, by + bh / 2);
+          ctx.lineTo(endX, by + bh / 2 + 4.5);
+          ctx.lineTo(endX - 4.5, by + bh / 2);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      } else {
+        state.bossUiLastBossRef = null;
+      }
+
+      // VICTORIA ESTILO SOULS: gran cartel central elegante con letras doradas ("ENEMIGO ABATIDO")
+      if (state.victoryBannerTimer > 0) {
+        const maxDur = 4.4;
+        const fadeIn = Math.min(1, Math.max(0, (maxDur - state.victoryBannerTimer) * 2.4));
+        const fadeOut = Math.min(1, Math.max(0, state.victoryBannerTimer * 1.15));
+        const alpha = Math.min(fadeIn, fadeOut);
+        const cy = CONFIG.height * 0.40;
+        const bandH = 114;
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+
+        // Banda negra cinematográfica difuminada arriba y abajo
+        const bandGrad = ctx.createLinearGradient(0, cy - bandH / 2, 0, cy + bandH / 2);
+        bandGrad.addColorStop(0, "rgba(0, 0, 0, 0)");
+        bandGrad.addColorStop(0.20, "rgba(4, 5, 8, 0.78)");
+        bandGrad.addColorStop(0.50, "rgba(4, 5, 8, 0.90)");
+        bandGrad.addColorStop(0.80, "rgba(4, 5, 8, 0.78)");
+        bandGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.fillStyle = bandGrad;
+        ctx.fillRect(0, cy - bandH / 2, CONFIG.width, bandH);
+
+        // Líneas doradas ornamentales horizontales estilo Dark Souls / Elden Ring
+        const lineGrad = ctx.createLinearGradient(CONFIG.width * 0.18, 0, CONFIG.width * 0.82, 0);
+        lineGrad.addColorStop(0, "rgba(232, 199, 102, 0)");
+        lineGrad.addColorStop(0.5, "rgba(242, 210, 120, 0.68)");
+        lineGrad.addColorStop(1, "rgba(232, 199, 102, 0)");
+        ctx.fillStyle = lineGrad;
+        ctx.fillRect(CONFIG.width * 0.18, cy - 34, CONFIG.width * 0.64, 1.2);
+        ctx.fillRect(CONFIG.width * 0.18, cy + 32, CONFIG.width * 0.64, 1.2);
+
+        // Tipografía serif dorada grande con resplandor cálido
+        const displayStr = (state.victoryBannerText || "ENEMIGO ABATIDO").split("").join(" ");
+        ctx.textAlign = "center";
+        ctx.font = "600 44px Georgia, 'Times New Roman', serif";
+        ctx.shadowColor = "rgba(255, 196, 77, 0.78)";
+        ctx.shadowBlur = 22;
+        ctx.fillStyle = "rgba(255, 215, 115, 0.35)";
+        ctx.fillText(displayStr, CONFIG.width / 2, cy + 14);
+
+        ctx.shadowBlur = 10;
+        const goldGrad = ctx.createLinearGradient(0, cy - 22, 0, cy + 20);
+        goldGrad.addColorStop(0, "#fff2be");
+        goldGrad.addColorStop(0.5, "#e7c160");
+        goldGrad.addColorStop(1, "#b3872e");
+        ctx.fillStyle = goldGrad;
+        ctx.fillText(displayStr, CONFIG.width / 2, cy + 14);
+        ctx.restore();
+      }
+
+      if (state.bannerTimer > 0) {
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, state.bannerTimer);
+        // Si la barra inferior del Jefe está visible, coloca el aviso arriba bajo la brújula para no taparla nunca
+        const toastY = bosses.length > 0 ? 52 : CONFIG.height - 82;
+        ctx.fillStyle = "rgba(8, 12, 20, 0.84)";
+        ctx.fillRect(CONFIG.width / 2 - 280, toastY, 560, 56);
+        ctx.strokeStyle = "rgba(226, 207, 162, 0.55)";
+        ctx.strokeRect(CONFIG.width / 2 - 280, toastY, 560, 56);
+        ctx.textAlign = "center";
+        ctx.font = "700 17px 'Segoe UI', sans-serif";
+        ctx.fillStyle = "#e2cfa2";
+        ctx.fillText(state.bannerTitle, CONFIG.width / 2, toastY + 25);
+        ctx.font = "500 12.5px 'Segoe UI', sans-serif";
+        ctx.fillStyle = "#d0dbe8";
+        ctx.fillText(state.bannerSubtitle, CONFIG.width / 2, toastY + 46);
+        ctx.restore();
+      }
+
+      if (state.roomTransitionAlpha > 0) {
+        ctx.fillStyle = `rgba(6, 9, 15, ${state.roomTransitionAlpha.toFixed(2)})`;
+        ctx.fillRect(0, 0, CONFIG.width, CONFIG.height);
+      }
+
+      if (state.nivelCargandoGPU && state.gameState === "playing") {
+        ctx.save();
+        ctx.fillStyle = "rgba(6, 9, 15, 0.72)";
+        ctx.fillRect(0, 0, CONFIG.width, CONFIG.height);
+        ctx.textAlign = "center";
+        ctx.font = "600 20px Georgia, 'Segoe UI', serif";
+        ctx.fillStyle = "#e2cfa2";
+        ctx.fillText(`Preparando Nivel ${lvl.id}: ${lvl.name}...`, CONFIG.width / 2, CONFIG.height / 2 - 6);
+        ctx.font = "500 13px 'Segoe UI', sans-serif";
+        ctx.fillStyle = "#b8c7d9";
+        ctx.fillText("Precargando personajes, animaciones y shaders en GPU", CONFIG.width / 2, CONFIG.height / 2 + 22);
+        ctx.restore();
+      }
+
+      // Pantallas de Subida de Nivel, Tienda y Fin de Partida
+      if (state.gameState === "levelup") drawLevelUpScreen();
+      if (state.gameState === "shop") drawShop();
+      if (state.gameState === "gameover" || state.gameState === "victory") drawEndScreen();
+    }
+
+    export function drawLevelUpScreen() {
+      const cards = getLevelUpCardRects();
+      ctx.save();
+      ctx.fillStyle = "rgba(6, 10, 18, 0.88)";
+      ctx.fillRect(0, 0, CONFIG.width, CONFIG.height);
+      ctx.textAlign = "center";
+      ctx.font = "700 38px 'Segoe UI', sans-serif";
+      ctx.fillStyle = "#ffd966";
+      ctx.fillText(`¡ARAGORN SUBE A NIVEL ${aragorn.level}!`, CONFIG.width / 2, 140);
+      ctx.font = "500 16px 'Segoe UI', sans-serif";
+      ctx.fillStyle = "#d0dbe8";
+      ctx.fillText("Elige una mejora permanente (haz clic o pulsa 1, 2 o 3):", CONFIG.width / 2, 186);
+
+      for (const c of cards) {
+        const hover = (mouse.screenX >= c.x && mouse.screenX <= c.x + c.w && mouse.screenY >= c.y && mouse.screenY <= c.y + c.h) || (gpState.connected && gpState.menuIndex === c.index);
+        ctx.fillStyle = hover ? "rgba(30, 46, 66, 0.96)" : "rgba(15, 23, 35, 0.94)";
+        ctx.fillRect(c.x, c.y, c.w, c.h);
+        ctx.strokeStyle = hover ? "#ffe066" : c.item.accent;
+        ctx.lineWidth = hover ? 3 : 1.8;
+        ctx.strokeRect(c.x, c.y, c.w, c.h);
+        ctx.fillStyle = c.item.accent;
+        ctx.beginPath(); ctx.arc(c.x + c.w / 2, c.y + 42, 18, 0, Math.PI * 2); ctx.fill();
+        ctx.font = "700 18px 'Segoe UI', sans-serif"; ctx.fillStyle = "#080d14";
+        ctx.fillText(String(c.index + 1), c.x + c.w / 2, c.y + 48);
+        ctx.font = "700 20px 'Segoe UI', sans-serif"; ctx.fillStyle = "#ffffff";
+        ctx.fillText(c.item.name, c.x + c.w / 2, c.y + 94);
+        ctx.font = "600 13px 'Segoe UI', sans-serif"; ctx.fillStyle = c.item.accent;
+        ctx.fillText(`${c.item.stat} (Nv.${aragorn.upgrades[c.item.id] || 0})`, c.x + c.w / 2, c.y + 120);
+        ctx.font = "500 12.5px 'Segoe UI', sans-serif"; ctx.fillStyle = "#c8d5e3";
+        ctx.fillText(c.item.desc, c.x + c.w / 2, c.y + 158);
+        ctx.font = "700 13px 'Segoe UI', sans-serif"; ctx.fillStyle = "#ffe89e";
+        ctx.fillText("ELEGIR MEJORA", c.x + c.w / 2, c.y + 196);
+      }
+      ctx.restore();
+    }
+
+    export function drawShop() {
+      const nextLvl = LEVELS[state.currentLevelIndex];
+      const { compCards, upgradeCards, supplyCards } = getShopCardRects();
+      ctx.save();
+      ctx.fillStyle = "rgba(6, 10, 17, 0.92)";
+      ctx.fillRect(0, 0, CONFIG.width, CONFIG.height);
+      ctx.textAlign = "center";
+      ctx.font = "700 32px 'Segoe UI', sans-serif";
+      ctx.fillStyle = "#e2cfa2";
+      ctx.fillText("Campamento del Rey de Gondor", CONFIG.width / 2, 54);
+      ctx.font = "600 15.5px 'Segoe UI', sans-serif";
+      ctx.fillStyle = "#ffd700";
+      ctx.fillText(`Tus monedas: ${aragorn.coins}   ·   Vida: ${aragorn.hp}/${aragorn.maxHp}   ·   Flechas: ${aragorn.arrows}`, CONFIG.width / 2, 88);
+      ctx.font = "500 13.5px 'Segoe UI', sans-serif";
+      ctx.fillStyle = "#b8c7d9";
+      ctx.fillText("Recluta a un héroe (1 nivel) o compra mejoras permanentes:", CONFIG.width / 2, 120);
+
+      for (const c of compCards) {
+        const owned = state.companion && state.companion.id === c.item.id;
+        const hover = mouse.screenX >= c.x && mouse.screenX <= c.x + c.w && mouse.screenY >= c.y && mouse.screenY <= c.y + c.h;
+        ctx.fillStyle = owned ? "rgba(29, 77, 46, 0.85)" : (hover ? "rgba(28, 42, 60, 0.95)" : "rgba(15, 23, 35, 0.92)");
+        ctx.fillRect(c.x, c.y, c.w, c.h);
+        ctx.strokeStyle = owned ? "#63e6be" : (hover ? "#ffe066" : c.item.accent);
+        ctx.lineWidth = hover || owned ? 2.5 : 1.5;
+        ctx.strokeRect(c.x, c.y, c.w, c.h);
+        ctx.fillStyle = c.item.accent;
+        ctx.beginPath(); ctx.arc(c.x + c.w / 2, c.y + 30, 15, 0, Math.PI * 2); ctx.fill();
+        ctx.font = "700 15px 'Segoe UI', sans-serif"; ctx.fillStyle = "#0b111a";
+        ctx.fillText(c.item.name[0], c.x + c.w / 2, c.y + 36);
+        ctx.font = "700 16.5px 'Segoe UI', sans-serif"; ctx.fillStyle = "#f4f8ff";
+        ctx.fillText(c.item.name, c.x + c.w / 2, c.y + 68);
+        ctx.font = "500 11.5px 'Segoe UI', sans-serif"; ctx.fillStyle = c.item.accent;
+        ctx.fillText(c.item.title, c.x + c.w / 2, c.y + 86);
+        ctx.fillStyle = "#c8d5e3";
+        ctx.fillText(c.item.desc, c.x + c.w / 2, c.y + 112);
+        ctx.font = "700 14.5px 'Segoe UI', sans-serif";
+        ctx.fillStyle = owned ? "#8ce99a" : (aragorn.coins >= c.item.cost ? "#ffd700" : "#e06c75");
+        ctx.fillText(owned ? "CONTRATADO (1 nivel)" : `${c.item.cost} monedas`, c.x + c.w / 2, c.y + 144);
+      }
+
+      ctx.font = "600 13px 'Segoe UI', sans-serif"; ctx.fillStyle = "#e2cfa2";
+      ctx.fillText("Mejoras permanentes de Aragorn", CONFIG.width / 2, 330);
+      for (const u of upgradeCards) {
+        const hover = mouse.screenX >= u.x && mouse.screenX <= u.x + u.w && mouse.screenY >= u.y && mouse.screenY <= u.y + u.h;
+        ctx.fillStyle = hover ? "rgba(30, 44, 62, 0.96)" : "rgba(15, 23, 35, 0.92)";
+        ctx.fillRect(u.x, u.y, u.w, u.h);
+        ctx.strokeStyle = hover ? "#ffe066" : u.item.accent;
+        ctx.strokeRect(u.x, u.y, u.w, u.h);
+        ctx.font = "700 15px 'Segoe UI', sans-serif"; ctx.fillStyle = u.item.accent;
+        ctx.fillText(`${u.item.stat} (Nv.${u.level})`, u.x + u.w / 2, u.y + 26);
+        ctx.font = "500 11px 'Segoe UI', sans-serif"; ctx.fillStyle = "#c8d5e3";
+        ctx.fillText(u.item.name, u.x + u.w / 2, u.y + 48);
+        ctx.font = "700 14px 'Segoe UI', sans-serif"; ctx.fillStyle = aragorn.coins >= u.cost ? "#ffd700" : "#e06c75";
+        ctx.fillText(`${u.cost} monedas`, u.x + u.w / 2, u.y + 74);
+      }
+
+      for (const s of supplyCards) {
+        const boughtMap = s.item.id === "minimap" && aragorn.hasMinimap;
+        const hover = mouse.screenX >= s.x && mouse.screenX <= s.x + s.w && mouse.screenY >= s.y && mouse.screenY <= s.y + s.h;
+        ctx.fillStyle = boughtMap ? "rgba(29, 77, 46, 0.85)" : (hover ? "rgba(28, 42, 60, 0.95)" : "rgba(15, 23, 35, 0.92)");
+        ctx.fillRect(s.x, s.y, s.w, s.h);
+        ctx.strokeStyle = boughtMap ? "#63e6be" : (hover ? "#ffe066" : "rgba(226, 207, 162, 0.5)");
+        ctx.strokeRect(s.x, s.y, s.w, s.h);
+        ctx.font = "600 14px 'Segoe UI', sans-serif"; ctx.fillStyle = "#f0f5fa";
+        ctx.fillText(s.item.name, s.x + s.w / 2, s.y + 23);
+        ctx.font = "700 13.5px 'Segoe UI', sans-serif";
+        ctx.fillStyle = boughtMap ? "#8ce99a" : (aragorn.coins >= s.item.cost ? "#ffd700" : "#e06c75");
+        ctx.fillText(boughtMap ? "COMPRADO" : `${s.item.cost} monedas`, s.x + s.w / 2, s.y + 45);
+      }
+
+      if (state.shopMessageTimer > 0 && state.shopMessage) {
+        ctx.font = "600 14.5px 'Segoe UI', sans-serif"; ctx.fillStyle = "#ffe89e";
+        ctx.fillText(state.shopMessage, CONFIG.width / 2, 566);
+      }
+
+      const bh = mouse.screenX >= shopContinueButton.x && mouse.screenX <= shopContinueButton.x + shopContinueButton.width && mouse.screenY >= shopContinueButton.y && mouse.screenY <= shopContinueButton.y + shopContinueButton.height;
+      ctx.fillStyle = bh ? "#276b41" : "#1b4d2e";
+      ctx.fillRect(shopContinueButton.x, shopContinueButton.y, shopContinueButton.width, shopContinueButton.height);
+      ctx.strokeStyle = "#e2cfa2"; ctx.lineWidth = 2;
+      ctx.strokeRect(shopContinueButton.x, shopContinueButton.y, shopContinueButton.width, shopContinueButton.height);
+      ctx.font = "700 16px 'Segoe UI', sans-serif"; ctx.fillStyle = "#ffffff";
+      ctx.fillText(`Continuar al Nivel ${nextLvl.id} → (Enter)`, CONFIG.width / 2, shopContinueButton.y + 29);
+      ctx.restore();
+    }
+
+    export function drawEndScreen() {
+      const isWin = state.gameState === "victory";
+      ctx.save();
+      ctx.fillStyle = "rgba(6, 9, 15, 0.88)";
+      ctx.fillRect(0, 0, CONFIG.width, CONFIG.height);
+      ctx.textAlign = "center";
+      ctx.font = "700 46px Georgia, 'Segoe UI', serif";
+      ctx.fillStyle = isWin ? "#ffd966" : "#e05a5a";
+      ctx.fillText(isWin ? "¡Sauron ha caído · Victoria para Gondor!" : "Has caído", CONFIG.width / 2, CONFIG.height / 2 - 42);
+      if (isWin) {
+        ctx.font = "600 19px Georgia, 'Segoe UI', serif";
+        ctx.fillStyle = "#f2e3bc";
+        ctx.fillText("La Torre Oscura se derrumba y Aragorn es coronado Rey de Gondor", CONFIG.width / 2, CONFIG.height / 2 - 6);
+      }
+      ctx.font = "500 17px 'Segoe UI', sans-serif"; ctx.fillStyle = "#d8e1eb";
+      ctx.fillText(`Nivel alcanzado: ${state.currentLevelIndex + 1}/${NIVELES.length}   ·   Enemigos derrotados: ${state.orcsDefeated}`, CONFIG.width / 2, CONFIG.height / 2 + 26);
+      ctx.fillStyle = "#1b4d2e"; ctx.fillRect(restartButton.x, restartButton.y, restartButton.width, restartButton.height);
+      ctx.strokeStyle = "#e2cfa2"; ctx.lineWidth = 2; ctx.strokeRect(restartButton.x, restartButton.y, restartButton.width, restartButton.height);
+      ctx.font = "600 17px 'Segoe UI', sans-serif"; ctx.fillStyle = "#f4f8ff";
+      ctx.fillText("Jugar de nuevo (R / Start)", CONFIG.width / 2, restartButton.y + 30);
+      ctx.restore();
+    }
+

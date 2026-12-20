@@ -1,0 +1,1306 @@
+import * as THREE from "three";
+import { CONFIG, NIVELES } from "./datos.js";
+import {
+  addBox, addCyl, addSphere, makeMat, addLowPolyIco,
+  createDeformedIcosahedronGeo, woodCrateTex
+} from "./materiales.js";
+import { disposeObjeto3D, addContactShadow } from "./modelosLoader.js";
+import { createBrego3D } from "./modelosProcedurales.js";
+import { state, getCurrentLevel, getCurrentRoom } from "./estado.js";
+import {
+  S, to3DX, to3DZ, WATER_Y, biomeHasFluidPlane, getTerrainHeight3D, getTerrainHeight2D,
+  scene, ambientLight, hemiLight, dirLight, fillLight, heroLight,
+  skyDomeMat, celestialBody, celestialBodyMat, horizonRingMat, ambMat,
+  createPaintedSkyTexture, sharedWaterBumpTex, sharedFogGateTex,
+  grupoEscenario, torchLights, campBonfire3D, clearGroup,
+  fallbackTrunkMat, fallbackLeafMats, sharedGrassTexSet, sharedDirtRoadTexSet,
+  sharedRuinsGroundTexSet, sharedMoriaSlabTexSet, sharedWhiteMarbleTexSet,
+  sharedDarkMudTexSet, getRuinStoneSetForLevel, sharedWoodPlankMat,
+  sharedLavaFloorTex, sharedLavaBumpTex, addBiomePointLight
+} from "./escena.js";
+
+let modeloArbolBase = null;
+let roomTreesGroup = null;
+let currentTreePlacements = [];
+
+    export function poblarArbolesEnMapa() {
+      if (!roomTreesGroup) return;
+      clearGroup(roomTreesGroup);
+      for (const p of currentTreePlacements) {
+        const h = 4.5 * p.tScale;
+        const treeGrp = new THREE.Group();
+        treeGrp.position.set(p.tx, p.ty, p.tz);
+        treeGrp.rotation.set(p.leanX, p.rotY, p.leanZ);
+        addCyl(treeGrp, 0.16 * p.tScale, 0.36 * p.tScale, h, 0, h * 0.48, 0, fallbackTrunkMat, 6);
+        addLowPolyIco(treeGrp, 1.55 * p.tScale, 0, h + 0.4 * p.tScale, 0, fallbackLeafMats[p.idx % 3], p.idx * 37 + 1, 1, 0.24, 1.2, 0.86, 1.15);
+        roomTreesGroup.add(treeGrp);
+      }
+    }
+
+    export function vaciarGrupoEscenario() {
+      const protectedRoots = new Set();
+      if (state.roomHorseMesh) protectedRoots.add(state.roomHorseMesh);
+
+      for (const child of grupoEscenario.children) {
+        disposeObjeto3D(child, protectedRoots);
+      }
+      while (grupoEscenario.children.length > 0) {
+        grupoEscenario.remove(grupoEscenario.children[0]);
+      }
+
+      torchLights.length = 0;
+      state.roomPortalMesh = null;
+      state.roomShrineMesh = null;
+      state.roomGate1Mesh = null;
+      state.roomFogGateMesh = null;
+      state.roomBossMarkerMesh = null;
+      state.roomHorseMesh = null;
+      state.eyeOfSauronGroup = null;
+      state.helmRainMesh = null;
+      state.stormFlashIntensity = 0;
+      roomTreesGroup = null;
+      currentTreePlacements = [];
+      state.roomCrateMeshes = [];
+      state.roomDoorBars = [];
+    }
+
+    export function actualizarVisualPuertaSala3(room = getCurrentRoom()) {
+      if (!state.roomFogGateMesh || !state.roomFogGateMesh.userData) return;
+      const u = state.roomFogGateMesh.userData;
+      const unlocked = Boolean(room && room.room2Cleared);
+      const lockedInside = Boolean(room && room.fogGateLocked);
+      if (u.portcullis) u.portcullis.visible = !unlocked;
+      if (u.fogMatFront) {
+        u.fogMatFront.color.setHex(unlocked ? 0xffe285 : 0x9e1c18);
+        u.fogMatFront.opacity = lockedInside ? 0.86 : (unlocked ? 0.64 : 0.76);
+      }
+      if (u.fogMatGlow) {
+        u.fogMatGlow.color.setHex(unlocked ? 0xffc94d : 0xff3b24);
+        u.fogMatGlow.opacity = lockedInside ? 0.48 : (unlocked ? 0.34 : 0.38);
+      }
+      if (u.sillMat) {
+        u.sillMat.color.setHex(unlocked ? 0xffe07d : 0x7a1c18);
+        u.sillMat.emissive.setHex(unlocked ? 0xffbe3b : 0xb81d13);
+      }
+      if (u.fogLight) {
+        u.fogLight.color.setHex(unlocked ? 0xffd466 : 0xff3824);
+        u.fogLight.intensity = lockedInside ? 5.0 : (unlocked ? 4.2 : 3.4);
+      }
+    }
+
+
+    export function cargarBioma(nivelInput) {
+      vaciarGrupoEscenario();
+
+      const level = typeof nivelInput === "number"
+        ? (NIVELES.find((l) => l.id === nivelInput) || getCurrentLevel())
+        : (nivelInput || getCurrentLevel());
+      const room = getCurrentRoom();
+      if (room) room.biomeColliders = [];
+      const bioma = level.bioma || "moria";
+      state.activeBiomeType = bioma;
+
+      // Atmósfera e iluminación personalizada para los 5 niveles
+      const biomeAtmos = {
+        moria: {
+          fog: 0x181c2b, fogDens: 0.0044,
+          amb: 0x8ea4cc, ambInt: 1.45,
+          dir: 0xc8daf7, dirInt: 2.20,
+          sky: 0xa4b8de, ground: 0xa86a42, hemiInt: 2.10,
+          fill: 0xff8c42, fillInt: 1.15,
+          heroCol: 0xffe4b8, heroInt: 1.80,
+          horizon: 0x181c2b, showHorizonRing: false,
+          moon: 0x000000, showCelestial: false,
+          part: 0xff7b29, partSize: 0.30, water: 0xe04400
+        },
+        isengard: {
+          fog: 0x332b24, fogDens: 0.0044,
+          amb: 0xb59c84, ambInt: 1.35,
+          dir: 0xffbe80, dirInt: 2.20,
+          sky: 0xb5bec9, ground: 0x8a5838, hemiInt: 1.95,
+          fill: 0xff7b33, fillInt: 1.05,
+          heroCol: 0xffe0b5, heroInt: 1.60,
+          horizon: 0x332b24, showHorizonRing: true,
+          moon: 0xffb36b, showCelestial: false,
+          part: 0xff9238, partSize: 0.30, water: 0xd9480f
+        },
+        minas_tirith: {
+          fog: 0x7a6d64, fogDens: 0.0044,
+          amb: 0xd9cbb8, ambInt: 1.25,
+          dir: 0xffe0bd, dirInt: 2.15,
+          sky: 0xb4cae6, ground: 0x9e9183, hemiInt: 1.75,
+          fill: 0xffe6cc, fillInt: 0.90,
+          heroCol: 0xfff0d6, heroInt: 1.20,
+          horizon: 0x7a6d64, showHorizonRing: true,
+          moon: 0xfff0d6, showCelestial: true,
+          part: 0xffbe73, partSize: 0.30, water: 0x4b7075
+        },
+        helm: {
+          fog: 0x1d2e47, fogDens: 0.0043,
+          amb: 0x8fb2db, ambInt: 1.45,
+          dir: 0xc2deff, dirInt: 2.25,
+          sky: 0x96bce8, ground: 0x677994, hemiInt: 2.15,
+          fill: 0x85b4e8, fillInt: 1.05,
+          heroCol: 0xffe8c8, heroInt: 1.70,
+          horizon: 0x1d2e47, showHorizonRing: true,
+          moon: 0xdbeeff, showCelestial: true,
+          part: 0x9ec5f5, partSize: 0.24, water: 0x1d2d3d
+        },
+        mordor: {
+          fog: 0x47170e, fogDens: 0.0043,
+          amb: 0xc46b4b, ambInt: 1.40,
+          dir: 0xff8c52, dirInt: 2.35,
+          sky: 0xe07553, ground: 0x993d26, hemiInt: 2.05,
+          fill: 0xff5e1a, fillInt: 1.15,
+          heroCol: 0xffd2a6, heroInt: 1.75,
+          horizon: 0x47170e, showHorizonRing: true,
+          moon: 0xff5912, showCelestial: false,
+          part: 0xff6a1a, partSize: 0.35, water: 0xe63900
+        }
+      }[bioma];
+
+      state.currentBiomeBaseDirInt = biomeAtmos.dirInt;
+      state.currentBiomeBaseAmbInt = biomeAtmos.ambInt;
+      state.currentBiomeBaseFogHex = biomeAtmos.fog;
+      state.stormLightningTimer = 3.5 + Math.random() * 3.5;
+      state.stormFlashIntensity = 0;
+
+      scene.background.setHex(biomeAtmos.fog);
+      scene.fog.color.setHex(biomeAtmos.fog);
+      scene.fog.density = biomeAtmos.fogDens;
+      ambientLight.color.setHex(biomeAtmos.amb);
+      ambientLight.intensity = biomeAtmos.ambInt;
+      dirLight.color.setHex(biomeAtmos.dir);
+      dirLight.intensity = biomeAtmos.dirInt;
+      hemiLight.color.setHex(biomeAtmos.sky);
+      hemiLight.groundColor.setHex(biomeAtmos.ground);
+      hemiLight.intensity = biomeAtmos.hemiInt;
+      fillLight.color.setHex(biomeAtmos.fill);
+      fillLight.intensity = biomeAtmos.fillInt;
+      heroLight.color.setHex(biomeAtmos.heroCol);
+      heroLight.intensity = biomeAtmos.heroInt;
+
+      skyDomeMat.map = paintedSkyTexCache[level.id] || createPaintedSkyTexture(level.id);
+      skyDomeMat.needsUpdate = true;
+      horizonRingMat.color.setHex(biomeAtmos.horizon);
+      horizonRing.visible = biomeAtmos.showHorizonRing;
+      celestialBodyMat.color.setHex(biomeAtmos.moon);
+      celestialBody.visible = biomeAtmos.showCelestial;
+      ambMat.color.setHex(biomeAtmos.part);
+      ambMat.size = biomeAtmos.partSize;
+
+      const W3 = CONFIG.worldWidth * S;
+      const H3 = CONFIG.worldHeight * S;
+
+      // 1. SUELO 3D ESPECÍFICO DE CADA UNO DE LOS 5 NIVELES
+      const terrGeo = new THREE.PlaneGeometry(W3 + 70, H3 + 70, 160, 160);
+      terrGeo.rotateX(-Math.PI / 2);
+      const posArr = terrGeo.attributes.position;
+      const colors = new Float32Array(posArr.count * 3);
+      const tmpC = new THREE.Color();
+
+      if (bioma === "moria") {
+        const cSlabDark = new THREE.Color(0x232630);
+        const cSlabMid = new THREE.Color(0x323645);
+        const cAvenue = new THREE.Color(0x3f4454);
+        for (let i = 0; i < posArr.count; i++) {
+          const vx = posArr.getX(i), vz = posArr.getZ(i);
+          const vy = getTerrainHeight3D(vx, vz);
+          posArr.setY(i, vy);
+          const checker = ((Math.floor(vx * 0.25) + Math.floor(vz * 0.25)) & 1) ? 0.22 : 0.0;
+          tmpC.copy(cSlabDark).lerp(cSlabMid, 0.35 + checker);
+          if (Math.abs(vx) < 6.5) tmpC.lerp(cAvenue, (1 - Math.abs(vx) / 6.5) * 0.55);
+          colors[i * 3] = tmpC.r; colors[i * 3 + 1] = tmpC.g; colors[i * 3 + 2] = tmpC.b;
+        }
+      } else if (bioma === "isengard") {
+        const cMudDeep = new THREE.Color(0x1b1511);
+        const cMudMid = new THREE.Color(0x33271e);
+        const cCinder = new THREE.Color(0x47382c);
+        for (let i = 0; i < posArr.count; i++) {
+          const vx = posArr.getX(i), vz = posArr.getZ(i);
+          const vy = getTerrainHeight3D(vx, vz);
+          posArr.setY(i, vy);
+          const n = (Math.sin(vx * 0.12 + vz * 0.10) + Math.cos(vx * 0.06 - vz * 0.08) + 2) * 0.25;
+          tmpC.copy(cMudDeep).lerp(cMudMid, 0.3 + n * 0.7);
+          if (Math.abs(vx) < 5.2) tmpC.lerp(cCinder, (1 - Math.abs(vx) / 5.2) * 0.55);
+          colors[i * 3] = tmpC.r; colors[i * 3 + 1] = tmpC.g; colors[i * 3 + 2] = tmpC.b;
+        }
+      } else if (bioma === "minas_tirith") {
+        const cMarbleBright = new THREE.Color(0xeae5dc);
+        const cMarbleWarm = new THREE.Color(0xd1cbc0);
+        const cScorch = new THREE.Color(0x968e83);
+        for (let i = 0; i < posArr.count; i++) {
+          const vx = posArr.getX(i), vz = posArr.getZ(i);
+          const vy = getTerrainHeight3D(vx, vz);
+          posArr.setY(i, vy);
+          const checker = ((Math.floor(vx * 0.3) + Math.floor(vz * 0.3)) & 1) ? 0.16 : 0.0;
+          tmpC.copy(cMarbleWarm).lerp(cMarbleBright, 0.48 + checker);
+          const scorchN = Math.sin(vx * 0.18) * Math.cos(vz * 0.15);
+          if (scorchN > 0.55) tmpC.lerp(cScorch, (scorchN - 0.55) * 0.9);
+          colors[i * 3] = tmpC.r; colors[i * 3 + 1] = tmpC.g; colors[i * 3 + 2] = tmpC.b;
+        }
+      } else if (bioma === "helm") {
+        const cWetDark = new THREE.Color(0x28303b);
+        const cWetSlate = new THREE.Color(0x434f61);
+        const cCauseway = new THREE.Color(0x566478);
+        for (let i = 0; i < posArr.count; i++) {
+          const vx = posArr.getX(i), vz = posArr.getZ(i);
+          const vy = getTerrainHeight3D(vx, vz);
+          posArr.setY(i, vy);
+          const n = (Math.sin(vx * 0.11 + vz * 0.09) + 1) * 0.5;
+          tmpC.copy(cWetDark).lerp(cWetSlate, 0.35 + n * 0.55);
+          if (Math.abs(vx) < 5.6) tmpC.lerp(cCauseway, (1 - Math.abs(vx) / 5.6) * 0.6);
+          colors[i * 3] = tmpC.r; colors[i * 3 + 1] = tmpC.g; colors[i * 3 + 2] = tmpC.b;
+        }
+      } else {
+        const cObsidian = new THREE.Color(0x140d0c);
+        const cBasalt = new THREE.Color(0x2b1915);
+        const cEmberShore = new THREE.Color(0x592011);
+        for (let i = 0; i < posArr.count; i++) {
+          const vx = posArr.getX(i), vz = posArr.getZ(i);
+          const vy = getTerrainHeight3D(vx, vz);
+          posArr.setY(i, vy);
+          if (vy < WATER_Y + 0.18) {
+            tmpC.copy(cEmberShore);
+          } else {
+            const n = (Math.sin(vx * 0.09 + vz * 0.08) + 1) * 0.5;
+            tmpC.copy(cObsidian).lerp(cBasalt, n * 0.85);
+          }
+          colors[i * 3] = tmpC.r; colors[i * 3 + 1] = tmpC.g; colors[i * 3 + 2] = tmpC.b;
+        }
+      }
+      terrGeo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+      terrGeo.computeVertexNormals();
+
+      let terrainMat;
+      if (bioma === "moria") {
+        terrainMat = new THREE.MeshStandardMaterial({
+          vertexColors: true, map: sharedMoriaSlabTexSet.map, bumpMap: sharedMoriaSlabTexSet.bumpMap,
+          bumpScale: 0.095, roughnessMap: sharedMoriaSlabTexSet.roughnessMap, roughness: 0.84, metalness: 0.14
+        });
+      } else if (bioma === "isengard") {
+        terrainMat = new THREE.MeshStandardMaterial({
+          vertexColors: true, map: sharedDarkMudTexSet.map, bumpMap: sharedDarkMudTexSet.bumpMap,
+          bumpScale: 0.09, roughnessMap: sharedDarkMudTexSet.roughnessMap, roughness: 0.72, metalness: 0.06
+        });
+      } else if (bioma === "minas_tirith") {
+        terrainMat = new THREE.MeshStandardMaterial({
+          vertexColors: true, map: sharedWhiteMarbleTexSet.map, bumpMap: sharedWhiteMarbleTexSet.bumpMap,
+          bumpScale: 0.065, roughnessMap: sharedWhiteMarbleTexSet.roughnessMap, roughness: 0.62, metalness: 0.08
+        });
+      } else if (bioma === "helm") {
+        terrainMat = new THREE.MeshStandardMaterial({
+          vertexColors: true, map: sharedRuinsGroundTexSet.map, bumpMap: sharedRuinsGroundTexSet.bumpMap,
+          bumpScale: 0.085, roughnessMap: sharedRuinsGroundTexSet.roughnessMap, roughness: 0.54, metalness: 0.14
+        });
+      } else {
+        terrainMat = new THREE.MeshStandardMaterial({
+          vertexColors: true, map: sharedLavaFloorTex, bumpMap: sharedLavaBumpTex, bumpScale: 0.085, roughness: 0.88, metalness: 0.08
+        });
+      }
+      const terrainMesh = new THREE.Mesh(terrGeo, terrainMat);
+      terrainMesh.receiveShadow = true;
+      grupoEscenario.add(terrainMesh);
+
+      const stoneSets = getRuinStoneSetForLevel(level);
+      const isMarble = bioma === "minas_tirith";
+      const isWetHelm = bioma === "helm";
+      const wallMat = new THREE.MeshStandardMaterial({
+        map: isMarble ? sharedWhiteMarbleTexSet.map : stoneSets.wall.map,
+        bumpMap: isMarble ? sharedWhiteMarbleTexSet.bumpMap : stoneSets.wall.bumpMap,
+        bumpScale: isMarble ? 0.06 : 0.085,
+        roughnessMap: isMarble ? sharedWhiteMarbleTexSet.roughnessMap : stoneSets.wall.roughnessMap,
+        roughness: isWetHelm ? 0.56 : (isMarble ? 0.58 : 0.88),
+        metalness: isWetHelm ? 0.14 : 0.08
+      });
+      const trimMat = new THREE.MeshStandardMaterial({
+        map: isMarble ? sharedWhiteMarbleTexSet.map : stoneSets.block.map,
+        bumpMap: isMarble ? sharedWhiteMarbleTexSet.bumpMap : stoneSets.block.bumpMap,
+        bumpScale: isMarble ? 0.05 : 0.075,
+        roughnessMap: isMarble ? sharedWhiteMarbleTexSet.roughnessMap : stoneSets.block.roughnessMap,
+        roughness: isWetHelm ? 0.52 : (isMarble ? 0.52 : 0.82),
+        metalness: isWetHelm ? 0.16 : 0.10
+      });
+      const sceneryMat = new THREE.MeshStandardMaterial({
+        color: level.rockHex, bumpMap: stoneSets.block.bumpMap, bumpScale: 0.035,
+        roughnessMap: stoneSets.block.roughnessMap, roughness: isWetHelm ? 0.65 : 0.90, metalness: 0.06, flatShading: true
+      });
+      const darkCliffMat = new THREE.MeshStandardMaterial({
+        color: new THREE.Color(level.rockHex).multiplyScalar(isMarble ? 0.82 : 0.72),
+        bumpMap: stoneSets.block.bumpMap, bumpScale: 0.035, roughness: 0.92, metalness: 0.05, flatShading: true
+      });
+      const mossyCapMat = new THREE.MeshStandardMaterial({
+        color: level.rockHex, roughness: 0.88, metalness: 0.04, flatShading: true
+      });
+      const woodPlankMat = sharedWoodPlankMat;
+      const darkIronMat = makeMat(0x20232a, 0.36, 0.82);
+      const obsidianMat = makeMat(0x111318, 0.22, 0.78);
+      const outerFlameMat = makeMat(0xff7b1a, 0.2, 0, 0xff5500, 2.2);
+      const innerFlameMat = makeMat(0xfff3b0, 0.1, 0, 0xffd166, 2.7);
+      const lavaGlowMat = makeMat(0xff4d00, 0.22, 0.05, 0xff3800, 2.8);
+
+      const roadCenterAtZ = (z) => {
+        const pinch1 = Math.min(1, Math.abs(z - 32) / 9.5);
+        const pinch2 = Math.min(1, Math.abs(z + 26) / 9.5);
+        return Math.sin(z * 0.05) * 2.4 * pinch1 * pinch2;
+      };
+
+      // Calzada central conectando Sala 1 -> Sala 2 -> Sala 3
+      if (bioma === "isengard" || bioma === "minas_tirith" || bioma === "helm") {
+        const roadLen = 142;
+        const roadGeo = new THREE.PlaneGeometry(6.2, roadLen, 16, 160);
+        roadGeo.rotateX(-Math.PI / 2);
+        const rPos = roadGeo.attributes.position;
+        for (let i = 0; i < rPos.count; i++) {
+          const lx = rPos.getX(i), lz = rPos.getZ(i) - 3;
+          const wx = lx + roadCenterAtZ(lz);
+          rPos.setXYZ(i, wx, getTerrainHeight3D(wx, lz) + 0.024, lz);
+        }
+        roadGeo.computeVertexNormals();
+        const useStone = bioma === "minas_tirith" || bioma === "helm";
+        const roadTex = isMarble ? sharedWhiteMarbleTexSet : (useStone ? stoneSets.block : sharedDirtRoadTexSet);
+        const roadMat = new THREE.MeshStandardMaterial({
+          map: roadTex.map,
+          bumpMap: roadTex.bumpMap,
+          bumpScale: 0.08,
+          roughnessMap: roadTex.roughnessMap,
+          alphaMap: sharedDirtRoadTexSet.alphaMap,
+          transparent: true,
+          depthWrite: false,
+          roughness: isWetHelm ? 0.50 : (isMarble ? 0.56 : 0.88),
+          metalness: isWetHelm ? 0.14 : 0.04,
+          polygonOffset: true,
+          polygonOffsetFactor: -1
+        });
+        const roadMesh = new THREE.Mesh(roadGeo, roadMat);
+        roadMesh.renderOrder = 1;
+        roadMesh.receiveShadow = true;
+        grupoEscenario.add(roadMesh);
+      }
+
+      // 2. PLANO DE LAVA INCANDESCENTE EN MORDOR (Nivel 5)
+      if (biomeHasFluidPlane(bioma)) {
+        const lavaPlaneMat = new THREE.MeshStandardMaterial({
+          color: 0xe63900,
+          bumpMap: sharedWaterBumpTex,
+          bumpScale: 0.05,
+          roughness: 0.30,
+          metalness: 0.12,
+          transparent: true,
+          depthWrite: false,
+          opacity: 0.94,
+          emissive: 0xff3b00,
+          emissiveIntensity: 1.05
+        });
+        const lavaMesh = new THREE.Mesh(new THREE.PlaneGeometry(W3 + 60, H3 + 60), lavaPlaneMat);
+        lavaMesh.rotation.x = -Math.PI / 2;
+        lavaMesh.position.y = WATER_Y;
+        lavaMesh.renderOrder = 2;
+        grupoEscenario.add(lavaMesh);
+      }
+
+      // Helper para registrar muros físicos y barreras entre salas
+      const pushCollider3D = (minWX, minWZ, maxWX, maxWZ, h3D = 15, extra = {}) => {
+        if (!room || !room.biomeColliders) return;
+        const x1 = to2DX(Math.min(minWX, maxWX));
+        const x2 = to2DX(Math.max(minWX, maxWX));
+        const y1 = to2DY(Math.min(minWZ, maxWZ));
+        const y2 = to2DY(Math.max(minWZ, maxWZ));
+        room.biomeColliders.push({
+          x: x1, y: y1, w: Math.max(8, x2 - x1), h: Math.max(8, y2 - y1),
+          h3D, baseY: -2.0, ...extra
+        });
+      };
+
+      const buildStandingTorch3D = (tx, tz, phase = 0, colHex = 0xff8426) => {
+        const ty = getTerrainHeight3D(tx, tz);
+        addCyl(grupoEscenario, 0.24, 0.36, 1.35, tx, ty + 0.5, tz, wallMat, 8);
+        addCyl(grupoEscenario, 0.07, 0.09, 1.5, tx, ty + 1.8, tz, darkIronMat, 7);
+        addCyl(grupoEscenario, 0.28, 0.15, 0.3, tx, ty + 2.55, tz, darkIronMat, 8);
+        addCyl(grupoEscenario, 0.04, 0.25, 0.75, tx, ty + 2.95, tz, outerFlameMat, 7);
+        addCyl(grupoEscenario, 0.02, 0.14, 0.52, tx, ty + 2.9, tz, innerFlameMat, 6);
+        addBiomePointLight(tx, ty + 3.15, tz, colHex, 5.0, 26, phase);
+      };
+
+      const buildDwarvenBrazier3D = (bx, bz, phase = 0) => {
+        const by = getTerrainHeight3D(bx, bz);
+        addBox(grupoEscenario, 1.25, 0.95, 1.25, bx, by + 0.35, bz, wallMat);
+        addCyl(grupoEscenario, 0.76, 0.44, 0.58, bx, by + 1.08, bz, darkIronMat, 8);
+        addCyl(grupoEscenario, 0.09, 0.58, 1.5, bx, by + 1.95, bz, outerFlameMat, 8);
+        addCyl(grupoEscenario, 0.04, 0.34, 1.08, bx, by + 1.85, bz, innerFlameMat, 7);
+        addBiomePointLight(bx, by + 2.6, bz, 0xff771f, 6.2, 34, phase);
+      };
+
+      const buildPortcullisGrate = (width, height) => {
+        const pGrp = new THREE.Group();
+        const barCount = 7;
+        for (let b = 0; b < barCount; b++) {
+          const bx = -width * 0.44 + (b / (barCount - 1)) * (width * 0.88);
+          addCyl(pGrp, 0.085, 0.085, height, bx, height * 0.5, 0, darkIronMat, 6);
+          addCyl(pGrp, 0.02, 0.13, 0.35, bx, 0.22, 0, darkIronMat, 6);
+        }
+        for (const hy of [height * 0.25, height * 0.55, height * 0.85]) {
+          addBox(pGrp, width * 0.94, 0.16, 0.20, 0, hy, 0, darkIronMat);
+        }
+        return pGrp;
+      };
+
+      // =======================================================================
+      // ESTRUCTURA EN 3 SALAS BLOQUEADAS ("PASA PANTALLAS": SALA 1 -> SALA 2 -> SALA 3)
+      // =======================================================================
+      const isWalledFortress = bioma === "minas_tirith" || bioma === "helm";
+      const isMoria = bioma === "moria";
+
+      // 1. Cierre exterior de SALA 1 (Vanguardia: wz ∈ [33, 73], wx ∈ [-24, 24])
+      pushCollider3D(-32, 72.5, 32, 82, 16);
+      pushCollider3D(-36, 32.5, -24.0, 74, 16);
+      pushCollider3D(24.0, 32.5, 36, 74, 16);
+
+      for (let i = 0; i <= 10; i++) {
+        const sx = -24 + i * 4.8;
+        if (isWalledFortress) {
+          addBox(grupoEscenario, 5.0, 6.2 + (i % 2) * 1.1, 2.8, sx, 2.6, 73.8, wallMat);
+        } else if (isMoria) {
+          addBox(grupoEscenario, 5.2, 26, 3.4, sx, 12, 74.0, darkCliffMat);
+        } else {
+          addLowPolyIco(grupoEscenario, 4.4 + (i % 3) * 0.9, sx, 2.8, 74.2 + (i % 2) * 1.2, i % 2 === 0 ? sceneryMat : darkCliffMat, i * 19 + 3, 1, 0.26, 1.2, 1.15, 0.95, true);
+        }
+      }
+      for (const side of [-1, 1]) {
+        for (let z = 36; z <= 72; z += 5.2) {
+          const wx = side * 25.4;
+          if (isWalledFortress) {
+            addBox(grupoEscenario, 2.8, 5.8 + (Math.abs(Math.round(z)) % 2) * 1.2, 5.4, wx, 2.4, z, z % 2 === 0 ? wallMat : trimMat);
+          } else if (isMoria) {
+            addBox(grupoEscenario, 3.6, 26, 5.6, wx, 12, z, darkCliffMat);
+          } else {
+            addLowPolyIco(grupoEscenario, 4.3, wx + side * 0.8, 2.6, z, z % 2 === 0 ? darkCliffMat : sceneryMat, Math.round(z * 13) + side, 1, 0.28, 1.0, 1.2, 1.25, true);
+          }
+        }
+      }
+
+      // 2. BARRERA ENTRE SALA 1 Y SALA 2 (wz = 32): Arco + Rastrillo de Hierro + Niebla Roja/Oscura sólida hasta derrotar a los enemigos de Sala 1
+      pushCollider3D(-78, 30.3, -4.6, 33.7, 16);
+      pushCollider3D(4.6, 30.3, 78, 33.7, 16);
+      if (!room || !room.room1Cleared) {
+        pushCollider3D(-4.7, 31.1, 4.7, 32.9, 15, { isRoom1Barrier: true });
+      }
+      {
+        const archY = getTerrainHeight3D(0, 32);
+        for (const side of [-1, 1]) {
+          for (let d = 6.8; d <= 30; d += 4.6) {
+            const wx = side * d;
+            const wy = getTerrainHeight3D(wx, 32);
+            if (isMoria) {
+              addBox(grupoEscenario, 4.9, 26, 3.6, wx, 12, 32, wallMat);
+            } else if (isWalledFortress) {
+              const wh = 6.2 + (Math.round(d) % 2) * 1.1;
+              addBox(grupoEscenario, 4.8, wh + 2, 3.0, wx, wy + wh * 0.5 - 0.6, 32, wallMat);
+              addBox(grupoEscenario, 1.8, 1.2, 3.2, wx, wy + wh + 0.5, 32, trimMat);
+            } else {
+              addLowPolyIco(grupoEscenario, 4.2, wx, wy + 2.5, 32 + (Math.round(d) % 2) * 0.8, d < 12 ? sceneryMat : darkCliffMat, Math.round(d * 29), 1, 0.27, 1.15, 1.32, 0.92, true);
+            }
+          }
+        }
+        const archH = isMoria ? 9.5 : 7.4;
+        addBox(grupoEscenario, 2.2, archH + 1.5, 3.0, -5.5, archY + archH * 0.5 - 0.5, 32, trimMat);
+        addBox(grupoEscenario, 2.2, archH + 1.5, 3.0, 5.5, archY + archH * 0.5 - 0.5, 32, trimMat);
+        addBox(grupoEscenario, 13.4, 1.7, 3.2, 0, archY + archH + 0.5, 32, wallMat);
+        addBox(grupoEscenario, 9.6, 0.85, 3.4, 0, archY + archH + 1.6, 32, trimMat);
+        if (isMoria) {
+          addBox(grupoEscenario, 14.0, 14.5, 3.2, 0, archY + archH + 8.5, 32, wallMat);
+          buildDwarvenBrazier3D(-6.2, 35.2, 0.5);
+          buildDwarvenBrazier3D(6.2, 35.2, 2.1);
+        } else {
+          buildStandingTorch3D(-5.8, 35.0, 0.6);
+          buildStandingTorch3D(5.8, 35.0, 2.3);
+        }
+
+        // Rastrillo + Niebla Roja/Oscura que sella la Sala 1 mientras queden enemigos vivos
+        state.roomGate1Mesh = new THREE.Group();
+        state.roomGate1Mesh.position.set(0, archY, 32);
+        state.roomGate1Mesh.add(buildPortcullisGrate(8.8, archH - 0.3));
+
+        const redFogFront = new THREE.Mesh(
+          new THREE.PlaneGeometry(8.9, archH - 0.2),
+          new THREE.MeshBasicMaterial({
+            color: 0x991b1b,
+            map: sharedFogGateTex,
+            transparent: true,
+            opacity: 0.72,
+            side: THREE.DoubleSide,
+            depthWrite: false
+          })
+        );
+        redFogFront.position.set(0, (archH - 0.2) * 0.5, 0.14);
+        redFogFront.renderOrder = 4;
+        state.roomGate1Mesh.add(redFogFront);
+
+        const redFogGlow = new THREE.Mesh(
+          new THREE.PlaneGeometry(8.9, archH - 0.2),
+          new THREE.MeshBasicMaterial({
+            color: 0xff3b24,
+            map: sharedFogGateTex,
+            transparent: true,
+            opacity: 0.34,
+            blending: THREE.AdditiveBlending,
+            side: THREE.DoubleSide,
+            depthWrite: false
+          })
+        );
+        redFogGlow.position.set(0, (archH - 0.2) * 0.5, -0.14);
+        redFogGlow.renderOrder = 4;
+        state.roomGate1Mesh.add(redFogGlow);
+
+        const gate1Sill = new THREE.Mesh(
+          new THREE.BoxGeometry(8.8, 0.14, 0.85),
+          makeMat(0x8c1d18, 0.3, 0.3, 0xd92b1e, 1.8)
+        );
+        gate1Sill.position.y = 0.07;
+        state.roomGate1Mesh.add(gate1Sill);
+
+        state.roomGate1Mesh.visible = !(room && room.room1Cleared);
+        grupoEscenario.add(state.roomGate1Mesh);
+      }
+
+      // 3. Cierre lateral de SALA 2 (Emboscada: wz ∈ [-25, 31], wx ∈ [-27, 27])
+      pushCollider3D(-38, -26, -27.2, 31.5, 16);
+      pushCollider3D(27.2, -26, 38, 31.5, 16);
+      for (const side of [-1, 1]) {
+        for (let z = -22; z <= 28; z += 5.4) {
+          const wx = side * 28.6;
+          const wy = getTerrainHeight3D(wx, z);
+          if (isMoria) {
+            addBox(grupoEscenario, 3.8, 26, 5.8, wx, 12, z, darkCliffMat);
+          } else if (isWalledFortress) {
+            const wh = 6.0 + (Math.abs(Math.round(z)) % 2) * 1.4;
+            addBox(grupoEscenario, 2.8, wh + 2, 5.5, wx, wy + wh * 0.5 - 0.6, z, z % 2 === 0 ? wallMat : trimMat);
+          } else {
+            addLowPolyIco(grupoEscenario, 4.5, wx + side * 0.9, wy + 2.5, z, Math.round(z) % 2 === 0 ? sceneryMat : darkCliffMat, Math.round((z + 50) * 17) + side, 1, 0.28, 1.0, 1.25, 1.25, true);
+          }
+        }
+      }
+
+      // 4. BARRERA ENTRE SALA 2 Y SALA 3 (wz = -26): Puerta de Niebla (Roja/Rastrillo mientras haya enemigos en Sala 2 -> Dorada al despejar Sala 2)
+      pushCollider3D(-78, -27.7, -4.0, -24.3, 17);
+      pushCollider3D(4.0, -27.7, 78, -24.3, 17);
+      if (!room || !room.bossDefeated) {
+        pushCollider3D(-4.2, -26.7, 4.2, -25.3, 15, { isFogGate: true });
+      }
+      {
+        const gateY = getTerrainHeight3D(0, -26);
+        for (const side of [-1, 1]) {
+          for (let d = 6.2; d <= 30; d += 4.6) {
+            const wx = side * d;
+            const wy = getTerrainHeight3D(wx, -26);
+            if (isMoria) {
+              addBox(grupoEscenario, 4.9, 26, 3.8, wx, 12, -26, wallMat);
+            } else if (isWalledFortress) {
+              const wh = 6.8 + (Math.round(d) % 2) * 1.3;
+              addBox(grupoEscenario, 4.8, wh + 2, 3.2, wx, wy + wh * 0.5 - 0.6, -26, wallMat);
+              addBox(grupoEscenario, 1.8, 1.2, 3.3, wx, wy + wh + 0.5, -26, trimMat);
+            } else {
+              addLowPolyIco(grupoEscenario, 4.4, wx, wy + 2.9, -26, d < 12 ? sceneryMat : darkCliffMat, Math.round(d * 41) + 7, 1, 0.26, 1.15, 1.42, 0.92, true);
+            }
+          }
+        }
+        const pH = isMoria ? 10.2 : 8.2;
+        addBox(grupoEscenario, 2.4, pH + 1.6, 3.6, -5.0, gateY + pH * 0.5 - 0.5, -26, trimMat);
+        addBox(grupoEscenario, 2.4, pH + 1.6, 3.6, 5.0, gateY + pH * 0.5 - 0.5, -26, trimMat);
+        addBox(grupoEscenario, 12.6, 1.9, 3.8, 0, gateY + pH + 0.6, -26, wallMat);
+        addBox(grupoEscenario, 8.8, 1.0, 4.0, 0, gateY + pH + 1.9, -26, trimMat);
+        if (isMoria) {
+          addBox(grupoEscenario, 13.0, 14, 3.6, 0, gateY + pH + 8.2, -26, wallMat);
+          buildDwarvenBrazier3D(-5.6, -22.6, 1.1);
+          buildDwarvenBrazier3D(5.6, -22.6, 2.9);
+        } else {
+          buildStandingTorch3D(-5.4, -22.8, 1.1, 0xff9429);
+          buildStandingTorch3D(5.4, -22.8, 2.9, 0xff9429);
+        }
+
+        state.roomFogGateMesh = new THREE.Group();
+        state.roomFogGateMesh.position.set(0, gateY, -26);
+
+        const portcullis = buildPortcullisGrate(7.6, pH - 0.3);
+        state.roomFogGateMesh.add(portcullis);
+
+        const fogMatFront = new THREE.MeshBasicMaterial({
+          color: 0x9e1c18,
+          map: sharedFogGateTex,
+          transparent: true,
+          opacity: 0.76,
+          side: THREE.DoubleSide,
+          depthWrite: false
+        });
+        const fogMatGlow = new THREE.MeshBasicMaterial({
+          color: 0xff3b24,
+          map: sharedFogGateTex,
+          transparent: true,
+          opacity: 0.38,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+          depthWrite: false
+        });
+        const curtain1 = new THREE.Mesh(new THREE.PlaneGeometry(7.8, pH - 0.2), fogMatFront);
+        curtain1.position.set(0, (pH - 0.2) * 0.5, 0.14);
+        curtain1.renderOrder = 4;
+        state.roomFogGateMesh.add(curtain1);
+
+        const curtain2 = new THREE.Mesh(new THREE.PlaneGeometry(7.8, pH - 0.2), fogMatGlow);
+        curtain2.position.set(0, (pH - 0.2) * 0.5, -0.14);
+        curtain2.renderOrder = 4;
+        state.roomFogGateMesh.add(curtain2);
+
+        const sillMat = makeMat(0x7a1c18, 0.25, 0.3, 0xb81d13, 1.6);
+        const sill = new THREE.Mesh(new THREE.BoxGeometry(7.8, 0.12, 0.85), sillMat);
+        sill.position.set(0, 0.06, 0);
+        state.roomFogGateMesh.add(sill);
+
+        state.roomFogGateMesh.visible = !(room && room.bossDefeated);
+        state.roomFogGateMesh.userData = { fogMatFront, fogMatGlow, fogLight: null, sillMat, portcullis };
+        actualizarVisualPuertaSala3(room);
+        grupoEscenario.add(state.roomFogGateMesh);
+      }
+
+      // 5. SALA 3: ARENA DEL JEFE (wz ∈ [-76, -27])
+      if (isMoria) {
+        pushCollider3D(-34, -77, -23.5, -26.5, 22);
+        pushCollider3D(23.5, -77, 34, -26.5, 22);
+        pushCollider3D(-26, -84, 26, -75.5, 22);
+        for (const side of [-1, 1]) {
+          for (let z = -74; z <= -30; z += 5.5) {
+            addBox(grupoEscenario, 3.8, 26, 5.8, side * 25.0, 12, z, darkCliffMat);
+          }
+          const lavaTrench = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.12, 40), lavaGlowMat);
+          lavaTrench.position.set(side * 21.2, getTerrainHeight3D(side * 21.2, -52) + 0.05, -52);
+          grupoEscenario.add(lavaTrench);
+        }
+        for (let x = -22; x <= 22; x += 5.5) {
+          addBox(grupoEscenario, 5.8, 26, 3.8, x, 12, -76.8, wallMat);
+        }
+        for (const [bx, bz] of [[-12, -38], [12, -38], [-12, -52], [12, -52], [-12, -66], [12, -66]]) {
+          buildDwarvenBrazier3D(bx, bz, bx + bz);
+        }
+      } else {
+        const arenaCX = 0, arenaCZ = -51.5, arenaR = 24.2;
+        const segs = 20;
+        for (let s = 0; s < segs; s++) {
+          const ang = (s / segs) * Math.PI * 2;
+          const rx = arenaCX + Math.sin(ang) * arenaR;
+          const rz = arenaCZ + Math.cos(ang) * arenaR;
+          if (rz > -29.2 && Math.abs(rx) < 6.4) continue;
+          const ry = getTerrainHeight3D(rx, rz);
+          pushCollider3D(rx - 3.6, rz - 3.6, rx + 3.6, rz + 3.6, 16);
+
+          if (isWalledFortress) {
+            const wh = 5.4 + (s % 2) * 1.6;
+            const pillar = addBox(grupoEscenario, 4.5, wh + 2, 2.6, rx, ry + wh * 0.5 - 0.5, rz, s % 2 === 0 ? wallMat : trimMat);
+            pillar.rotation.y = ang;
+            if (s % 2 === 0) {
+              const tx = arenaCX + Math.sin(ang) * (arenaR - 2.6);
+              const tz = arenaCZ + Math.cos(ang) * (arenaR - 2.6);
+              buildStandingTorch3D(tx, tz, s * 1.1);
+            }
+          } else {
+            addLowPolyIco(grupoEscenario, 4.3, rx, ry + 2.6, rz, s % 2 === 0 ? sceneryMat : darkCliffMat, s * 31 + 9, 1, 0.26, 1.15, 1.35, 1.05, true);
+            if (s % 2 === 0) {
+              const mx = arenaCX + Math.sin(ang) * (arenaR - 2.8);
+              const mz = arenaCZ + Math.cos(ang) * (arenaR - 2.8);
+              const my = getTerrainHeight3D(mx, mz);
+              addCyl(grupoEscenario, 0.55, 0.78, 5.2, mx, my + 2.4, mz, bioma === "isengard" ? obsidianMat : trimMat, 7);
+            }
+          }
+        }
+      }
+
+      // Estrado rúnico central de la Arena del Jefe
+      {
+        const bmx = 0, bmz = -51.5;
+        const bmy = getTerrainHeight3D(bmx, bmz);
+        state.roomBossMarkerMesh = new THREE.Group();
+        state.roomBossMarkerMesh.position.set(bmx, bmy, bmz);
+
+        addCyl(state.roomBossMarkerMesh, 3.1, 3.5, 0.28, 0, 0.14, 0, trimMat, 16);
+        const outerRune = new THREE.Mesh(
+          new THREE.RingGeometry(2.35, 2.75, 32),
+          new THREE.MeshBasicMaterial({ color: 0xffb703, side: THREE.DoubleSide, transparent: true, opacity: 0.82, depthWrite: false })
+        );
+        outerRune.rotation.x = -Math.PI / 2;
+        outerRune.position.y = 0.30;
+        state.roomBossMarkerMesh.add(outerRune);
+
+        const innerRune = new THREE.Mesh(
+          new THREE.RingGeometry(1.15, 1.42, 24),
+          new THREE.MeshBasicMaterial({ color: 0xff5c4d, side: THREE.DoubleSide, transparent: true, opacity: 0.78, depthWrite: false })
+        );
+        innerRune.rotation.x = -Math.PI / 2;
+        innerRune.position.y = 0.31;
+        state.roomBossMarkerMesh.add(innerRune);
+
+        const emblem = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.62, 0),
+          makeMat(0xffd166, 0.18, 0.5, 0xff5400, 1.8)
+        );
+        emblem.position.y = 1.65;
+        state.roomBossMarkerMesh.add(emblem);
+
+        state.roomBossMarkerMesh.userData = { emblem, outerRune, innerRune };
+        grupoEscenario.add(state.roomBossMarkerMesh);
+      }
+
+      // Cierre perimetral lejano de montañas/roca (deja despejado el horizonte norte para ver Orthanc, la Ciudadela o el Ojo de Sauron)
+      for (let i = 0; i < 48; i++) {
+        const ang = (i / 48) * Math.PI * 2;
+        const rx = Math.cos(ang) * (W3 * 0.515 + (i % 3) * 3.2);
+        const rz = Math.sin(ang) * (H3 * 0.515 + ((i + 1) % 3) * 3.2);
+        if (!isMoria && rz < -78 && Math.abs(rx) < 34) continue;
+        const rad = isMoria ? (7.8 + (i % 3) * 1.6) : (5.6 + (i % 4) * 1.35);
+        const sy = isMoria ? (2.3 + (i % 3) * 0.45) : (1.1 + (i % 3) * 0.38);
+        const rockMat = i % 2 === 0 ? sceneryMat : darkCliffMat;
+        const crag = addLowPolyIco(grupoEscenario, rad, rx, rad * sy * 0.42, rz, rockMat, i * 17 + level.id, 1, 0.28, 1.15, sy, 0.95, true);
+        crag.rotation.y = i * 0.73;
+      }
+
+      const structures3D = [];
+      for (const st of (room.platforms || []).concat(room.obstacles || [], room.crates || [])) {
+        structures3D.push({
+          x: to3DX(st.x + st.w / 2),
+          z: to3DZ(st.y + st.h / 2),
+          rx: (st.w * S) * 0.5 + 1.8,
+          rz: (st.h * S) * 0.5 + 1.8
+        });
+      }
+      const overlapsStructure3D = (wx, wz, extraPad = 0) => {
+        if (Math.hypot(wx, wz - 58.5) < 5.2 + extraPad) return true;
+        if (Math.hypot(wx, wz - 66.0) < 4.5 + extraPad) return true;
+        if (Math.hypot(wx - 9.5, wz - 62.0) < 4.4 + extraPad) return true;
+        if (Math.abs(wz - 32) < 4.5 + extraPad) return true;
+        if (Math.abs(wz + 26) < 4.8 + extraPad) return true;
+        if (wz < -27.5 && Math.hypot(wx, wz + 51.5) < 21.5 + extraPad) return true;
+        for (const s of structures3D) {
+          if (Math.abs(wx - s.x) < s.rx + extraPad && Math.abs(wz - s.z) < s.rz + extraPad) return true;
+        }
+        return false;
+      };
+
+      // =======================================================================
+      // AMBIENTACIÓN MONUMENTAL EXCLUSIVA DE CADA UNO DE LOS 5 NIVELES
+      // =======================================================================
+      if (bioma === "moria") {
+        // --- NIVEL 1: MINAS DE MORIA (Subterráneo oscuro, filas de enormes pilares enanos, cristales y braseros) ---
+        const moriaPillarMat = trimMat;
+        const moriaBaseMat = wallMat;
+        const mithrilCrystalMat = new THREE.MeshStandardMaterial({
+          color: 0x74c0fc, roughness: 0.18, metalness: 0.35, emissive: 0x339af0, emissiveIntensity: 1.85, flatShading: true
+        });
+        const amberCrystalMat = new THREE.MeshStandardMaterial({
+          color: 0xffb74d, roughness: 0.2, metalness: 0.25, emissive: 0xff6d00, emissiveIntensity: 1.9, flatShading: true
+        });
+
+        const buildMoriaColossusPillar = (px, pz) => {
+          const py = getTerrainHeight3D(px, pz);
+          addBox(grupoEscenario, 3.2, 1.4, 3.2, px, py + 0.4, pz, moriaBaseMat);
+          addBox(grupoEscenario, 2.5, 1.1, 2.5, px, py + 1.45, pz, moriaPillarMat);
+          addCyl(grupoEscenario, 1.05, 1.22, 21, px, py + 12.0, pz, moriaPillarMat, 8);
+          addBox(grupoEscenario, 2.45, 0.55, 2.45, px, py + 7.5, pz, darkIronMat);
+          addBox(grupoEscenario, 2.45, 0.55, 2.45, px, py + 15.0, pz, darkIronMat);
+          addCyl(grupoEscenario, 2.4, 1.15, 2.4, px, py + 22.8, pz, moriaBaseMat, 4);
+          pushCollider3D(px - 1.55, pz - 1.55, px + 1.55, pz + 1.55, 22);
+        };
+
+        for (const pz of [62, 46]) {
+          for (const px of [-13.5, 13.5]) buildMoriaColossusPillar(px, pz);
+          addBox(grupoEscenario, 52, 1.8, 2.4, 0, 24.4, pz, moriaBaseMat);
+        }
+        for (const pz of [20, 6, -10]) {
+          for (const px of [-20.5, -9.8, 9.8, 20.5]) {
+            if (!overlapsStructure3D(px, pz, 0.5)) buildMoriaColossusPillar(px, pz);
+          }
+          addBox(grupoEscenario, 58, 1.8, 2.5, 0, 24.4, pz, moriaBaseMat);
+        }
+        for (const pz of [-36, -51.5, -66]) {
+          for (const px of [-16.8, 16.8]) buildMoriaColossusPillar(px, pz);
+          addBox(grupoEscenario, 52, 1.8, 2.6, 0, 24.4, pz, moriaBaseMat);
+        }
+
+        const ceilingGeo = new THREE.PlaneGeometry(W3 + 40, H3 + 40, 20, 20);
+        ceilingGeo.rotateX(Math.PI / 2);
+        const ceilingMesh = new THREE.Mesh(ceilingGeo, darkCliffMat);
+        ceilingMesh.position.y = 25.5;
+        grupoEscenario.add(ceilingMesh);
+
+        const lavaCracks = [
+          [-8.5, 52, 0.16, 10], [8.5, 42, -0.14, 10],
+          [-6.2, 22, -0.18, 12], [6.4, 12, 0.18, 12],
+          [-6.2, -2, 0.15, 12], [6.4, -15, -0.16, 12]
+        ];
+        for (let c = 0; c < lavaCracks.length; c++) {
+          const [lx, lz, ang, len] = lavaCracks[c];
+          const ly = getTerrainHeight3D(lx, lz);
+          const fissureGrp = new THREE.Group();
+          fissureGrp.position.set(lx, ly + 0.03, lz);
+          fissureGrp.rotation.y = ang;
+          fissureGrp.add(new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.06, len), darkCliffMat));
+          const core1 = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.09, len * 0.55), lavaGlowMat);
+          core1.position.set(-0.1, 0.02, -len * 0.2);
+          fissureGrp.add(core1);
+          const core2 = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.09, len * 0.52), innerFlameMat);
+          core2.position.set(0.12, 0.025, len * 0.22);
+          fissureGrp.add(core2);
+          grupoEscenario.add(fissureGrp);
+        }
+
+        for (const [bx, bz] of [[-5.5, 62], [5.5, 62], [-5.2, 18], [5.2, 18], [-5.2, -4], [5.2, -4]]) {
+          buildDwarvenBrazier3D(bx, bz, bx * 0.7 + bz * 0.3);
+        }
+
+        let cs = 4421;
+        const crand = () => { cs = (cs * 9301 + 49297) % 233280; return cs / 233280; };
+        for (let i = 0; i < 18; i++) {
+          const side = i % 2 === 0 ? -1 : 1;
+          const rz = -22 + crand() * 90;
+          const maxW = rz > 33 ? 21.5 : 24.5;
+          const rx = side * (maxW - 1.5 - crand() * 2.5);
+          if (overlapsStructure3D(rx, rz, 0.8)) continue;
+          const ry = getTerrainHeight3D(rx, rz);
+          addLowPolyIco(grupoEscenario, 1.0 + crand() * 0.7, rx, ry + 0.35, rz, darkCliffMat, i * 19, 1, 0.28, 1.2, 0.75, 1.0, true);
+          const cMat = i % 3 === 0 ? amberCrystalMat : mithrilCrystalMat;
+          for (let k = 0; k < 3; k++) {
+            const shard = addLowPolyIco(grupoEscenario, 0.34 + crand() * 0.2, rx + (k - 1) * 0.38, ry + 0.82 + k * 0.14, rz, cMat, i * 31 + k, 0, 0.18, 0.5, 2.1, 0.5);
+            shard.rotation.set((crand() - 0.5) * 0.4, crand() * Math.PI, (crand() - 0.5) * 0.4);
+          }
+        }
+      } else if (bioma === "isengard") {
+        // --- NIVEL 2: ISENGARD (Barro oscuro, fosos con resplandor de forja, andamiajes industriales y Torre Negra de Orthanc al fondo) ---
+        const orthanc = new THREE.Group();
+        orthanc.position.set(0, 0, -118);
+        addCyl(orthanc, 7.6, 11.8, 36, 0, 18, 0, obsidianMat, 8);
+        addCyl(orthanc, 5.4, 7.8, 34, 0, 52, 0, obsidianMat, 8);
+        addCyl(orthanc, 4.4, 5.5, 22, 0, 79, 0, obsidianMat, 8);
+        for (let k = 0; k < 4; k++) {
+          const ang = (k * Math.PI) / 2 + Math.PI / 4;
+          const fx = Math.cos(ang), fz = Math.sin(ang);
+          const fin = addBox(orthanc, 1.5, 84, 5.8, fx * 5.8, 42, fz * 5.8, obsidianMat);
+          fin.rotation.y = -ang + Math.PI / 2;
+          const spire = addCyl(orthanc, 0.08, 1.45, 16, fx * 3.6, 97, fz * 3.6, obsidianMat, 4);
+          spire.rotation.y = -ang;
+        }
+        addBox(orthanc, 1.6, 4.8, 1.6, 0, 48, 6.2, lavaGlowMat);
+        grupoEscenario.add(orthanc);
+
+        const buildForgePit3D = (fx, fz, pw = 6.2, pd = 8.4, phase = 0) => {
+          const fy = getTerrainHeight3D(fx, fz);
+          const pit = new THREE.Group();
+          pit.position.set(fx, fy, fz);
+          addBox(pit, pw + 0.8, 0.55, pd + 0.8, 0, 0.12, 0, darkIronMat);
+          addBox(pit, pw, 0.16, pd, 0, 0.34, 0, lavaGlowMat);
+          for (let g = -2; g <= 2; g++) {
+            addBox(pit, pw + 0.4, 0.14, 0.24, 0, 0.46, g * (pd * 0.19), darkIronMat);
+          }
+          for (const sx of [-pw * 0.48, pw * 0.48]) {
+            addCyl(pit, 0.16, 0.20, 4.6, sx, 2.3, -pd * 0.35, woodPlankMat, 6);
+          }
+          addBox(pit, pw + 1.2, 0.28, 0.34, 0, 4.5, -pd * 0.35, woodPlankMat);
+          grupoEscenario.add(pit);
+          pushCollider3D(fx - pw * 0.52, fz - pd * 0.52, fx + pw * 0.52, fz + pd * 0.52, 1.4);
+          addBiomePointLight(fx, fy + 1.6, fz, 0xff5912, 6.8, 32, phase);
+        };
+
+        for (const [fx, fz, pw, pd, ph] of [
+          [-14.0, 52.0, 5.2, 6.8, 0.4], [14.0, 52.0, 5.2, 6.8, 1.9],
+          [-15.5, 19.0, 6.2, 8.2, 0.8], [15.5, 14.0, 6.2, 8.2, 2.4],
+          [-16.5, -7.0, 6.2, 8.4, 1.5], [16.5, -13.0, 6.2, 8.4, 3.1]
+        ]) {
+          if (!overlapsStructure3D(fx, fz, 0.5)) buildForgePit3D(fx, fz, pw, pd, ph);
+        }
+
+        const stumpMat = new THREE.MeshStandardMaterial({ color: 0x2b2018, roughness: 0.94, flatShading: true });
+        for (const [sx, sz] of [[-18, 63], [19, 57], [-11, 39], [11, 39], [-21, 7], [21, 3], [-20, -18], [20, -19]]) {
+          const sy = getTerrainHeight3D(sx, sz);
+          addCyl(grupoEscenario, 0.48, 0.68, 1.05, sx, sy + 0.45, sz, stumpMat, 7);
+        }
+      } else if (bioma === "minas_tirith") {
+        // --- NIVEL 3: MINAS TIRITH (Mármol blanco, arcos derruidos, proa blanca de la Ciudadela y focos de fuego de asedio) ---
+        const citadel = new THREE.Group();
+        citadel.position.set(0, 0, -124);
+        addCyl(citadel, 26, 34, 24, 0, 12, 0, wallMat, 12);
+        addCyl(citadel, 18, 23, 22, 0, 34, -4, trimMat, 12);
+        const prow = addBox(citadel, 8, 48, 36, 0, 24, 14, wallMat);
+        prow.rotation.x = -0.12;
+        addCyl(citadel, 2.6, 3.4, 34, 0, 62, -6, wallMat, 10);
+        addCyl(citadel, 0.2, 2.8, 9, 0, 83, -6, trimMat, 10);
+        grupoEscenario.add(citadel);
+
+        const buildRuinedMarbleArch = (ax, az, rotY = 0, broken = false) => {
+          if (overlapsStructure3D(ax, az, 0.9)) return;
+          const ay = getTerrainHeight3D(ax, az);
+          const aGrp = new THREE.Group();
+          aGrp.position.set(ax, ay, az);
+          aGrp.rotation.y = rotY;
+          addCyl(aGrp, 0.58, 0.68, 5.4, -2.4, 2.6, 0, wallMat, 12);
+          addCyl(aGrp, 0.58, 0.68, broken ? 3.1 : 5.4, 2.4, broken ? 1.45 : 2.6, 0, wallMat, 12);
+          if (!broken) {
+            addBox(aGrp, 6.2, 1.15, 1.35, 0, 5.6, 0, trimMat);
+          } else {
+            const lintel = addBox(aGrp, 3.4, 1.0, 1.3, -1.3, 5.4, 0, trimMat);
+            lintel.rotation.z = -0.18;
+            const fallen = addCyl(aGrp, 0.52, 0.55, 2.5, 3.2, 0.48, 0.7, wallMat, 10);
+            fallen.rotation.set(0.2, 0.4, Math.PI / 2 - 0.1);
+          }
+          grupoEscenario.add(aGrp);
+          pushCollider3D(ax - 3.0, az - 0.85, ax - 1.7, az + 0.85, 5.5);
+          pushCollider3D(ax + 1.7, az - 0.85, ax + 3.0, az + 0.85, 4.0);
+        };
+
+        for (const [ax, az, ry, brk] of [
+          [-13.5, 53.0, 0.15, true], [13.5, 50.0, -0.18, false],
+          [-13.0, 22.0, 0.25, true], [13.5, 20.0, -0.22, true],
+          [-14.5, 4.0, 0.08, false], [14.5, 2.0, -0.12, true],
+          [-12.5, -14.0, -0.2, true], [12.5, -15.0, 0.2, false]
+        ]) {
+          buildRuinedMarbleArch(ax, az, ry, brk);
+        }
+
+        const siegeFires = [
+          [-8.5, 47.0], [8.5, 55.0],
+          [6.5, 14.5], [-15.5, 1.5], [15.5, -9.5], [-6.8, -19.0]
+        ];
+        for (let i = 0; i < siegeFires.length; i++) {
+          const [fx, fz] = siegeFires[i];
+          const fy = getTerrainHeight3D(fx, fz);
+          addLowPolyIco(grupoEscenario, 0.95, fx, fy + 0.3, fz, wallMat, i * 19 + 5, 1, 0.22, 1.3, 0.55, 1.1, true);
+          for (let l = 0; l < 3; l++) {
+            const beam = addBox(grupoEscenario, 0.24, 0.22, 1.9, fx, fy + 0.45, fz, woodPlankMat);
+            beam.rotation.set(0.22, l * 1.05, 0.15);
+          }
+          addCyl(grupoEscenario, 0.08, 0.68, 2.1, fx, fy + 1.15, fz, outerFlameMat, 9);
+          addCyl(grupoEscenario, 0.04, 0.38, 1.5, fx, fy + 1.0, fz, innerFlameMat, 8);
+          addBiomePointLight(fx, fy + 2.6, fz, 0xff8824, 6.2, 32, i * 1.6);
+        }
+      } else if (bioma === "helm") {
+        // --- NIVEL 4: ABISMO DE HELM (Noche de tormenta con lluvia ligera, relámpagos ocasionales y murallas grises) ---
+        const hornburg = new THREE.Group();
+        hornburg.position.set(0, 0, -114);
+        addBox(hornburg, 68, 22, 10, 0, 11, 0, wallMat);
+        for (let m = -30; m <= 30; m += 5) {
+          addBox(hornburg, 2.6, 3.2, 3.0, m, 23.4, 3.8, trimMat);
+        }
+        addCyl(hornburg, 5.2, 6.4, 48, 0, 24, -4, wallMat, 12);
+        addCyl(hornburg, 6.0, 5.4, 4.2, 0, 49, -4, trimMat, 12);
+        grupoEscenario.add(hornburg);
+
+        for (const side of [-1, 1]) {
+          for (let z = -20; z <= 68; z += 6.5) {
+            const wy = getTerrainHeight3D(side * 26, z);
+            addBox(grupoEscenario, 1.8, 1.9, 2.4, side * (z > 33 ? 23.8 : 27.0), wy + 6.4, z, trimMat);
+          }
+          for (const lz of [18, -4, -17]) {
+            const lx = side * 24.6;
+            const ly = getTerrainHeight3D(lx, lz);
+            const ladder = new THREE.Group();
+            ladder.position.set(lx, ly, lz);
+            ladder.rotation.z = side * 0.24;
+            addCyl(ladder, 0.09, 0.11, 8.8, 0, 4.2, -0.45, woodPlankMat, 6);
+            addCyl(ladder, 0.09, 0.11, 8.8, 0, 4.2, 0.45, woodPlankMat, 6);
+            for (let r = 1; r <= 8; r++) {
+              addBox(ladder, 0.12, 0.10, 0.96, 0, r * 0.98, 0, woodPlankMat);
+            }
+            grupoEscenario.add(ladder);
+          }
+        }
+
+        for (const [wx, wz, rotY] of [
+          [-13.0, 51.0, 0.1], [13.0, 51.0, -0.1],
+          [-13.5, 21.0, 0.18], [13.5, 19.0, -0.18],
+          [-14.0, 4.0, 0.05], [14.0, 2.0, -0.05],
+          [-12.0, -14.0, -0.15], [12.0, -14.0, 0.15]
+        ]) {
+          if (overlapsStructure3D(wx, wz, 0.9)) continue;
+          const wy = getTerrainHeight3D(wx, wz);
+          const batt = new THREE.Group();
+          batt.position.set(wx, wy, wz);
+          batt.rotation.y = rotY;
+          addBox(batt, 5.2, 2.1, 1.1, 0, 0.9, 0, wallMat);
+          addBox(batt, 1.5, 0.9, 1.2, -1.7, 2.35, 0, trimMat);
+          addBox(batt, 1.5, 0.9, 1.2, 1.7, 2.35, 0, trimMat);
+          grupoEscenario.add(batt);
+          pushCollider3D(wx - 2.6, wz - 0.75, wx + 2.6, wz + 0.75, 2.6);
+        }
+
+        for (const [tx, tz] of [[-6.5, 62], [6.5, 62], [-6.0, 20], [6.0, 12], [-6.0, -4], [6.0, -15]]) {
+          buildStandingTorch3D(tx, tz, tx + tz, 0xff9e44);
+        }
+
+        const rainDrops = 420;
+        const rainPos = new Float32Array(rainDrops * 6);
+        for (let i = 0; i < rainDrops; i++) {
+          const rx = (Math.random() - 0.5) * 52;
+          const ry = Math.random() * 20;
+          const rz = (Math.random() - 0.5) * 52;
+          const base = i * 6;
+          rainPos[base] = rx;
+          rainPos[base + 1] = ry;
+          rainPos[base + 2] = rz;
+          rainPos[base + 3] = rx - 0.22;
+          rainPos[base + 4] = ry - 1.35;
+          rainPos[base + 5] = rz + 0.12;
+        }
+        const rainGeo = new THREE.BufferGeometry();
+        rainGeo.setAttribute("position", new THREE.BufferAttribute(rainPos, 3));
+        const rainMat = new THREE.LineBasicMaterial({ color: 0xbcd8f8, transparent: true, opacity: 0.42 });
+        state.helmRainMesh = new THREE.LineSegments(rainGeo, rainMat);
+        state.helmRainMesh.frustumCulled = false;
+        grupoEscenario.add(state.helmRainMesh);
+      } else if (bioma === "mordor") {
+        // --- NIVEL 5: MORDOR (Suelo volcánico negro, lava brillante, cielo rojo y el Ojo de Sauron sobre Barad-dûr en el horizonte) ---
+        state.eyeOfSauronGroup = new THREE.Group();
+        state.eyeOfSauronGroup.position.set(0, 0, -132);
+        addCyl(state.eyeOfSauronGroup, 14, 22, 34, 0, 17, 0, obsidianMat, 8);
+        addCyl(state.eyeOfSauronGroup, 9.5, 13.5, 30, 0, 48, 0, obsidianMat, 8);
+        addCyl(state.eyeOfSauronGroup, 5.2, 8.8, 22, 0, 72, 0, obsidianMat, 8);
+        const leftHorn = addCyl(state.eyeOfSauronGroup, 0.3, 2.2, 19, -5.4, 89, 0, obsidianMat, 6);
+        leftHorn.rotation.z = 0.18;
+        const rightHorn = addCyl(state.eyeOfSauronGroup, 0.3, 2.2, 19, 5.4, 89, 0, obsidianMat, 6);
+        rightHorn.rotation.z = -0.18;
+
+        const eyePivot = new THREE.Group();
+        eyePivot.position.set(0, 92, 1.5);
+        const outerEyeGlow = new THREE.Mesh(
+          new THREE.SphereGeometry(5.6, 20, 16),
+          new THREE.MeshBasicMaterial({ color: 0xff2a00, transparent: true, opacity: 0.45, fog: false })
+        );
+        outerEyeGlow.scale.set(1.45, 0.78, 0.45);
+        eyePivot.add(outerEyeGlow);
+
+        const fieryIris = new THREE.Mesh(
+          new THREE.SphereGeometry(3.9, 20, 16),
+          new THREE.MeshBasicMaterial({ color: 0xff8800, fog: false })
+        );
+        fieryIris.scale.set(1.42, 0.72, 0.52);
+        eyePivot.add(fieryIris);
+
+        const innerCore = new THREE.Mesh(
+          new THREE.SphereGeometry(2.6, 16, 14),
+          new THREE.MeshBasicMaterial({ color: 0xffe066, fog: false })
+        );
+        innerCore.scale.set(1.25, 0.66, 0.58);
+        eyePivot.add(innerCore);
+
+        const slitPupil = new THREE.Mesh(
+          new THREE.BoxGeometry(0.62, 4.3, 3.6),
+          new THREE.MeshBasicMaterial({ color: 0x050202, fog: false })
+        );
+        eyePivot.add(slitPupil);
+
+        const gazeBeam = new THREE.Mesh(
+          new THREE.ConeGeometry(9.5, 95, 16, 1, true),
+          new THREE.MeshBasicMaterial({
+            color: 0xff3b00,
+            transparent: true,
+            opacity: 0.14,
+            blending: THREE.AdditiveBlending,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+            fog: false
+          })
+        );
+        gazeBeam.rotation.x = Math.PI / 2 + 0.42;
+        gazeBeam.position.set(0, -18, 42);
+        eyePivot.add(gazeBeam);
+
+        state.eyeOfSauronGroup.add(eyePivot);
+        state.eyeOfSauronGroup.userData = { eyePivot, outerEyeGlow };
+        grupoEscenario.add(state.eyeOfSauronGroup);
+
+        let ms = 6311;
+        const mrand = () => { ms = (ms * 9301 + 49297) % 233280; return ms / 233280; };
+        for (let i = 0; i < 22; i++) {
+          const mx = (mrand() - 0.5) * 46, mz = -22 + mrand() * 88;
+          if (Math.abs(mx) < 6.8 || (mz > 33 && Math.abs(mx) > 20) || overlapsStructure3D(mx, mz, 1.1)) continue;
+          const my = getTerrainHeight3D(mx, mz);
+          if (my < WATER_Y + 0.12) continue;
+          addLowPolyIco(grupoEscenario, 1.1 + mrand() * 0.85, mx, my + 0.45, mz, obsidianMat, i * 17, 1, 0.28, 0.85, 1.9, 0.85, true);
+          if (i % 2 === 0) addLowPolyIco(grupoEscenario, 0.46, mx + 0.55, my + 0.65, mz, lavaGlowMat, i * 29, 0, 0.2, 0.5, 1.8, 0.5);
+        }
+
+        for (const [lx, lz, ang, len] of [
+          [-8.0, 50, 0.2, 11], [8.0, 44, -0.18, 11],
+          [-8.5, 8, -0.15, 13], [8.5, -5, 0.17, 13],
+          [-10.0, -16, 0.12, 10], [10.0, -16, -0.12, 10]
+        ]) {
+          const ly = getTerrainHeight3D(lx, lz);
+          const crack = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.10, len), lavaGlowMat);
+          crack.position.set(lx, ly + 0.04, lz);
+          crack.rotation.y = ang;
+          grupoEscenario.add(crack);
+        }
+
+        for (let i = 0; i < campBonfire3D.length; i++) {
+          const bp = campBonfire3D[i], by = getTerrainHeight3D(bp.x, bp.z);
+          addCyl(grupoEscenario, 0.75, 0.48, 0.65, bp.x, by + 0.32, bp.z, obsidianMat, 8);
+          addCyl(grupoEscenario, 0.09, 0.64, 1.9, bp.x, by + 1.25, bp.z, outerFlameMat, 8);
+          addBiomePointLight(bp.x, by + 2.5, bp.z, 0xff5912, 6.4, 34, i * 1.8);
+        }
+      }
+
+      // PLATAFORMAS, RUINAS, PEÑASCOS Y ATALAYAS ESCALABLES CON CIMIENTOS PROFUNDOS
+      const obsMat = wallMat;
+      const foundDepth = 1.9;
+      let rockPlatSeed = 501;
+      for (const plat of (room.platforms || [])) {
+        const px = to3DX(plat.x + plat.w / 2), pz = to3DZ(plat.y + plat.h / 2);
+        const pw = plat.w * S, pd = plat.h * S, ph = plat.h3D;
+        const by = plat.baseY || 0;
+
+        if (plat.style === "step") {
+          for (let s = 1; s <= 3; s++) {
+            const sh = (ph * s) / 3;
+            const frac = 1 - (s - 1) * 0.24;
+            const totalH = sh + foundDepth;
+            addBox(grupoEscenario, pw * frac, totalH, pd * frac, px, by + sh - totalH / 2, pz, s === 3 ? trimMat : obsMat);
+          }
+        } else if (plat.style === "rock") {
+          rockPlatSeed += 17;
+          addLowPolyIco(grupoEscenario, 1.0, px, by + ph * 0.24, pz, sceneryMat, rockPlatSeed, 1, 0.22, pw * 0.55, ph * 0.85 + 0.65, pd * 0.55, true);
+          addLowPolyIco(grupoEscenario, 1.0, px, by + ph - 0.12, pz, mossyCapMat, rockPlatSeed + 3, 1, 0.14, pw * 0.46, 0.16, pd * 0.46, true);
+        } else if (plat.style === "wood" && bioma !== "moria") {
+          const postH = ph + foundDepth;
+          for (const [cx, cz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+            addCyl(grupoEscenario, 0.18, 0.24, postH, px + cx * pw * 0.42, by + ph - postH / 2, pz + cz * pd * 0.42, woodPlankMat, 8);
+          }
+          addBox(grupoEscenario, pw + 0.14, 0.26, pd + 0.14, px, by + ph - 0.13, pz, woodPlankMat);
+        } else {
+          const totalH = ph + foundDepth;
+          addBox(grupoEscenario, pw, totalH, pd, px, by + ph - totalH / 2, pz, obsMat);
+          addBox(grupoEscenario, pw + 0.22, 0.18, pd + 0.22, px, by + ph - 0.09, pz, trimMat);
+          if (ph >= 1.4) {
+            for (const [cx, cz] of [[-1, -1], [1, -1]]) {
+              addBox(grupoEscenario, 0.34, 0.55, 0.34, px + cx * (pw * 0.44), by + ph + 0.25, pz + cz * (pd * 0.44), trimMat);
+            }
+          }
+        }
+      }
+
+      for (const obs of room.obstacles) {
+        const ox = to3DX(obs.x + obs.w / 2), oz = to3DZ(obs.y + obs.h / 2);
+        const ow = obs.w * S, od = obs.h * S, oh = obs.h3D || 1.65;
+        const by = obs.baseY || 0;
+        const totalH = oh + foundDepth;
+        addBox(grupoEscenario, ow, totalH, od, ox, by + oh - totalH / 2, oz, obsMat);
+        addBox(grupoEscenario, ow + 0.18, 0.22, od + 0.18, ox, by + oh - 0.11, oz, trimMat);
+      }
+
+      // Cajas rompibles 3D en los campamentos
+      const crateMat = new THREE.MeshStandardMaterial({ map: woodCrateTex, roughness: 0.85, metalness: 0.05 });
+      for (const c of room.crates) {
+        const cx3 = to3DX(c.x + c.w / 2), cz3 = to3DZ(c.y + c.h / 2);
+        const hw = (c.w * S) * 0.45, hd = (c.h * S) * 0.45;
+        const minCornerY = Math.min(c.baseY || 0, getTerrainHeight3D(cx3 - hw, cz3 - hd), getTerrainHeight3D(cx3 + hw, cz3 + hd));
+        const crateH = (c.baseY || 0) + 1.25 - minCornerY;
+        const cm = addBox(grupoEscenario, c.w * S, crateH, c.h * S, cx3, minCornerY + crateH / 2, cz3, crateMat);
+        c.mesh = cm;
+        state.roomCrateMeshes.push(cm);
+      }
+
+      // Punto de Gracia 3D en Zona 1 (luz dorada en el suelo estilo Dark Souls / Elden Ring para descansar)
+      if (room.shrinePos) {
+        const sx = to3DX(room.shrinePos.x), sz = to3DZ(room.shrinePos.y);
+        const sy = getTerrainHeight3D(sx, sz);
+        state.roomShrineMesh = new THREE.Group();
+        state.roomShrineMesh.position.set(sx, sy, sz);
+
+        // Disco de luz dorada en el suelo + anillos rúnicos concéntricos
+        const floorGlow = new THREE.Mesh(
+          new THREE.CircleGeometry(1.85, 28),
+          new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false })
+        );
+        floorGlow.rotation.x = -Math.PI / 2;
+        floorGlow.position.y = 0.05;
+        state.roomShrineMesh.add(floorGlow);
+
+        const floorRing = new THREE.Mesh(
+          new THREE.RingGeometry(1.35, 1.62, 28),
+          new THREE.MeshBasicMaterial({ color: 0xfff0a8, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false })
+        );
+        floorRing.rotation.x = -Math.PI / 2;
+        floorRing.position.y = 0.06;
+        state.roomShrineMesh.add(floorRing);
+
+        addCyl(state.roomShrineMesh, 0.68, 0.95, 0.22, 0, 0.08, 0, trimMat, 12);
+        const water = addCyl(state.roomShrineMesh, 0.06, 0.34, 1.15, 0, 0.68, 0, makeMat(0xffe680, 0.12, 0.1, 0xffcc33, 2.4), 8);
+        const graceBeam = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.10, 0.52, 8.5, 12, 1, true),
+          new THREE.MeshBasicMaterial({ color: 0xffe58f, transparent: true, opacity: 0.34, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false })
+        );
+        graceBeam.position.y = 4.4;
+        state.roomShrineMesh.add(graceBeam);
+
+        state.roomShrineMesh.userData = { water, graceBeam, floorRing };
+        grupoEscenario.add(state.roomShrineMesh);
+      }
+
+      // Caballo Brego esperando al inicio si aún no ha sido reclamado
+      if (room.horsePickup && !room.horsePickup.collected) {
+        const hx = to3DX(room.horsePickup.x), hz = to3DZ(room.horsePickup.y);
+        const hy = biomeHasFluidPlane(bioma) ? Math.max(WATER_Y - 0.12, getTerrainHeight3D(hx, hz)) : getTerrainHeight3D(hx, hz);
+        state.roomHorseMesh = createBrego3D({ initialAnim: "Eating" });
+        state.roomHorseMesh.userData.keepGeo = true;
+        state.roomHorseMesh.position.set(hx, hy, hz);
+        state.roomHorseMesh.rotation.y = -0.5;
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(1.5, 1.85, 28),
+          new THREE.MeshBasicMaterial({ color: 0xffd95a, side: THREE.DoubleSide, transparent: true, opacity: 0.85, depthWrite: false })
+        );
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.y = biomeHasFluidPlane(bioma) ? Math.max(0.16, WATER_Y - hy + 0.05) : 0.16;
+        ring.renderOrder = 3;
+        state.roomHorseMesh.add(ring);
+        grupoEscenario.add(state.roomHorseMesh);
+      }
+
+      // Nueva Gracia / Portal dorado en el suelo de la Arena al derrotar al Jefe
+      const px = to3DX(room.portalPos.x), pz = to3DZ(room.portalPos.y);
+      const py = getTerrainHeight3D(px, pz);
+      state.roomPortalMesh = new THREE.Group();
+      state.roomPortalMesh.position.set(px, py, pz);
+
+      const portalDisc = new THREE.Mesh(
+        new THREE.CircleGeometry(2.15, 32),
+        new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.36, side: THREE.DoubleSide, depthWrite: false })
+      );
+      portalDisc.rotation.x = -Math.PI / 2;
+      portalDisc.position.y = 0.05;
+      state.roomPortalMesh.add(portalDisc);
+
+      const portalRing = new THREE.Mesh(
+        new THREE.TorusGeometry(1.65, 0.16, 12, 32),
+        makeMat(0xfff0a8, 0.18, 0.45, 0xffcc33, 2.0)
+      );
+      portalRing.rotation.x = Math.PI / 2;
+      portalRing.position.y = 0.16;
+      state.roomPortalMesh.add(portalRing);
+
+      const graceCore = addCyl(state.roomPortalMesh, 0.06, 0.38, 1.35, 0, 0.75, 0, makeMat(0xfff3bf, 0.1, 0.1, 0xffd43b, 2.6), 10);
+      const portalColumn = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.18, 0.72, 10, 14, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0xffe899, transparent: true, opacity: 0.36, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false })
+      );
+      portalColumn.position.y = 5.1;
+      state.roomPortalMesh.add(portalColumn);
+
+      state.roomPortalMesh.userData = { portalRing, graceCore };
+      state.roomPortalMesh.visible = Boolean(room.portalActive);
+      grupoEscenario.add(state.roomPortalMesh);
+
+      // Optimización de sombras para altos FPS: proyectan sombra SOLO los personajes principales (no props pequeños del mapa)
+      grupoEscenario.traverse((nodo) => {
+        if (nodo.isMesh && (!state.roomHorseMesh || !state.roomHorseMesh.getObjectById(nodo.id))) {
+          nodo.castShadow = false;
+        }
+      });
+    }
+
+    export function buildRoom3D() {
+      cargarBioma(getCurrentLevel());
+    }
+
