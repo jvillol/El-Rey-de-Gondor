@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { CONFIG, LEVELS, SHOP_COMPANIONS } from "./datos.js";
+import { CONFIG, NIVELES, LEVELS, SHOP_COMPANIONS } from "./datos.js";
 import {
   modelosGLBCache, gestionarModelosBajoDemandaNivel,
   cargarAragornUnicoFBX, disposeObjeto3D
