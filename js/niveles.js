@@ -201,7 +201,9 @@ import { cargarBioma, buildRoom3D } from "./biomas.js";
     export function spawnEnemyInRoomStage(room, levelData, stageNum, wx, wz, role, hp = null, name = null, campId = 1, glbKey = null, spawnMeshNow = false) {
       const o = createOrcEntity(to2DX(wx), to2DY(wz), levelData, role, hp, name, campId, glbKey);
       o.roomStage = stageNum;
+      o.z = getTerrainHeight3D(wx, wz);
       resolveObstacles(o, room);
+      o.z = getTerrainHeight2D(o.x, o.y);
       room.orcs.push(o);
       if (spawnMeshNow) {
         instanciarEnemigo3D(o);
@@ -264,11 +266,12 @@ import { cargarBioma, buildRoom3D } from "./biomas.js";
         add2(8.6, -4.5, "warrior", "Uruk-hai", 3, "uruk_hai");
         add2(0.0, -15.5, "warrior", "Uruk de Isengard", 3, "uruk");
       } else if (levelData.bioma === "minas_tirith") {
-        // Nivel 3 (Minas Tirith - Paso 2): 4 Trolls repartidos entre la Terraza Alta Oeste, Rampa Sur y Patio Este
-        add2(-12.5, 20.5, "troll", "Troll de Asedio", 2, "troll"); // Custodia la subida de la Rampa Sur
-        add2(11.5, 11.0, "troll", "Troll de Asedio", 2, "troll");  // Patio Bajo Este tras muretes tácticos
-        add2(-15.0, 2.5, "troll", "Troll de Asedio", 3, "troll");  // Terraza Alta Oeste (+2.4u)
-        add2(1.5, -14.5, "troll", "Troll de Asedio", 3, "troll");  // Confluencia Norte ante la Puerta de Niebla
+        // Nivel 3 (Minas Tirith - Paso 3): 2 Arqueros en Terraza Alta/balcón cubriendo el Patio Este + cuerpo a cuerpo abajo
+        add2(-11.5, 3.5, "archer", "Arquero de Asedio", 2, "orco");  // Balcón de la Terraza Alta Oeste (+2.4u)
+        add2(-12.5, -3.2, "archer", "Arquero de Asedio", 3, "orco"); // Flanco norte de la Terraza Alta Oeste (+2.4u)
+        add2(10.5, 12.0, "troll", "Troll de Asedio", 2, "troll");    // Patio Bajo Este junto a los muretes
+        add2(9.5, -8.5, "troll", "Troll de Asedio", 3, "troll");     // Cobertura Este norte
+        add2(0.5, -15.5, "troll", "Troll de Asedio", 3, "troll");    // Confluencia ante la Puerta de Niebla
       } else if (levelData.bioma === "helm") {
         // Nivel 4 (Abismo de Helm): 4 Olifante.glb clonados con .clone() y embestida
         add2(-6.2, 17.5, "mumakil", "Olifante de Guerra", 2, "olifante");
@@ -440,6 +443,7 @@ import { cargarBioma, buildRoom3D } from "./biomas.js";
         room1Cleared: false,
         room2Spawned: false,
         room2Cleared: false,
+        shortcutOpened: false,
         bossSpawned: false,
         // Sala 1: Punto de Gracia inicial al sur (0, 58.5) y Brego junto a la entrada (9.5, 62.0)
         horsePickup: !aragorn.hasHorse ? { x: to2DX(9.5), y: to2DY(62.0), collected: false } : null,

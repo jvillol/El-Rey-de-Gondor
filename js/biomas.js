@@ -8,10 +8,10 @@ import {
   disposeObjeto3D, liberarEscenaCompletaGPU, addContactShadow, cargarDioramaEscenarioGLB
 } from "./modelosLoader.js";
 import { createBrego3D } from "./modelosProcedurales.js";
-import { state, to2DX, to2DY, getCurrentLevel, getCurrentRoom } from "./estado.js";
+import { state, aragorn, to2DX, to2DY, getCurrentLevel, getCurrentRoom, showBanner } from "./estado.js";
 import {
   S, to3DX, to3DZ, WATER_Y, biomeHasFluidPlane, getTerrainHeight3D, getTerrainHeight2D,
-  scene, ambientLight, hemiLight, dirLight, fillLight, heroLight,
+  renderer, scene, ambientLight, hemiLight, dirLight, fillLight, heroLight,
   paintedSkyTexCache, skyDomeMat, celestialBody, celestialBodyMat, horizonRing, horizonRingMat, ambMat,
   createPaintedSkyTexture, sharedWaterBumpTex, sharedFogGateTex,
   grupoEscenario, torchLights, campBonfire3D, clearGroup,
@@ -25,6 +25,38 @@ let modeloArbolBase = null;
 let roomTreesGroup = null;
 let currentTreePlacements = [];
 let dioramaLoadToken = 0;
+let mtShortcutGateRef = null;
+
+// Interacción [E] exclusiva del atajo lateral de Minas Tirith (Paso 3 Dark Souls)
+window.addEventListener("keydown", (e) => {
+  if (e.code !== "KeyE" || e.repeat) return;
+  if (state.gameState !== "playing" || state.activeBiomeType !== "minas_tirith") return;
+  const room = getCurrentRoom();
+  if (!room || room.shortcutOpened) return;
+  const ax = to3DX(aragorn.x), az = to3DZ(aragorn.y);
+  const distGate = Math.hypot(ax - (-5.8), az - 8.7);
+  if (distGate > 5.8) return;
+
+  if (ax > -5.8) {
+    // Lado Este (Patio Bajo): cerrado desde este lado
+    showBanner("Portón cerrado", "Se abre desde el otro lado (sube por la Rampa Sur a la Terraza Alta)", 2.3);
+  } else {
+    // Lado Oeste (Terraza Alta): desbloquea el atajo
+    room.shortcutOpened = true;
+    if (room.biomeColliders) {
+      room.biomeColliders = room.biomeColliders.filter((c) => !c.isShortcutGate);
+    }
+    if (mtShortcutGateRef) {
+      if (mtShortcutGateRef.grate) mtShortcutGateRef.grate.position.y += 4.3;
+      if (mtShortcutGateRef.leverArm) mtShortcutGateRef.leverArm.rotation.z = -0.65;
+      if (mtShortcutGateRef.indicatorMat) {
+        mtShortcutGateRef.indicatorMat.color.setHex(0x63e6be);
+        mtShortcutGateRef.indicatorMat.emissive.setHex(0x40c097);
+      }
+    }
+    showBanner("Atajo desbloqueado", "Portón lateral abierto · Conexión directa entre la Terraza Alta y el Patio Este", 2.8);
+  }
+});
 
     export function poblarArbolesEnMapa() {
       if (!roomTreesGroup) return;
@@ -66,6 +98,7 @@ let dioramaLoadToken = 0;
       currentTreePlacements = [];
       state.roomCrateMeshes = [];
       state.roomDoorBars = [];
+      mtShortcutGateRef = null;
     }
 
     export function actualizarVisualPuertaSala3(room = getCurrentRoom()) {
@@ -103,6 +136,8 @@ let dioramaLoadToken = 0;
       if (room) room.biomeColliders = [];
       const bioma = level.bioma || "moria";
       state.activeBiomeType = bioma;
+      // Empujón extra de FPS en Nivel 3 (diorama 132k tris): tope 1.25x en Minas Tirith, 1.5x en el resto
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, bioma === "minas_tirith" ? 1.25 : 1.5));
 
       // Atmósfera e iluminación personalizada para los 5 niveles
       const biomeAtmos = {
@@ -978,37 +1013,122 @@ let dioramaLoadToken = 0;
         });
 
         // =====================================================================
-        // PASO 2 - ESQUELETO ESTILO DARK SOULS (2 ALTURAS + RAMPAS ANCHAS + FLANQUEO)
-        // - Ruta Oeste (Nivel Alto +2.4u): Rampa Sur (wz 27->16) -> Terraza Oeste -> Rampa Norte (wz -12->-22)
-        // - Ruta Este (Nivel Bajo): Patio con muretes tácticos y arcos para cubrirse y flanquear
+        // PASO 2 + PASO 3 - MINAS TIRITH ESTILO DARK SOULS
+        // - 2 alturas conectadas por Rampa Sur (wz 27->16) y Rampa Norte (wz -12->-22)
+        // - Portón lateral de atajo (wx=-5.8, wz=6.2..11.2): "Se abre desde el otro lado" (Terraza Alta)
+        // - Materiales diferenciados (piedra oscura en rampas/muretes vs mármol desgastado en plazas)
+        // - Detalles ligeros de asedio (estandartes de Gondor, escombros bajos, braseros emisivos)
         // =====================================================================
+        const rampStoneMat = new THREE.MeshStandardMaterial({
+          color: 0x6c717a,
+          map: ruinStoneSet.block.map,
+          bumpMap: ruinStoneSet.block.bumpMap,
+          bumpScale: 0.08,
+          roughness: 0.92,
+          metalness: 0.04
+        });
+        const coverWallMat = new THREE.MeshStandardMaterial({
+          color: 0x9aa0a8,
+          map: ruinStoneSet.wall.map,
+          bumpMap: ruinStoneSet.wall.bumpMap,
+          bumpScale: 0.06,
+          roughness: 0.88,
+          metalness: 0.05
+        });
+        const gondorBannerMat = makeMat(0x141b29, 0.85, 0.05);
+        const gondorEmblemMat = makeMat(0xe8edf5, 0.4, 0.1, 0xd8e4f5, 0.35);
+
         const addStaticStoneBox = (w, h, d, x, y, z, mat) => {
           const m = addBox(grupoEscenario, w, h, d, x, y, z, mat);
           m.castShadow = false;
           return m;
         };
 
+        // 0) Calzada de piedra más oscura sobre las rampas y escalones para legibilidad inmediata
+        for (let rz = 16.5; rz <= 26.5; rz += 2.0) {
+          const ry = getTerrainHeight3D(-14.8, rz);
+          addStaticStoneBox(16.2, 0.22, 1.95, -14.8, ry - 0.04, rz, rampStoneMat);
+        }
+        for (let rz = -21.5; rz <= -12.5; rz += 2.0) {
+          const ry = getTerrainHeight3D(-14.8, rz);
+          addStaticStoneBox(16.2, 0.22, 1.95, -14.8, ry - 0.04, rz, rampStoneMat);
+        }
+
         // 1) Muro de contención y parapetos del borde Este de la Terraza Alta Oeste (wx = -5.8)
-        // Deja un balcón abierto en wz ∈ [-1.5, 6.0] para atacar en caída o disparar desde la altura
-        for (const [zStart, zEnd] of [[6.2, 16.0], [-12.2, -1.8]]) {
+        //    - Tramo Norte (-12.2..-1.8): muro sólido con parapeto
+        //    - Balcón abierto (-1.8..6.2): mirador alto para arqueros / ataque en caída
+        //    - Portón de Atajo (6.2..11.2): reja bloqueada desde el Patio Este, se abre desde la Terraza Alta con [E]
+        //    - Tramo Sur (11.2..16.0): muro sólido con parapeto
+        for (const [zStart, zEnd] of [[-12.2, -1.8], [11.2, 16.0]]) {
           const len = zEnd - zStart;
           const zMid = (zStart + zEnd) * 0.5;
           const baseY = getTerrainHeight3D(-5.8, zMid);
-          addStaticStoneBox(1.15, 3.1, len, -5.8, baseY - 0.1, zMid, wallMat);
-          addStaticStoneBox(1.35, 0.45, len + 0.2, -5.8, baseY + 1.55, zMid, trimMat);
-          pushCollider3D(-6.45, zStart, -5.15, zEnd, 3.9);
+          addStaticStoneBox(1.2, 3.2, len, -5.8, baseY - 0.1, zMid, coverWallMat);
+          addStaticStoneBox(1.4, 0.45, len + 0.2, -5.8, baseY + 1.55, zMid, trimMat);
+          pushCollider3D(-6.45, zStart, -5.15, zEnd, 4.0);
         }
 
-        // 2) Pilastras guía en las bocas de la Rampa Sur (subida) y Rampa Norte (bajada)
-        for (const [px, pz] of [[-5.6, 26.2], [-23.5, 26.2], [-5.6, -21.2], [-23.5, -21.2]]) {
+        // Portón lateral de Atajo Dark Souls (wx = -5.8, wz = 6.2..11.2)
+        {
+          const gx = -5.8, gz = 8.7;
+          const gy = getTerrainHeight3D(gx, gz);
+          const gateOpened = Boolean(room && room.shortcutOpened);
+          // Marco de piedra oscura del portón
+          addStaticStoneBox(1.4, 4.8, 1.1, gx, gy + 2.0, 6.1, rampStoneMat);
+          addStaticStoneBox(1.4, 4.8, 1.1, gx, gy + 2.0, 11.3, rampStoneMat);
+          addStaticStoneBox(1.6, 0.9, 6.4, gx, gy + 4.5, gz, trimMat);
+
+          // Reja levadiza (rotada 90º para cerrar a lo largo del eje Z)
+          const shortcutGrate = buildPortcullisGrate(4.8, 4.1);
+          shortcutGrate.rotation.y = Math.PI / 2;
+          shortcutGrate.position.set(gx, gy - 0.1 + (gateOpened ? 4.3 : 0), gz);
+          grupoEscenario.add(shortcutGrate);
+
+          // Palanca / mecanismo en el lado Oeste (Terraza Alta: wx = -7.6, wz = 8.7)
+          const ly = getTerrainHeight3D(-7.6, gz);
+          addStaticStoneBox(0.7, 1.1, 0.7, -7.6, ly + 0.55, gz, rampStoneMat);
+          const leverArm = addCyl(grupoEscenario, 0.06, 0.08, 1.15, -7.6, ly + 1.35, gz, darkIronMat, 6);
+          leverArm.rotation.z = gateOpened ? -0.65 : 0.45;
+          leverArm.castShadow = false;
+          const indicatorMat = makeMat(
+            gateOpened ? 0x63e6be : 0xffb74d,
+            0.25, 0.3,
+            gateOpened ? 0x40c097 : 0xff8c1a,
+            1.8
+          );
+          const indOrb = addSphere(grupoEscenario, 0.22, -7.6, ly + 1.95, gz, indicatorMat, 8);
+          indOrb.castShadow = false;
+
+          mtShortcutGateRef = { grate: shortcutGrate, leverArm, indicatorMat };
+
+          if (!gateOpened) {
+            pushCollider3D(-6.5, 6.2, -5.1, 11.2, 6.5, { isShortcutGate: true });
+          }
+        }
+
+        // 2) Pilastras guía + Estandartes de Gondor en las bocas de la Rampa Sur y Rampa Norte
+        const addGondorBanner = (bx, bz, rotY = 0) => {
+          const by = getTerrainHeight3D(bx, bz);
+          const bGrp = new THREE.Group();
+          bGrp.position.set(bx, by, bz);
+          bGrp.rotation.y = rotY;
+          addCyl(bGrp, 0.06, 0.08, 4.6, 0, 2.3, 0, darkIronMat, 6).castShadow = false;
+          addBox(bGrp, 1.25, 0.08, 0.08, 0, 4.35, 0, darkIronMat).castShadow = false;
+          addBox(bGrp, 1.1, 2.2, 0.05, 0, 3.2, 0.04, gondorBannerMat).castShadow = false;
+          addBox(bGrp, 0.42, 0.78, 0.06, 0, 3.3, 0.06, gondorEmblemMat).castShadow = false;
+          grupoEscenario.add(bGrp);
+        };
+
+        for (const [px, pz, rotY] of [[-5.6, 26.2, 0], [-23.5, 26.2, 0], [-5.6, -21.2, Math.PI], [-23.5, -21.2, Math.PI]]) {
           const py = getTerrainHeight3D(px, pz);
-          addStaticStoneBox(1.35, 3.6, 1.35, px, py + 1.7, pz, trimMat);
-          addStaticStoneBox(1.65, 0.45, 1.65, px, py + 3.6, pz, wallMat);
+          addStaticStoneBox(1.35, 3.6, 1.35, px, py + 1.7, pz, rampStoneMat);
+          addStaticStoneBox(1.65, 0.45, 1.65, px, py + 3.6, pz, trimMat);
+          addGondorBanner(px + (px < -10 ? 1.2 : -1.2), pz, rotY);
         }
 
-        // 3) Coberturas tácticas (muretes bajos y parapetos en L) en el Patio Bajo Este y Terraza Oeste
+        // 3) Coberturas tácticas (muretes en piedra más oscura) en Patio Bajo Este y Terraza Oeste
         const tacticalWalls = [
-          // Patio Bajo Este (ruta de flanqueo con cobertura)
+          // Patio Bajo Este (ruta de flanqueo con cobertura contra arqueros de la Terraza Alta)
           { x: 6.5, z: 16.5, w: 4.8, d: 1.1, h: 1.85 },
           { x: 15.0, z: 7.5, w: 1.2, d: 5.4, h: 2.05 },
           { x: 7.2, z: -4.5, w: 5.2, d: 1.1, h: 1.85 },
@@ -1019,9 +1139,24 @@ let dioramaLoadToken = 0;
         ];
         for (const tw of tacticalWalls) {
           const ty = getTerrainHeight3D(tw.x, tw.z);
-          addStaticStoneBox(tw.w, tw.h, tw.d, tw.x, ty + tw.h * 0.5 - 0.1, tw.z, wallMat);
+          addStaticStoneBox(tw.w, tw.h, tw.d, tw.x, ty + tw.h * 0.5 - 0.1, tw.z, coverWallMat);
           addStaticStoneBox(tw.w + 0.2, 0.28, tw.d + 0.2, tw.x, ty + tw.h, tw.z, trimMat);
           pushCollider3D(tw.x - tw.w * 0.5, tw.z - tw.d * 0.5, tw.x + tw.w * 0.5, tw.z + tw.d * 0.5, tw.h + 0.4);
+        }
+
+        // 4) Detalles ligeros de asedio: escombros bajos + braseros emisivos puros (0 PointLight)
+        for (const [rx, rz, sc] of [
+          [3.2, 18.2, 0.7], [17.8, 12.4, 0.9], [4.5, -2.8, 0.75], [18.4, -10.5, 0.85],
+          [-19.5, 13.0, 0.8], [-19.0, -7.8, 0.75], [-9.2, 48.0, 0.8], [10.5, 44.5, 0.85]
+        ]) {
+          const ry = getTerrainHeight3D(rx, rz);
+          addLowPolyIco(grupoEscenario, sc, rx, ry + sc * 0.35, rz, rampStoneMat, Math.round(rx * 13 + rz), 1, 0.28, 1.35, 0.52, 1.15, false);
+        }
+        for (const [bx, bz] of [[-6.8, 2.2], [-6.8, -1.2], [5.8, -21.5], [-5.8, -21.5]]) {
+          const by = getTerrainHeight3D(bx, bz);
+          addCyl(grupoEscenario, 0.55, 0.38, 1.0, bx, by + 0.5, bz, rampStoneMat, 8).castShadow = false;
+          addCyl(grupoEscenario, 0.08, 0.42, 0.95, bx, by + 1.35, bz, outerFlameMat, 7).castShadow = false;
+          addCyl(grupoEscenario, 0.04, 0.22, 0.65, bx, by + 1.25, bz, innerFlameMat, 6).castShadow = false;
         }
 
         const buildRuinedMarbleArch = (ax, az, rotY = 0, broken = false) => {
