@@ -1,10 +1,10 @@
 import * as THREE from "three";
 import { CONFIG, UPGRADE_POOL } from "./datos.js";
 import { makeMat } from "./materiales.js";
-import { marcarActivoCompartido, disposeObjeto3D } from "./modelosLoader.js";
+import { marcarActivoCompartido, disposeObjeto3D, liberarInstanciaAnimada } from "./modelosLoader.js";
 import {
   S, state, aragorn, arrows, enemyArrows, allyProjectiles,
-  bossHazards, bossShockwaves, particles, effects, triggerShake
+  bossHazards, bossShockwaves, particles, effects, corpses, triggerShake
 } from "./estado.js";
 import {
   to3DX, to3DZ, WATER_Y, getTerrainHeight2D,
@@ -233,6 +233,8 @@ import {
     }
 
     export function limpiarEntidadesYEfectosConDispose() {
+      for (const c of corpses) liberarInstanciaAnimada(c.gi);
+      corpses.length = 0;
       for (let i = entityGroup.children.length - 1; i >= 0; i--) {
         const child = entityGroup.children[i];
         if (child !== aragornMesh && child !== state.companionMesh) {

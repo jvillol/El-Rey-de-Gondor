@@ -403,6 +403,141 @@ import { AJUSTES_MODELOS } from "./datos.js";
     }
 
     // =========================================================================
+    // CLIPS EXTRA ("Without Skin" de Mixamo): salto, voltereta, muerte e impacto
+    // - Se descargan UNA sola vez, se guardan en caché y se reutilizan para Aragorn y todos los enemigos
+    // - Solo se conserva el AnimationClip (la malla sobrante se libera al instante)
+    // - Cada instancia adapta el track de caderas (Hips.position) a su propio esqueleto (unidades cm/m distintas)
+    // =========================================================================
+    export const clipsExtraCache = {};
+    const RUTAS_CLIPS_EXTRA = {
+      salto: "modelos/Salto.fbx",
+      voltereta: "modelos/Voltereta.fbx",
+      morir: "modelos/Morir.fbx",           // Muerte de Aragorn
+      morirOrco: "modelos/Morir_Orco.fbx",   // Muerte de orcos / enemigos
+      golpe: "modelos/Golpe.fbx"             // Reacción de impacto de enemigos
+    };
+    const promesasClipsExtra = {};
+    const RE_HIPS_POS = /Hips\.position$/i;
+
+    export function asegurarClipsExtra(claves) {
+      return Promise.all(claves.map((k) => {
+        if (clipsExtraCache[k]) return Promise.resolve(clipsExtraCache[k]);
+        if (promesasClipsExtra[k]) return promesasClipsExtra[k];
+        const ruta = RUTAS_CLIPS_EXTRA[k];
+        if (!ruta) return Promise.resolve(null);
+        promesasClipsExtra[k] = cargarArchivo3DPromesa(ruta, "fbx")
+          .then((res) => {
+            delete promesasClipsExtra[k];
+            const base = res.animations && res.animations[0] ? res.animations[0] : null;
+            if (res.scene) liberarEscenaCompletaGPU(res.scene);
+            if (!base) {
+              console.warn(`[El Rey de Gondor] "${ruta}" no contiene ningún clip de animación.`);
+              return null;
+            }
+            const clip = base.clone();
+            clip.name = k;
+            clipsExtraCache[k] = clip;
+            console.log(`[El Rey de Gondor] Clip "${ruta}" en caché (${clip.duration.toFixed(2)}s).`);
+            return clip;
+          })
+          .catch((e) => {
+            delete promesasClipsExtra[k];
+            console.warn(`[El Rey de Gondor] No se pudo cargar el clip "${ruta}":`, e);
+            return null;
+          });
+        return promesasClipsExtra[k];
+      }));
+    }
+
+    function encontrarHuesoCaderas(raiz) {
+      let hueso = null;
+      raiz.traverse((n) => {
+        if (!hueso && n.isBone && /Hips$/i.test(n.name)) hueso = n;
+      });
+      return hueso;
+    }
+
+    // Posición "de referencia" de las caderas: la que ya usa el clip principal del personaje (ya estabilizado)
+    function obtenerRefCaderas(clipPrimario, hipsRest) {
+      const t = clipPrimario && clipPrimario.tracks.find((tr) => RE_HIPS_POS.test(tr.name));
+      if (t && t.values.length >= 3) return { x: t.values[0], y: t.values[1], z: t.values[2] };
+      return hipsRest ? { x: hipsRest.x, y: hipsRest.y, z: hipsRest.z } : null;
+    }
+
+    // Devuelve un clip con el track de caderas adaptado (comparte el resto de tracks, sin copiarlos):
+    // - X/Z siempre fijos (sin root motion)
+    // - modo "fijo": Y = referencia (la física del juego controla la altura)
+    // - modo "escalaY": Y = referencia + desplazamiento vertical del clip reescalado a las unidades del esqueleto (muerte / impacto)
+    function adaptarClipACaderas(clip, ref, restY, modo = "fijo") {
+      if (!clip || !ref) return clip;
+      const t = clip.tracks.find((tr) => RE_HIPS_POS.test(tr.name));
+      if (!t || t.values.length < 3) return clip;
+      const v = t.values;
+      const y0 = v[1];
+      const factor = (restY && Math.abs(y0) > 1e-6) ? restY / Math.abs(y0) : 1;
+      const nv = new Float32Array(v.length);
+      for (let i = 0; i < v.length; i += 3) {
+        nv[i] = ref.x;
+        nv[i + 1] = modo === "escalaY" ? ref.y + (v[i + 1] - y0) * factor : ref.y;
+        nv[i + 2] = ref.z;
+      }
+      const nuevoTrack = new THREE.VectorKeyframeTrack(t.name, t.times, nv);
+      return new THREE.AnimationClip(clip.name, clip.duration, clip.tracks.map((tr) => (tr === t ? nuevoTrack : tr)));
+    }
+
+    // --- Muerte de enemigos: reproduce Morir_Orco una sola vez y se queda clavada en el último fotograma ---
+    export function iniciarMuerteEnemigo(gi) {
+      if (!gi || !gi.mixer || !gi.hipsRest) return null;
+      const base = clipsExtraCache.morirOrco;
+      if (!base) return null;
+      const clip = adaptarClipACaderas(base, gi.hipsRef, gi.hipsRest.y, "escalaY");
+      gi.mixer.stopAllAction();
+      gi.impactoActivo = false;
+      const action = gi.mixer.clipAction(clip);
+      action.setLoop(THREE.LoopOnce, 1);
+      action.clampWhenFinished = true;
+      action.timeScale = 1.0;
+      action.reset().play();
+      return { action, duracion: clip.duration };
+    }
+
+    // --- Impacto de enemigos: mezcla Golpe.fbx sobre su animación normal mientras dura la reacción ---
+    export function activarImpactoEnemigo(gi, reiniciar = false) {
+      if (!gi || !gi.mixer || !gi.mainAction) return false;
+      if (!gi.hitAction) {
+        const base = clipsExtraCache.golpe;
+        if (!base || !gi.hipsRest) return false;
+        const clip = adaptarClipACaderas(base, gi.hipsRef, gi.hipsRest.y, "escalaY");
+        gi.hitAction = gi.mixer.clipAction(clip);
+        gi.hitAction.setLoop(THREE.LoopOnce, 1);
+        gi.hitAction.clampWhenFinished = true;
+      }
+      if (!gi.impactoActivo || reiniciar) {
+        gi.hitAction.reset();
+        gi.hitAction.timeScale = 1.7;
+        gi.hitAction.setEffectiveWeight(1);
+        gi.hitAction.play();
+        gi.mainAction.setEffectiveWeight(0);
+        gi.impactoActivo = true;
+      }
+      return true;
+    }
+
+    export function desactivarImpactoEnemigo(gi) {
+      if (!gi || !gi.impactoActivo) return;
+      gi.impactoActivo = false;
+      if (gi.hitAction) gi.hitAction.stop();
+      if (gi.mainAction) gi.mainAction.setEffectiveWeight(1);
+    }
+
+    // Libera el AnimationMixer de una instancia (cadáveres que desaparecen, cambio de nivel)
+    export function liberarInstanciaAnimada(gi) {
+      if (!gi || !gi.mixer) return;
+      gi.mixer.stopAllAction();
+      if (gi.clon) gi.mixer.uncacheRoot(gi.clon);
+    }
+
+    // =========================================================================
     // CARGA DE ARAGORN (3 ANIMACIONES FBX) Y PERSONAJES FBX / GLB BAJO DEMANDA
     // =========================================================================
     export function cargarAragornUnicoFBX() {
@@ -426,7 +561,8 @@ import { AJUSTES_MODELOS } from "./datos.js";
           return null;
         }),
         asegurarArmaCargada("espada_aragorn"),
-        asegurarArmaCargada("arco")
+        asegurarArmaCargada("arco"),
+        asegurarClipsExtra(["salto", "voltereta", "morir"])
       ]).then(([resCorrer, resEspada, resArco]) => {
         delete promesasModelos3D[clave];
         if (!resCorrer && !resEspada && !resArco) {
@@ -582,7 +718,7 @@ import { AJUSTES_MODELOS } from "./datos.js";
         if (cComp.armaIzquierda) armasRequeridas.add(cComp.armaIzquierda);
       }
 
-      const promesas = [cargarAragornUnicoFBX()];
+      const promesas = [cargarAragornUnicoFBX(), asegurarClipsExtra(["morirOrco", "golpe"])];
       for (const claveArma of armasRequeridas) {
         promesas.push(asegurarArmaCargada(claveArma));
       }
@@ -652,18 +788,48 @@ import { AJUSTES_MODELOS } from "./datos.js";
       let playClip = null;
       let mainAction = null;
       let mainClipDuration = 0;
+      let tieneClip = () => false;
+      let clipDuracion = {};
+
+      // Posición de reposo de las caderas del esqueleto clonado (antes de que ningún clip las mueva)
+      const hipsBone = encontrarHuesoCaderas(clon);
+      const hipsRest = hipsBone ? { x: hipsBone.position.x, y: hipsBone.position.y, z: hipsBone.position.z } : null;
+      let hipsRef = null;
+
       if (datos.animations && datos.animations.length > 0) {
         mixer = new THREE.AnimationMixer(clon);
         const clips = datos.animations;
 
         if (clave === "aragorn") {
-          // Prepara y calienta desde el inicio los 3 AnimationAction (correr, espada, arco) para que cambiar de arma solo haga visible + crossFadeTo
-          const actionMap = {
-            correr: (datos.clipCorrer || clips[0]) ? mixer.clipAction(datos.clipCorrer || clips[0]) : null,
-            espada: (datos.clipEspada || clips[0]) ? mixer.clipAction(datos.clipEspada || clips[0]) : null,
-            arco: (datos.clipArco || clips[0]) ? mixer.clipAction(datos.clipArco || clips[0]) : null
+          // Normaliza TODOS los clips de Aragorn (correr, espada, arco, salto, voltereta, muerte) a la misma altura de caderas
+          // que usa la animación de correr, para que al cambiar de clip nunca suba, baje ni se hunda en el eje Y.
+          const clipPrimario = datos.clipCorrer || clips[0];
+          hipsRef = obtenerRefCaderas(clipPrimario, hipsRest);
+          const restY = hipsRest ? hipsRest.y : 0;
+          const norm = (c, modo = "fijo") => (c ? adaptarClipACaderas(c, hipsRef, restY, modo) : null);
+          const crearAccion = (c, unaVez = false) => {
+            if (!c) return null;
+            const a = mixer.clipAction(c);
+            if (unaVez) {
+              a.setLoop(THREE.LoopOnce, 1);
+              a.clampWhenFinished = true;
+            }
+            return a;
           };
-          for (const k of ["espada", "arco", "correr"]) {
+          // Prepara y calienta desde el inicio todos los AnimationAction para que cambiar de arma/estado solo haga visible + crossFadeTo
+          const actionMap = {
+            correr: crearAccion(norm(clipPrimario)),
+            espada: crearAccion(norm(datos.clipEspada || clips[0])),
+            arco: crearAccion(norm(datos.clipArco || clips[0])),
+            salto: crearAccion(norm(clipsExtraCache.salto, "fijo"), true),
+            voltereta: crearAccion(norm(clipsExtraCache.voltereta, "fijo"), true),
+            morir: crearAccion(norm(clipsExtraCache.morir, "escalaY"), true)
+          };
+          tieneClip = (k) => Boolean(actionMap[k]);
+          for (const k of Object.keys(actionMap)) {
+            if (actionMap[k]) clipDuracion[k] = actionMap[k].getClip().duration;
+          }
+          for (const k of ["espada", "arco", "salto", "voltereta", "morir", "correr"]) {
             const act = actionMap[k];
             if (act) {
               act.play();
@@ -710,6 +876,7 @@ import { AJUSTES_MODELOS } from "./datos.js";
         } else {
           // Enemigos, Bosses y Compañeros .fbx: reproduce automáticamente animations[0] con AnimationMixer ya calentado
           const mainClip = clips[0];
+          hipsRef = obtenerRefCaderas(mainClip, hipsRest);
           mainClipDuration = mainClip ? (mainClip.duration || 0.9) : 0.9;
           mainAction = mixer.clipAction(mainClip);
           mainAction.play();
@@ -728,6 +895,12 @@ import { AJUSTES_MODELOS } from "./datos.js";
         mainAction,
         mainClipDuration,
         playClip,
+        tieneClip,
+        clipDuracion,
+        hipsRest,
+        hipsRef,
+        hitAction: null,
+        impactoActivo: false,
         clave,
         esArquero,
         armaDerechaObj,

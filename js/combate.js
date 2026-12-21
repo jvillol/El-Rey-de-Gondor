@@ -1,9 +1,9 @@
 import * as THREE from "three";
 import { CONFIG, NIVELES, LEVELS } from "./datos.js";
-import { disposeObjeto3D } from "./modelosLoader.js";
+import { disposeObjeto3D, iniciarMuerteEnemigo, liberarInstanciaAnimada } from "./modelosLoader.js";
 import {
   state, aragorn, keys, arrows, enemyArrows, allyProjectiles,
-  bossHazards, bossShockwaves, particles, effects,
+  bossHazards, bossShockwaves, particles, effects, corpses,
   to2DX, to2DY, getTerrainHeight3D,
   getCurrentLevel, getCurrentRoom, getSwordDamage, getSwordReach,
   getBowMaxCharge, getMoveSpeed, getDamageReduction,
@@ -76,6 +76,11 @@ import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } fr
 
       orc.hp -= finalAmt;
       orc.hitFlashTimer = 0.14;
+      // Reacción de impacto (Golpe.fbx) para enemigos normales con esqueleto animado; más larga si se rompe la postura
+      if (!orc.isBoss && orc.hp > 0 && orc.mesh && orc.mesh.userData && orc.mesh.userData.glbInst) {
+        orc.hitReactTimer = orc.staggerTimer > 0 ? 0.85 : 0.42;
+        orc.hitReactFresh = true;
+      }
       if (orc.isBoss) {
         state.bossUiComboDmg = (state.bossUiComboTimer > 0 ? state.bossUiComboDmg : 0) + finalAmt;
         state.bossUiComboTimer = 2.2;
@@ -90,7 +95,18 @@ import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } fr
       if (orc.hp <= 0) {
         const room = getCurrentRoom();
         if (state.lockedTarget === orc) state.lockedTarget = null;
-        if (orc.mesh) entityGroup.remove(orc.mesh);
+        if (orc.mesh) {
+          // Enemigos normales: animación de muerte (Morir_Orco.fbx), cuerpo en el suelo ~3.5 s y luego se libera.
+          // Jefes, Olífantes (modelo estático) o modelos sin esqueleto: desaparecen como antes.
+          const giMuerte = orc.mesh.userData && orc.mesh.userData.glbInst;
+          const muerte = (!orc.isBoss && orc.role !== "mumakil" && giMuerte && giMuerte.mixer) ? iniciarMuerteEnemigo(giMuerte) : null;
+          if (muerte) {
+            orc.mesh.rotation.x = 0;
+            corpses.push({ mesh: orc.mesh, gi: giMuerte, action: muerte.action, duracion: muerte.duracion, pausado: false, descanso: 3.5 });
+          } else {
+            entityGroup.remove(orc.mesh);
+          }
+        }
         const xpGain = orc.isBoss ? 95 : 25;
         state.orcsDefeated += 1;
         grantXp(xpGain);
@@ -1347,7 +1363,31 @@ import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } fr
       }
     }
 
+    // Cadáveres: reproduce la caída una vez, congela el AnimationMixer al terminar, deja el cuerpo ~3.5 s y lo libera (FPS altos)
+    export function updateCorpses(dt) {
+      for (let i = corpses.length - 1; i >= 0; i--) {
+        const c = corpses[i];
+        if (!c.pausado) {
+          c.gi.mixer.update(dt);
+          if (c.action.time >= c.duracion - 0.03) {
+            c.pausado = true;
+            c.action.paused = true;
+          }
+          continue;
+        }
+        c.descanso -= dt;
+        if (c.descanso < 0.8) c.mesh.position.y -= dt * 1.3; // se hunde suavemente en el suelo antes de desaparecer
+        if (c.descanso <= 0) {
+          entityGroup.remove(c.mesh);
+          liberarInstanciaAnimada(c.gi);
+          disposeObjeto3D(c.mesh);
+          corpses.splice(i, 1);
+        }
+      }
+    }
+
     export function updatePickupsAndFx(dt) {
+      updateCorpses(dt);
       const room = getCurrentRoom();
       for (let i = room.pickups.length - 1; i >= 0; i--) {
         const it = room.pickups[i];

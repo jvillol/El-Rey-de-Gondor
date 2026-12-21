@@ -121,6 +121,7 @@ export const state = {
     export const bossShockwaves = [];     // Anillos expansivos rojos/naranjas en 3D (esquivables saltando o rodando)
     export const particles = [];
     export const effects = [];
+    export const corpses = [];           // Cadáveres de enemigos con animación de muerte (se liberan tras 3-4 s)
 
     export function getCurrentLevel() { return LEVELS[state.currentLevelIndex]; }
     export function getCurrentRoom() { return state.dungeon[state.currentRoomKey]; }

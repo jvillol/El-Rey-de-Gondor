@@ -8,9 +8,30 @@ import {
   sharedWaterBumpTex, sharedFogGateTex, torchLights, campBonfire3D, aragornMesh
 } from "./escena.js";
 import { isSprintHeld } from "./controles.js";
+import { activarImpactoEnemigo, desactivarImpactoEnemigo } from "./modelosLoader.js";
 
 const _camDesiredPos = new THREE.Vector3();
 const _camDesiredLook = new THREE.Vector3();
+
+// Garantiza en CADA frame que solo se vea el arma equipada de Aragorn (espada .glb en mano derecha / arco .glb en mano izquierda).
+// Recorre una sola vez el esqueleto para registrar todos los contenedores "Arma_*" (aunque hubiera duplicados) y los fuerza cada frame.
+function aplicarArmaActivaAragorn(u) {
+  const gi = u && u.glbInst;
+  if (!gi || !gi.clon) return;
+  if (!gi._armasAragorn) {
+    const lista = [];
+    gi.clon.traverse((n) => {
+      if (!n.name || !n.name.startsWith("Arma_")) return;
+      if (/arco/i.test(n.name)) lista.push({ obj: n, tipo: "arco" });
+      else if (/espada/i.test(n.name)) lista.push({ obj: n, tipo: "espada" });
+    });
+    gi._armasAragorn = lista;
+  }
+  const arcoEquipado = aragorn.weapon === "bow";
+  for (const a of gi._armasAragorn) a.obj.visible = (a.tipo === "arco") ? arcoEquipado : !arcoEquipado;
+  if (gi.armaDerechaObj) gi.armaDerechaObj.visible = !arcoEquipado;
+  if (gi.armaIzquierdaObj) gi.armaIzquierdaObj.visible = arcoEquipado;
+}
 
     export function sync3DScene(dt = 0.016) {
       // Parpadeo orgánico de los halos aditivos de hogueras, antorchas y braseros (0 PointLights dinámicas)
@@ -279,9 +300,11 @@ const _camDesiredLook = new THREE.Vector3();
       aragornMesh.position.set(ax, aragorn.z, az);
       aragornMesh.rotation.y = Math.atan2(Math.cos(aragorn.aimAngle), Math.sin(aragorn.aimAngle));
       aragornMesh.rotation.z = aragorn.turnLean || 0;
-      aragornMesh.visible = !(aragorn.invulnTimer > 0 && aragorn.dashTimer <= 0 && Math.floor(aragorn.invulnTimer * 18) % 2 === 0);
+      aragornMesh.visible = state.gameState === "gameover" || !(aragorn.invulnTimer > 0 && aragorn.dashTimer <= 0 && Math.floor(aragorn.invulnTimer * 18) % 2 === 0);
 
-      if (aragorn.dashTimer > 0) {
+      // Si existe el clip Voltereta.fbx, él hace el giro completo (no se superpone la voltereta manual)
+      const rolloConClip = Boolean(u.glbInst && u.glbInst.tieneClip && u.glbInst.tieneClip("voltereta"));
+      if (aragorn.dashTimer > 0 && !rolloConClip) {
         // Voltereta 3D real estilo Elden Ring
         const rollP = 1 - aragorn.dashTimer / Math.max(0.05, aragorn.dashDurationCur);
         u.rider.rotation.x = rollP * Math.PI * 2;
@@ -371,10 +394,20 @@ const _camDesiredLook = new THREE.Vector3();
         if (gi.armaIzquierdaObj) gi.armaIzquierdaObj.visible = usandoArcoEquipado;
 
         if (gi.mixer && gi.playClip) {
-          if (aragorn.swordTimer > 0 || (aragorn.fbxSwordAnimTimer && aragorn.fbxSwordAnimTimer > 0)) {
+          const tiene = (k) => Boolean(gi.tieneClip && gi.tieneClip(k));
+          const muerto = state.gameState === "gameover";
+          if (muerto && tiene("morir")) {
+            gi.playClip("morir", 1.0);
+          } else if (aragorn.dashTimer > 0 && tiene("voltereta")) {
+            // La voltereta (clip largo de Mixamo) se acelera para encajar en la duración real de la esquiva
+            const durRoll = (gi.clipDuracion && gi.clipDuracion.voltereta) || 1.5;
+            gi.playClip("voltereta", Math.min(8, Math.max(1, durRoll / Math.max(0.2, aragorn.dashDurationCur || 0.26))));
+          } else if (aragorn.swordTimer > 0 || (aragorn.fbxSwordAnimTimer && aragorn.fbxSwordAnimTimer > 0)) {
             gi.playClip("espada", aragorn.isHeavyAttack ? 1.45 : 1.75);
           } else if (disparandoArcoAhora) {
             gi.playClip("arco", aragorn.isChargingBow ? 0.90 : 1.25);
+          } else if (!aragorn.grounded && tiene("salto")) {
+            gi.playClip("salto", 1.2);
           } else if (isMoving) {
             gi.playClip("correr", isSprintHeld() ? 1.28 : 1.0);
           } else {
@@ -383,6 +416,7 @@ const _camDesiredLook = new THREE.Vector3();
           gi.mixer.update(dt);
           if (disparandoArcoAhora && gi.root) gi.root.position.y = 0;
         }
+        aplicarArmaActivaAragorn(u);
       }
 
       // Acompañante 3D sobre terreno continuo (con soporte completo para legolas.glb, faramir.glb, gimli.glb y gandalf.glb)
@@ -567,7 +601,17 @@ const _camDesiredLook = new THREE.Vector3();
           const isArcherFbx = orc.role === "archer";
           const isTrollFbx = !orc.isBoss && (orc.role === "troll" || orc.role === "brute");
 
-          if (gi.mixer && gi.playClip && isArcherFbx) {
+          if (orc.hitReactTimer > 0) orc.hitReactTimer = Math.max(0, orc.hitReactTimer - dt);
+          // Reacción de impacto (Golpe.fbx) al recibir un golpe o romperse la postura: sustituye brevemente la animación normal
+          const impactoAhora = !orc.isBoss && gi.mixer && orc.hitReactTimer > 0 && activarImpactoEnemigo(gi, Boolean(orc.hitReactFresh));
+          orc.hitReactFresh = false;
+          if (!impactoAhora && gi.impactoActivo) desactivarImpactoEnemigo(gi);
+
+          if (impactoAhora) {
+            gi.mixer.update(dt);
+            gi.root.position.y = 0;
+            gi.root.rotation.set(0, 0, 0);
+          } else if (gi.mixer && gi.playClip && isArcherFbx) {
             // Arquero: postura estable de apuntado con arco (sin reproducir animación de espadazo) + retroceso al disparar
             if (gi.mainAction) {
               gi.mainAction.timeScale = 0;
@@ -638,5 +682,8 @@ const _camDesiredLook = new THREE.Vector3();
         // Inclinación visible cuando el enemigo está aturdido (Postura rota / Parry)
         orc.mesh.rotation.x = orc.staggerTimer > 0 ? 0.28 + Math.sin(state.worldTime * 22) * 0.05 : 0;
       }
+
+      // Refuerzo final del frame: nunca se ve la espada con el arco equipado (ni al revés)
+      aplicarArmaActivaAragorn(aragornMesh.userData);
     }
 
