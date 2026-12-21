@@ -462,33 +462,40 @@ import { AJUSTES_MODELOS } from "./datos.js";
       return hueso;
     }
 
-    // Posición "de referencia" de las caderas: prioriza siempre hipsRest del esqueleto real (evita desajuste cm vs m entre FBX)
+    // Posición "de referencia" de las caderas: prioriza clipPrimario (misma escala y altura que el suelo del personaje)
     function obtenerRefCaderas(clipPrimario, hipsRest) {
+      const t = clipPrimario && clipPrimario.tracks.find((tr) => RE_HIPS_POS.test(tr.name));
+      if (t && t.values.length >= 3) return { x: t.values[0], y: t.values[1], z: t.values[2] };
       if (hipsRest && Math.abs(hipsRest.y) > 1e-4) {
         return { x: hipsRest.x, y: hipsRest.y, z: hipsRest.z };
       }
-      const t = clipPrimario && clipPrimario.tracks.find((tr) => RE_HIPS_POS.test(tr.name));
-      if (t && t.values.length >= 3) return { x: t.values[0], y: t.values[1], z: t.values[2] };
       return null;
     }
 
-    // Devuelve un clip con el track de caderas adaptado (comparte el resto de tracks, sin copiarlos):
+    // Devuelve un clip con el track de caderas adaptado:
     // - X/Z siempre fijos (sin root motion)
-    // - modo "fijo": Y = referencia del esqueleto base (pies apoyados en el suelo; la física controla la altura)
-    // - modo "escalaY": Y = referencia + delta vertical reescalado y acotado para caer al suelo sin hundirse
+    // - Solo reescala si hay desajuste real de unidades (cm vs m); acota mínimo y máximo en Y
     function adaptarClipACaderas(clip, ref, restY, modo = "fijo") {
       if (!clip || !ref) return clip;
       const t = clip.tracks.find((tr) => RE_HIPS_POS.test(tr.name));
       if (!t || t.values.length < 3) return clip;
       const v = t.values;
       const y0 = v[1];
-      const baseY = (restY && Math.abs(restY) > 1e-4) ? Math.abs(restY) : Math.abs(ref.y);
-      const factor = (baseY > 1e-4 && Math.abs(y0) > 1e-4) ? (baseY / Math.abs(y0)) : 1;
-      const minY = baseY * 0.12;
+      const baseY = Math.abs(ref.y) > 1e-4 ? Math.abs(ref.y) : Math.abs(restY || 1);
+      const ratio = (baseY > 1e-4 && Math.abs(y0) > 1e-4) ? (baseY / Math.abs(y0)) : 1;
+      // Solo aplica factor si realmente cambia de cm a m (ratio < 0.1) o de m a cm (ratio > 10)
+      const factor = (ratio > 10 || ratio < 0.1) ? ratio : 1;
+      const minY = baseY * 0.15;
+      const maxY = baseY * 1.45;
       const nv = new Float32Array(v.length);
       for (let i = 0; i < v.length; i += 3) {
         nv[i] = ref.x;
-        nv[i + 1] = modo === "escalaY" ? Math.max(minY, ref.y + (v[i + 1] - y0) * factor) : ref.y;
+        if (modo === "escalaY") {
+          const yCalc = ref.y + (v[i + 1] - y0) * factor;
+          nv[i + 1] = Math.min(maxY, Math.max(minY, yCalc));
+        } else {
+          nv[i + 1] = ref.y;
+        }
         nv[i + 2] = ref.z;
       }
       const nuevoTrack = new THREE.VectorKeyframeTrack(t.name, t.times, nv);
