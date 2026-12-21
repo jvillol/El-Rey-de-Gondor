@@ -402,19 +402,23 @@ function aplicarArmaActivaAragorn(u) {
             // La voltereta (clip largo de Mixamo) se acelera para encajar en la duración real de la esquiva
             const durRoll = (gi.clipDuracion && gi.clipDuracion.voltereta) || 1.5;
             gi.playClip("voltereta", Math.min(8, Math.max(1, durRoll / Math.max(0.2, aragorn.dashDurationCur || 0.26))));
-          } else if (aragorn.swordTimer > 0 || (aragorn.fbxSwordAnimTimer && aragorn.fbxSwordAnimTimer > 0)) {
+          } else if (!usandoArcoEquipado && (aragorn.swordTimer > 0 || (aragorn.fbxSwordAnimTimer && aragorn.fbxSwordAnimTimer > 0))) {
             gi.playClip("espada", aragorn.isHeavyAttack ? 1.45 : 1.75);
-          } else if (disparandoArcoAhora) {
-            gi.playClip("arco", aragorn.isChargingBow ? 0.90 : 1.25);
+          } else if (usandoArcoEquipado && aragorn.fbxBowAnimTimer && aragorn.fbxBowAnimTimer > 0) {
+            gi.playClip(tiene("arcoDisparo") ? "arcoDisparo" : "arco", 1.25);
+          } else if (usandoArcoEquipado && (aragorn.isChargingBow || aragorn.isAimingBow)) {
+            gi.playClip(tiene("arcoTensar") ? "arcoTensar" : "arco", 1.15);
           } else if (!aragorn.grounded && tiene("salto")) {
             gi.playClip("salto", 1.2);
           } else if (isMoving) {
             gi.playClip("correr", isSprintHeld() ? 1.28 : 1.0);
+          } else if (usandoArcoEquipado && tiene("arcoIdle")) {
+            gi.playClip("arcoIdle", 1.0);
           } else {
             gi.playClip("idle", 0);
           }
           gi.mixer.update(dt);
-          if (disparandoArcoAhora && gi.root) gi.root.position.y = 0;
+          if (gi.root) gi.root.position.y = 0;
         }
         aplicarArmaActivaAragorn(u);
       }

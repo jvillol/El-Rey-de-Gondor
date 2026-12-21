@@ -414,7 +414,10 @@ import { AJUSTES_MODELOS } from "./datos.js";
       voltereta: "modelos/Voltereta.fbx",
       morir: "modelos/Morir.fbx",           // Muerte de Aragorn
       morirOrco: "modelos/Morir_Orco.fbx",   // Muerte de orcos / enemigos
-      golpe: "modelos/Golpe.fbx"             // Reacción de impacto de enemigos
+      golpe: "modelos/Golpe.fbx",            // Reacción de impacto de enemigos
+      arcoIdle: { ruta: "modelos/Arquero_Idle.fbx", alt: "modelos/Arquero_Guardia.fbx" },
+      arcoTensar: "modelos/Arquero_Tensar.fbx",
+      arcoDisparo: "modelos/Arquero_Disparo.fbx"
     };
     const promesasClipsExtra = {};
     const RE_HIPS_POS = /Hips\.position$/i;
@@ -423,9 +426,11 @@ import { AJUSTES_MODELOS } from "./datos.js";
       return Promise.all(claves.map((k) => {
         if (clipsExtraCache[k]) return Promise.resolve(clipsExtraCache[k]);
         if (promesasClipsExtra[k]) return promesasClipsExtra[k];
-        const ruta = RUTAS_CLIPS_EXTRA[k];
+        const entry = RUTAS_CLIPS_EXTRA[k];
+        const ruta = typeof entry === "string" ? entry : (entry && entry.ruta);
+        const rutaAlt = typeof entry === "object" && entry ? (entry.alt || null) : null;
         if (!ruta) return Promise.resolve(null);
-        promesasClipsExtra[k] = cargarArchivo3DPromesa(ruta, "fbx")
+        promesasClipsExtra[k] = cargarArchivo3DPromesa(ruta, "fbx", rutaAlt)
           .then((res) => {
             delete promesasClipsExtra[k];
             const base = res.animations && res.animations[0] ? res.animations[0] : null;
@@ -457,28 +462,33 @@ import { AJUSTES_MODELOS } from "./datos.js";
       return hueso;
     }
 
-    // Posición "de referencia" de las caderas: la que ya usa el clip principal del personaje (ya estabilizado)
+    // Posición "de referencia" de las caderas: prioriza siempre hipsRest del esqueleto real (evita desajuste cm vs m entre FBX)
     function obtenerRefCaderas(clipPrimario, hipsRest) {
+      if (hipsRest && Math.abs(hipsRest.y) > 1e-4) {
+        return { x: hipsRest.x, y: hipsRest.y, z: hipsRest.z };
+      }
       const t = clipPrimario && clipPrimario.tracks.find((tr) => RE_HIPS_POS.test(tr.name));
       if (t && t.values.length >= 3) return { x: t.values[0], y: t.values[1], z: t.values[2] };
-      return hipsRest ? { x: hipsRest.x, y: hipsRest.y, z: hipsRest.z } : null;
+      return null;
     }
 
     // Devuelve un clip con el track de caderas adaptado (comparte el resto de tracks, sin copiarlos):
     // - X/Z siempre fijos (sin root motion)
-    // - modo "fijo": Y = referencia (la física del juego controla la altura)
-    // - modo "escalaY": Y = referencia + desplazamiento vertical del clip reescalado a las unidades del esqueleto (muerte / impacto)
+    // - modo "fijo": Y = referencia del esqueleto base (pies apoyados en el suelo; la física controla la altura)
+    // - modo "escalaY": Y = referencia + delta vertical reescalado y acotado para caer al suelo sin hundirse
     function adaptarClipACaderas(clip, ref, restY, modo = "fijo") {
       if (!clip || !ref) return clip;
       const t = clip.tracks.find((tr) => RE_HIPS_POS.test(tr.name));
       if (!t || t.values.length < 3) return clip;
       const v = t.values;
       const y0 = v[1];
-      const factor = (restY && Math.abs(y0) > 1e-6) ? restY / Math.abs(y0) : 1;
+      const baseY = (restY && Math.abs(restY) > 1e-4) ? Math.abs(restY) : Math.abs(ref.y);
+      const factor = (baseY > 1e-4 && Math.abs(y0) > 1e-4) ? (baseY / Math.abs(y0)) : 1;
+      const minY = baseY * 0.12;
       const nv = new Float32Array(v.length);
       for (let i = 0; i < v.length; i += 3) {
         nv[i] = ref.x;
-        nv[i + 1] = modo === "escalaY" ? ref.y + (v[i + 1] - y0) * factor : ref.y;
+        nv[i + 1] = modo === "escalaY" ? Math.max(minY, ref.y + (v[i + 1] - y0) * factor) : ref.y;
         nv[i + 2] = ref.z;
       }
       const nuevoTrack = new THREE.VectorKeyframeTrack(t.name, t.times, nv);
@@ -562,7 +572,7 @@ import { AJUSTES_MODELOS } from "./datos.js";
         }),
         asegurarArmaCargada("espada_aragorn"),
         asegurarArmaCargada("arco"),
-        asegurarClipsExtra(["salto", "voltereta", "morir"])
+        asegurarClipsExtra(["salto", "voltereta", "morir", "arcoIdle", "arcoTensar", "arcoDisparo"])
       ]).then(([resCorrer, resEspada, resArco]) => {
         delete promesasModelos3D[clave];
         if (!resCorrer && !resEspada && !resArco) {
@@ -779,7 +789,9 @@ import { AJUSTES_MODELOS } from "./datos.js";
         if (cfg.armaIzquierda) {
           armaIzquierdaObj = acoplarArma(clon, cfg.armaIzquierda, "izquierda");
           if (clave === "aragorn" && armaIzquierdaObj) {
-            armaIzquierdaObj.visible = false; // Aragorn solo muestra el arco en la mano izquierda mientras dispara
+            armaIzquierdaObj.visible = false; // Aragorn solo muestra el arco al equiparlo
+            // Ajuste fino de orientación del arco en la mano izquierda para las poses Arquero_Idle/Tensar/Disparo
+            armaIzquierdaObj.rotation.set(0.16, 0.25, -0.14);
           }
         }
       }
@@ -821,6 +833,9 @@ import { AJUSTES_MODELOS } from "./datos.js";
             correr: crearAccion(norm(clipPrimario)),
             espada: crearAccion(norm(datos.clipEspada || clips[0])),
             arco: crearAccion(norm(datos.clipArco || clips[0])),
+            arcoIdle: crearAccion(norm(clipsExtraCache.arcoIdle, "fijo")),
+            arcoTensar: crearAccion(norm(clipsExtraCache.arcoTensar, "fijo"), true),
+            arcoDisparo: crearAccion(norm(clipsExtraCache.arcoDisparo, "fijo"), true),
             salto: crearAccion(norm(clipsExtraCache.salto, "fijo"), true),
             voltereta: crearAccion(norm(clipsExtraCache.voltereta, "fijo"), true),
             morir: crearAccion(norm(clipsExtraCache.morir, "escalaY"), true)
@@ -829,7 +844,7 @@ import { AJUSTES_MODELOS } from "./datos.js";
           for (const k of Object.keys(actionMap)) {
             if (actionMap[k]) clipDuracion[k] = actionMap[k].getClip().duration;
           }
-          for (const k of ["espada", "arco", "salto", "voltereta", "morir", "correr"]) {
+          for (const k of ["espada", "arco", "arcoIdle", "arcoTensar", "arcoDisparo", "salto", "voltereta", "morir", "correr"]) {
             const act = actionMap[k];
             if (act) {
               act.play();
