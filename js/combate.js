@@ -435,6 +435,22 @@ import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } fr
       const minY = CONFIG.wallThickness + aragorn.radius, maxY = CONFIG.worldHeight - CONFIG.wallThickness - aragorn.radius;
       aragorn.x = Math.max(minX, Math.min(maxX, aragorn.x));
       aragorn.y = Math.max(minY, Math.min(maxY, aragorn.y));
+
+      // Barrera trasera automática por sala: al entrar en Sala 2 (o Sala 3) con enemigos vivos,
+      // se cierra la entrada detrás de Aragorn hasta despejar la sala actual.
+      if (room.room1Cleared && !room.room2Cleared) {
+        if (!room.room2RearLocked && to3DZ(aragorn.y) < 30.0) {
+          room.room2RearLocked = true;
+          if (state.roomGate1Mesh) state.roomGate1Mesh.visible = true;
+        }
+        if (room.room2RearLocked) {
+          aragorn.y = Math.min(aragorn.y, to2DY(30.4));
+        }
+      }
+      if (room.fogGateCrossed && !room.bossDefeated) {
+        aragorn.y = Math.min(aragorn.y, to2DY(-27.6));
+      }
+
       resolveObstacles(aragorn, room);
 
       // Física vertical 3D sobre terreno ondulado + plataformas/ruinas/puentes
@@ -1312,11 +1328,13 @@ import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } fr
         }
       }
 
-      // 2. DESBLOQUEO DE SALA 2 -> SALA 3: Al caer el último enemigo de la Sala 2, el rastrillo desaparece y la Puerta de Niebla se vuelve dorada
+      // 2. DESBLOQUEO DE SALA 2 -> SALA 3: Al caer el último enemigo de la Sala 2, se abren ambas barreras (trasera y Puerta de Niebla dorada)
       if (room.room1Cleared && room.room2Spawned && !room.room2Cleared) {
         const aliveStage2 = room.orcs.filter((o) => o.roomStage === 2 && o.hp > 0).length;
         if (aliveStage2 === 0) {
           room.room2Cleared = true;
+          room.room2RearLocked = false;
+          if (state.roomGate1Mesh) state.roomGate1Mesh.visible = false;
           actualizarVisualPuertaSala3(room);
           const fgx = to2DX(0), fgy = to2DY(-26.0);
           const fgh = Math.max(WATER_Y, getTerrainHeight3D(0, -26.0));

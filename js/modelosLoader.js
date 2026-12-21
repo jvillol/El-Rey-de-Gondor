@@ -767,7 +767,7 @@ import { AJUSTES_MODELOS } from "./datos.js";
       const f = datos.factorBase * (cfg.escala || (cfg.tipo === "fbx" ? 0.01 : 1.0)) * extraScale;
       const normPivot = new THREE.Group();
       clon.scale.setScalar(f);
-      clon.position.set(-datos.baseX * f, -datos.minY * f, -datos.baseZ * f);
+      clon.position.set(-datos.baseX * f, -datos.minY * f + 0.07, -datos.baseZ * f);
       normPivot.add(clon);
 
       const ajustePivot = new THREE.Group();
@@ -797,8 +797,8 @@ import { AJUSTES_MODELOS } from "./datos.js";
           armaIzquierdaObj = acoplarArma(clon, cfg.armaIzquierda, "izquierda");
           if (clave === "aragorn" && armaIzquierdaObj) {
             armaIzquierdaObj.visible = false; // Aragorn solo muestra el arco al equiparlo
-            // Ajuste fino de orientación del arco en la mano izquierda para las poses Arquero_Idle/Tensar/Disparo
-            armaIzquierdaObj.rotation.set(0.16, 0.25, -0.14);
+            // Girado 180° en Y (Math.PI) para que la curva del arco apunte hacia delante y la cuerda hacia Aragorn
+            armaIzquierdaObj.rotation.set(0.16, Math.PI + 0.25, -0.14);
           }
         }
       }
