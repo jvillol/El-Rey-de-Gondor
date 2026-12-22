@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
-import { AJUSTES_MODELOS } from "./datos.js";
+import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
 
  // Sombra suave de contacto (Ambient Occlusion bajo los pies) para que ningún personaje parezca flotar dentro de zonas de sombra
     export const contactShadowTex = (() => {
@@ -311,7 +311,7 @@ import { AJUSTES_MODELOS } from "./datos.js";
           escenaArma.scale.setScalar(factorLargo);
 
           // Para arcos y varas agarra cerca del centro; para espadas, hachas y mazas agarra en la empuñadura (~20% desde la base)
-          const fracAgarre = (cfg.esArco || cfg.esVara) ? 0.50 : 0.20;
+          const fracAgarre = (typeof cfg.fracAgarre === "number") ? cfg.fracAgarre : ((cfg.esArco || cfg.esVara) ? 0.50 : 0.20);
           let offX = -cen.x * factorLargo;
           let offY = -cen.y * factorLargo;
           let offZ = -cen.z * factorLargo;
@@ -417,7 +417,10 @@ import { AJUSTES_MODELOS } from "./datos.js";
       golpe: "modelos/Golpe.fbx",            // Reacción de impacto de enemigos
       arcoIdle: { ruta: "modelos/Arquero_Idle.fbx", alt: "modelos/Arquero_Guardia.fbx" },
       arcoTensar: "modelos/Arquero_Tensar.fbx",
-      arcoDisparo: "modelos/Arquero_Disparo.fbx"
+      arcoDisparo: "modelos/Arquero_Disparo.fbx",
+      escudo: "modelos/Escudo.fbx",                // Guardia del Escudero (Fase 2A)
+      escudoAtaque: "modelos/Escudo_Ataque.fbx",  // Golpe de escudo / contraataque del Escudero
+      lanza: "modelos/Lanza.fbx"                  // Estocada / embestida del Lancero
     };
     const promesasClipsExtra = {};
     const RE_HIPS_POS = /Hips\.position$/i;
@@ -509,7 +512,11 @@ import { AJUSTES_MODELOS } from "./datos.js";
       if (!base) return null;
       const clip = adaptarClipACaderas(base, gi.hipsRef, gi.hipsRest.y, "escalaY");
       gi.mixer.stopAllAction();
+      gi.mixer.timeScale = 1; // por si estaba "dormido" fuera de su radio de activación
       gi.impactoActivo = false;
+      gi.accionExtraActiva = null;
+      if (gi.root) gi.root.rotation.y = 0;
+      establecerDestelloArma(gi, 0);
       const action = gi.mixer.clipAction(clip);
       action.setLoop(THREE.LoopOnce, 1);
       action.clampWhenFinished = true;
@@ -544,7 +551,93 @@ import { AJUSTES_MODELOS } from "./datos.js";
       if (!gi || !gi.impactoActivo) return;
       gi.impactoActivo = false;
       if (gi.hitAction) gi.hitAction.stop();
-      if (gi.mainAction) gi.mainAction.setEffectiveWeight(1);
+      if (gi.mainAction) gi.mainAction.setEffectiveWeight(gi.accionExtraActiva ? 0 : 1);
+    }
+
+    // =========================================================================
+    // FASE 2A · ARQUETIPOS: equipamiento, animaciones propias y activación por radio
+    // =========================================================================
+    // Acopla al enemigo las armas de su arquetipo (Escudo_Orco.glb / Lanza_Orco.glb) una sola vez.
+    // Devuelve true cuando el modelo 3D ya existe (equipado o sin nada que equipar).
+    export function equiparArquetipoEnemigo(orc) {
+      const gi = orc && orc.mesh && orc.mesh.userData && orc.mesh.userData.glbInst;
+      if (!gi || !gi.clon) return false;
+      if (gi.arquetipoEquipado) return true;
+      gi.arquetipoEquipado = true;
+      const arq = ARQUETIPOS[orc.arquetipo];
+      if (!arq) return true;
+
+      if (arq.armaIzquierda && arq.armaIzquierda !== "arco") {
+        gi.armaEscudoObj = acoplarArma(gi.clon, arq.armaIzquierda, "izquierda");
+      }
+      if (arq.armaDerecha) {
+        // La lanza sustituye a la espada original del modelo (que queda oculta)
+        if (gi.armaDerechaObj) gi.armaDerechaObj.visible = false;
+        gi.armaLanzaMats = [];
+        gi.armaLanzaObj = acoplarArma(gi.clon, arq.armaDerecha, "derecha", (contenedor) => {
+          // Materiales propios de ESTA lanza para poder hacer el destello de aviso sin afectar a otros lanceros
+          contenedor.traverse((n) => {
+            if (!n.isMesh || !n.material) return;
+            const clonar = (m) => {
+              if (!m || !m.emissive) return m;
+              const c = m.clone();
+              c.userData = {};
+              gi.armaLanzaMats.push(c);
+              return c;
+            };
+            n.material = Array.isArray(n.material) ? n.material.map(clonar) : clonar(n.material);
+          });
+        });
+      }
+      return true;
+    }
+
+    // Destello emisivo (aviso de embestida) sobre la lanza de este enemigo; intensidad 0 lo apaga
+    export function establecerDestelloArma(gi, intensidad) {
+      if (!gi || !gi.armaLanzaMats) return;
+      for (const m of gi.armaLanzaMats) {
+        m.emissive.setHex(intensidad > 0 ? 0xff3b1a : 0x000000);
+        m.emissiveIntensity = intensidad;
+      }
+    }
+
+    // IA y animaciones solo dentro del radio de activación: fuera, el AnimationMixer queda congelado (timeScale 0)
+    export function establecerActivacionEnemigo(orc, activa) {
+      if (orc._iaActiva === activa) return;
+      orc._iaActiva = activa;
+      const gi = orc.mesh && orc.mesh.userData && orc.mesh.userData.glbInst;
+      if (gi && gi.mixer) gi.mixer.timeScale = activa ? 1 : 0;
+    }
+
+    // Reproduce un clip propio del arquetipo (escudo, escudoAtaque, lanza) una vez, anulando la animación de caminar mientras dura
+    export function reproducirClipEnemigo(gi, clave, escala = 1.0) {
+      if (!gi || !gi.mixer || !gi.mainAction || !gi.hipsRest) return null;
+      const base = clipsExtraCache[clave];
+      if (!base) return null;
+      if (!gi.accionesExtra) gi.accionesExtra = {};
+      let act = gi.accionesExtra[clave];
+      if (!act) {
+        const clip = adaptarClipACaderas(base, gi.hipsRef, gi.hipsRest.y, "fijo");
+        act = gi.mixer.clipAction(clip);
+        act.setLoop(THREE.LoopOnce, 1);
+        act.clampWhenFinished = true;
+        gi.accionesExtra[clave] = act;
+      }
+      if (gi.accionExtraActiva && gi.accionExtraActiva !== act) gi.accionExtraActiva.stop();
+      act.reset();
+      act.timeScale = escala;
+      act.setEffectiveWeight(1);
+      act.play();
+      gi.mainAction.setEffectiveWeight(0);
+      gi.accionExtraActiva = act;
+      return { action: act, duracion: act.getClip().duration / Math.max(0.01, escala) };
+    }
+
+    export function finalizarClipEnemigo(gi) {
+      if (!gi || !gi.accionExtraActiva) return;
+      gi.accionExtraActiva.stop();
+      gi.accionExtraActiva = null;
+      if (gi.mainAction && !gi.impactoActivo) gi.mainAction.setEffectiveWeight(1);
     }
 
     // Libera el AnimationMixer de una instancia (cadáveres que desaparecen, cambio de nivel)
@@ -736,6 +829,14 @@ import { AJUSTES_MODELOS } from "./datos.js";
       }
 
       const promesas = [cargarAragornUnicoFBX(), asegurarClipsExtra(["morirOrco", "golpe"])];
+      // Niveles con guerreros orcos (Moria, Isengard, Mordor): armas y animaciones de Escudero y Lancero
+      if (nivelId === 1 || nivelId === 2 || nivelId === 5) {
+        promesas.push(
+          asegurarClipsExtra(["escudo", "escudoAtaque", "lanza"]),
+          asegurarArmaCargada("escudo_orco"),
+          asegurarArmaCargada("lanza_orco")
+        );
+      }
       for (const claveArma of armasRequeridas) {
         promesas.push(asegurarArmaCargada(claveArma));
       }

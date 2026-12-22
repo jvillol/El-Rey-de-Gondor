@@ -203,6 +203,30 @@
         posicion: { x: 0, y: 0.03, z: 0.02 },
         rotacion: { x: 0, y: 0, z: 0 }
       },
+      // Fase 2A: escudo del Escudero (mano izquierda) y lanza del Lancero (mano derecha). Ajusta rotacion/posicion/largoBase si salen torcidos.
+      escudo_orco: {
+        ruta: "modelos/Escudo_Orco.glb",
+        tipo: "glb",
+        esArma: true,
+        esEscudo: true,
+        largoBase: 0.95,
+        fracAgarre: 0.5,
+        escala: 1.0,
+        alturaY: 0.0,
+        posicion: { x: 0, y: 0.05, z: 0.09 },
+        rotacion: { x: 0, y: 0, z: 90 }
+      },
+      lanza_orco: {
+        ruta: "modelos/Lanza_Orco.glb",
+        tipo: "glb",
+        esArma: true,
+        largoBase: 2.3,
+        fracAgarre: 0.38,
+        escala: 1.0,
+        alturaY: 0.0,
+        posicion: { x: 0, y: 0.03, z: 0.02 },
+        rotacion: { x: 0, y: 0, z: 0 }
+      },
       espectro_espada: {
         ruta: "modelos/Espectro_Espada.glb",
         tipo: "glb",
@@ -428,3 +452,52 @@
       { id: "swordSpeed", name: "Maestría de Espada", stat: "Espada Rápida", desc: "Espadazos 14% más rápidos y +8 alcance", accent: "#e2cfa2", baseCost: 24 },
       { id: "vitality",   name: "Vigor Dúnedain",     stat: "Vitalidad",     desc: "+30 vida máx. y cura +35 al instante", accent: "#8ce99a", baseCost: 22 }
     ];
+
+
+    // =========================================================================
+    // FASE 2A · ARQUETIPOS DE ENEMIGO (configuración reutilizable)
+    // - radioActivacion: distancia (unidades 2D, 25 = 1 m) a Aragorn dentro de la cual la IA y las animaciones están activas
+    // - hpMult / danoMult / velMult / poiseMult: multiplicadores aplicados UNA vez sobre las estadísticas base del enemigo
+    // - armaDerecha / armaIzquierda: claves de AJUSTES_MODELOS a acoplar (null = se mantiene el arma original del modelo)
+    // - clips: claves de clips extra cargados en modelosLoader (RUTAS_CLIPS_EXTRA)
+    // =========================================================================
+    export const ARQUETIPOS = {
+      escudero: {
+        radioActivacion: 900,
+        hpMult: 1.35, danoMult: 0.95, velMult: 0.82, poiseMult: 1.9,
+        armaDerecha: null, armaIzquierda: "escudo_orco",
+        clips: { guardia: "escudo", ataque: "escudoAtaque" },
+        guardia: { cono: 1.05, factorPostura: 0.85, distancia: 215, retrasoContra: 0.55, giro: 1.3 },
+        ataque: { alcance: 96, inicioGolpe: 0.38, finGolpe: 0.70, velAnim: 1.35, enfriamiento: 0.8 }
+      },
+      lancero: {
+        radioActivacion: 1000,
+        hpMult: 0.95, danoMult: 1.1, velMult: 1.0, poiseMult: 1.0,
+        armaDerecha: "lanza_orco", armaIzquierda: null,
+        clips: { ataque: "lanza" },
+        embestida: { distanciaInicio: 360, distanciaMin: 70, aviso: 0.5, duracion: 0.34, velMult: 3.4, enfriamiento: 2.4, radioGolpe: 74, velAnim: 1.5 }
+      },
+      arquero: {
+        radioActivacion: 1200,
+        hpMult: 1.0, danoMult: 1.0, velMult: 1.0, poiseMult: 1.0,
+        armaDerecha: null, armaIzquierda: "arco",
+        clips: { idle: "arcoIdle", tension: "arcoTensar", disparo: "arcoDisparo" }
+      },
+      bruto: {
+        radioActivacion: 900,
+        hpMult: 1.0, danoMult: 1.0, velMult: 1.0, poiseMult: 1.0,
+        armaDerecha: null, armaIzquierda: null,
+        clips: {}
+      }
+    };
+
+    // Reparte los guerreros normales de forma estable (escudero, lancero, normal, escudero, lancero, ...) según orden de aparición
+    let _contadorGuerreros = 0;
+    export function obtenerArquetipo(orc) {
+      if (!orc || orc.isBoss) return null;
+      if (orc.role === "archer") return "arquero";
+      if (orc.role === "troll" || orc.role === "brute") return "bruto";
+      if (orc.role !== "warrior") return null;
+      const k = _contadorGuerreros++ % 3;
+      return k === 0 ? "escudero" : (k === 1 ? "lancero" : null);
+    }

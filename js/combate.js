@@ -1,6 +1,10 @@
 import * as THREE from "three";
-import { CONFIG, NIVELES, LEVELS } from "./datos.js";
-import { disposeObjeto3D, iniciarMuerteEnemigo, liberarInstanciaAnimada } from "./modelosLoader.js";
+import { CONFIG, NIVELES, LEVELS, ARQUETIPOS, obtenerArquetipo } from "./datos.js";
+import {
+  disposeObjeto3D, iniciarMuerteEnemigo, liberarInstanciaAnimada,
+  equiparArquetipoEnemigo, establecerActivacionEnemigo, establecerDestelloArma,
+  reproducirClipEnemigo, finalizarClipEnemigo
+} from "./modelosLoader.js";
 import {
   state, aragorn, keys, arrows, enemyArrows, allyProjectiles,
   bossHazards, bossShockwaves, particles, effects, corpses,
@@ -52,6 +56,32 @@ import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } fr
       }
       let finalAmt = amount;
       let riposte = false;
+
+      // FASE 2A · Escudero: la guardia alzada bloquea los golpes frontales (espada y flechas). Hay que rodearlo
+      // (el cono de guardia gira despacio) o romperle la postura (ataques pesados) para dañarle.
+      if (orc.arquetipo === "escudero" && orc.guardiaActiva && orc.staggerTimer <= 0 && (source === "sword" || source === "arrow")) {
+        const cfgG = ARQUETIPOS.escudero.guardia;
+        let dGuardia = Math.atan2(-kdy, -kdx) - (orc.guardAngle || 0);
+        while (dGuardia > Math.PI) dGuardia -= Math.PI * 2;
+        while (dGuardia < -Math.PI) dGuardia += Math.PI * 2;
+        if (Math.abs(dGuardia) <= cfgG.cono) {
+          orc.poise = Math.max(0, (orc.poise || 40) - poiseDmg * cfgG.factorPostura);
+          if (orc.poise <= 0) {
+            // Guardia rota: queda aturdido y vulnerable a la réplica crítica del sistema de postura
+            orc.staggerTimer = 1.6;
+            terminarAccionArquetipo(orc);
+            spawnParticles(orc.x, orc.y, 18, ["#ffd966", "#ffffff", "#ffaa33"]);
+            addFloatingText(orc.x, orc.y, "¡GUARDIA ROTA!", "#ffd966", 16);
+          } else {
+            orc.contraDelay = cfgG.retrasoContra;
+            orc.knockbackVx = kdx * kForce * 0.12;
+            orc.knockbackVy = kdy * kForce * 0.12;
+            spawnParticles(orc.x, orc.y, 9, ["#70cbff", "#ffe066", "#ffffff"]);
+            addFloatingText(orc.x, orc.y, "¡Bloqueado!", "#9ed8ff", 14);
+          }
+          return false;
+        }
+      }
       if (orc.staggerTimer > 0 && source === "sword") {
         finalAmt = Math.round(amount * 2.15);
         orc.staggerTimer = 0;
@@ -63,6 +93,7 @@ import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } fr
         if (orc.poise <= 0) {
           orc.staggerTimer = orc.isBoss ? 1.85 : 1.5;
           orc.state = "walk";
+          if (orc.arquetipo) terminarAccionArquetipo(orc);
           if (orc.isBoss) {
             orc.bossJumpZ = 0;
             orc.bossComboLeft = 0;
@@ -1042,6 +1073,218 @@ import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } fr
       }
     }
 
+    // =========================================================================
+    // FASE 2A · ARQUETIPOS DE ENEMIGO (Escudero, Lancero; Arquero y Bruto usan la IA existente)
+    // =========================================================================
+    function normalizarAngulo(a) {
+      while (a > Math.PI) a -= Math.PI * 2;
+      while (a < -Math.PI) a += Math.PI * 2;
+      return a;
+    }
+
+    function glbDe(orc) {
+      return (orc.mesh && orc.mesh.userData && orc.mesh.userData.glbInst) || null;
+    }
+
+    function inicializarArquetipoEnemigo(orc) {
+      orc.arquetipo = obtenerArquetipo(orc);
+      const arq = orc.arquetipo ? ARQUETIPOS[orc.arquetipo] : null;
+      if (!arq) return;
+      if (orc.hp === orc.maxHp) {
+        orc.hp = Math.round(orc.hp * arq.hpMult);
+        orc.maxHp = orc.hp;
+      }
+      orc.speed *= arq.velMult;
+      orc.damage = Math.round(orc.damage * arq.danoMult);
+      orc.maxPoise = Math.round((orc.maxPoise || 42) * arq.poiseMult);
+      orc.poise = orc.maxPoise;
+      orc.guardAngle = Math.atan2(aragorn.y - orc.y, aragorn.x - orc.x);
+      orc.guardiaActiva = false;
+      orc.cooldownEmbestida = 0.8 + Math.random() * 1.2;
+    }
+
+    // Corta guardia, clip propio y destello (aturdimiento, muerte, cambio de estado forzado)
+    export function terminarAccionArquetipo(orc) {
+      orc.guardiaActiva = false;
+      orc.contraDelay = 0;
+      orc.state = "walk";
+      const gi = glbDe(orc);
+      if (gi) {
+        finalizarClipEnemigo(gi);
+        establecerDestelloArma(gi, 0);
+        if (gi.root) gi.root.rotation.y = 0;
+      }
+    }
+
+    // Gira el cono de guardia/embestida hacia Aragorn con velocidad limitada y refleja ese giro en el modelo 3D
+    function girarArquetipo(orc, angObjetivo, velGiro, dt) {
+      const diff = normalizarAngulo(angObjetivo - orc.guardAngle);
+      const paso = velGiro * dt;
+      orc.guardAngle += Math.max(-paso, Math.min(paso, diff));
+      const gi = glbDe(orc);
+      if (gi && gi.root) {
+        // render3d orienta el modelo siempre hacia Aragorn; este desfase muestra hacia dónde mira realmente su guardia/lanza
+        gi.root.rotation.y = normalizarAngulo(Math.atan2(aragorn.y - orc.y, aragorn.x - orc.x) - orc.guardAngle);
+      }
+    }
+
+    function iaEscudero(orc, target, dx, dy, dist, dt) {
+      const cfg = ARQUETIPOS.escudero;
+      const gi = glbDe(orc);
+      const angObj = Math.atan2(dy, dx);
+      const iniciarGolpe = () => {
+        orc.state = "attack";
+        orc.attackElapsed = 0;
+        orc.hasDealtDamage = false;
+        orc.guardiaActiva = false;
+        orc.contraDelay = 0;
+        orc.vx = 0; orc.vy = 0;
+        const r = reproducirClipEnemigo(gi, cfg.clips.ataque, cfg.ataque.velAnim);
+        orc.attackClipDur = r ? r.duracion : 0.9;
+      };
+
+      if (orc.state === "guard") {
+        orc.guardiaActiva = true;
+        girarArquetipo(orc, angObj, cfg.guardia.giro, dt);
+        orc.stateTimer -= dt;
+        if (dist > 300) {
+          orc.guardiaActiva = false;
+          orc.state = "walk";
+          if (gi) finalizarClipEnemigo(gi);
+          if (gi && gi.root) gi.root.rotation.y = 0;
+          orc.vx = 0; orc.vy = 0;
+          return;
+        }
+        // Contraataque inmediato tras absorber un golpe frontal
+        if (orc.contraDelay > 0) {
+          orc.contraDelay -= dt;
+          if (orc.contraDelay <= 0 && dist <= cfg.ataque.alcance + 30) { iniciarGolpe(); return; }
+        }
+        if (dist > cfg.ataque.alcance + 14) {
+          // Avanza con el escudo en alto hasta tenerlo a tiro
+          orc.vx = (dx / dist) * orc.speed * 0.4; orc.vy = (dy / dist) * orc.speed * 0.4;
+        } else {
+          orc.vx = 0; orc.vy = 0;
+          if (orc.stateTimer <= 0) { iniciarGolpe(); return; }
+        }
+        if (orc.stateTimer <= 0 && dist > cfg.ataque.alcance + 14) orc.stateTimer = 0.6;
+      } else if (orc.state === "attack") {
+        orc.vx = 0; orc.vy = 0;
+        orc.attackElapsed += dt;
+        const prog = orc.attackElapsed / Math.max(0.2, orc.attackClipDur);
+        girarArquetipo(orc, angObj, 2.2, dt);
+        if (!orc.hasDealtDamage && prog >= cfg.ataque.inicioGolpe && prog <= cfg.ataque.finGolpe) {
+          const frontal = Math.abs(normalizarAngulo(angObj - orc.guardAngle)) < 0.9;
+          if (dist <= cfg.ataque.alcance && frontal) {
+            orc.hasDealtDamage = true;
+            spawnParticles(orc.x + Math.cos(orc.guardAngle) * 30, orc.y + Math.sin(orc.guardAngle) * 30, 8, ["#d8ecff", "#ffe066"]);
+            if (target === state.companion && state.companion) damageCompanion(orc.damage, orc);
+            else damageAragorn(orc.damage, orc);
+          }
+        }
+        if (prog >= 1) {
+          orc.state = "cooldown";
+          orc.stateTimer = cfg.ataque.enfriamiento;
+          if (gi) finalizarClipEnemigo(gi);
+        }
+      } else if (orc.state === "cooldown") {
+        orc.vx = 0; orc.vy = 0;
+        orc.guardiaActiva = false;
+        girarArquetipo(orc, angObj, 3.0, dt);
+        orc.stateTimer -= dt;
+        if (orc.stateTimer <= 0) { orc.state = "walk"; if (gi && gi.root) gi.root.rotation.y = 0; }
+      } else {
+        // "walk": se acerca; al llegar a distancia de guardia alza el escudo
+        orc.state = "walk";
+        orc.guardiaActiva = false;
+        girarArquetipo(orc, angObj, 6.0, dt);
+        if (dist > cfg.guardia.distancia) {
+          orc.vx = (dx / dist) * orc.speed; orc.vy = (dy / dist) * orc.speed;
+          orc.walkCycle += dt * 8.5;
+        } else {
+          orc.state = "guard";
+          orc.stateTimer = 1.1 + Math.random() * 0.8;
+          orc.guardiaActiva = true;
+          orc.vx = 0; orc.vy = 0;
+          reproducirClipEnemigo(gi, cfg.clips.guardia, 1.5);
+        }
+      }
+    }
+
+    function iaLancero(orc, target, dx, dy, dist, dt) {
+      const cfg = ARQUETIPOS.lancero;
+      const emb = cfg.embestida;
+      const gi = glbDe(orc);
+      const angObj = Math.atan2(dy, dx);
+      if (orc.cooldownEmbestida > 0) orc.cooldownEmbestida -= dt;
+
+      if (orc.state === "windup") {
+        // Aviso corto: se detiene, alza la lanza y destella en rojo antes de la embestida
+        orc.vx = 0; orc.vy = 0;
+        orc.stateTimer -= dt;
+        if (orc.stateTimer > 0.14) girarArquetipo(orc, angObj, 2.4, dt); // los últimos instantes la dirección queda fijada (se puede esquivar)
+        const k = 1 - Math.max(0, orc.stateTimer) / emb.aviso;
+        establecerDestelloArma(gi, 0.8 + k * 2.2 + Math.sin(state.worldTime * 40) * 0.5);
+        if (orc.stateTimer <= 0) {
+          orc.state = "attack";
+          orc.stateTimer = emb.duracion;
+          orc.hasDealtDamage = false;
+          orc.chargeDirX = Math.cos(orc.guardAngle);
+          orc.chargeDirY = Math.sin(orc.guardAngle);
+          spawnParticles(orc.x, orc.y, 7, ["#ffd9a0", "#ff9e5e"]);
+        }
+      } else if (orc.state === "attack") {
+        orc.stateTimer -= dt;
+        orc.vx = orc.chargeDirX * orc.speed * emb.velMult;
+        orc.vy = orc.chargeDirY * orc.speed * emb.velMult;
+        orc.walkCycle += dt * 18;
+        if (!orc.hasDealtDamage && dist <= emb.radioGolpe + orc.radius * 0.3) {
+          const frontal = Math.abs(normalizarAngulo(angObj - orc.guardAngle)) < 1.1;
+          if (frontal) {
+            orc.hasDealtDamage = true;
+            if (target === state.companion && state.companion) damageCompanion(Math.round(orc.damage * 1.15), orc);
+            else damageAragorn(Math.round(orc.damage * 1.15), orc);
+          }
+        }
+        if (Math.random() < dt * 30) spawnParticles(orc.x, orc.y, 1, ["#cdbf9e", "#8f8370"]);
+        if (orc.stateTimer <= 0) {
+          orc.state = "cooldown";
+          orc.stateTimer = 0.9;
+          orc.cooldownEmbestida = emb.enfriamiento + Math.random() * 0.8;
+          orc.vx = 0; orc.vy = 0;
+          establecerDestelloArma(gi, 0);
+        }
+      } else if (orc.state === "cooldown") {
+        orc.vx = 0; orc.vy = 0;
+        orc.stateTimer -= dt;
+        girarArquetipo(orc, angObj, 3.0, dt);
+        if (orc.stateTimer <= 0) {
+          orc.state = "walk";
+          if (gi) { finalizarClipEnemigo(gi); if (gi.root) gi.root.rotation.y = 0; }
+        }
+      } else {
+        orc.state = "walk";
+        girarArquetipo(orc, angObj, 6.0, dt);
+        if (orc.cooldownEmbestida <= 0 && dist <= emb.distanciaInicio && dist >= emb.distanciaMin) {
+          orc.state = "windup";
+          orc.stateTimer = emb.aviso;
+          orc.vx = 0; orc.vy = 0;
+          reproducirClipEnemigo(gi, cfg.clips.ataque, emb.velAnim);
+          spawnWaterOrAirRing(orc.x, orc.y, orc.z || 0, 0xff6b35, 1.6);
+          addFloatingText(orc.x, orc.y, "¡!", "#ff6b35", 22);
+        } else if (dist > 300) {
+          orc.vx = (dx / dist) * orc.speed; orc.vy = (dy / dist) * orc.speed;
+          orc.walkCycle += dt * 10;
+        } else {
+          // Rodea a Aragorn mientras espera a que se recargue la embestida
+          const sgn = (orc.campId || 0) % 2 === 0 ? 1 : -1;
+          orc.vx = (-dy / dist) * orc.speed * 0.5 * sgn + (dx / dist) * (dist < 180 ? -0.3 : 0.1) * orc.speed;
+          orc.vy = (dx / dist) * orc.speed * 0.5 * sgn + (dy / dist) * (dist < 180 ? -0.3 : 0.1) * orc.speed;
+          orc.walkCycle += dt * 8;
+        }
+      }
+    }
+
     export function updateOrcs(dt) {
       const room = getCurrentRoom();
       for (let i = room.orcs.length - 1; i >= 0; i--) {
@@ -1091,6 +1334,19 @@ import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } fr
         }
 
         // Detección por salas cerradas: cada enemigo solo combate en su propia sala activa
+        // FASE 2A: arquetipo (Escudero, Lancero, Arquero, Bruto) y activación de IA/animaciones por radio
+        if (orc.arquetipo === undefined) inicializarArquetipoEnemigo(orc);
+        if (orc.arquetipo) {
+          if (!orc.arquetipoListo && equiparArquetipoEnemigo(orc)) orc.arquetipoListo = true;
+          const activa = Math.hypot(aragorn.x - orc.x, aragorn.y - orc.y) <= ARQUETIPOS[orc.arquetipo].radioActivacion;
+          establecerActivacionEnemigo(orc, activa);
+          if (!activa) {
+            orc.vx = 0; orc.vy = 0;
+            orc.guardiaActiva = false;
+            continue;
+          }
+        }
+
         if ((orc.isBoss || orc.campId === 99) && !room.fogGateCrossed) {
           orc.aggroed = false;
           orc.vx = 0;
@@ -1149,7 +1405,10 @@ import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } fr
           }
         }
 
-        if (!orc.isBoss && orc.role === "archer") {
+        if (!orc.isBoss && (orc.arquetipo === "escudero" || orc.arquetipo === "lancero")) {
+          if (orc.arquetipo === "escudero") iaEscudero(orc, target, dx, dy, dist, dt);
+          else iaLancero(orc, target, dx, dy, dist, dt);
+        } else if (!orc.isBoss && orc.role === "archer") {
           orc.shootCooldown -= dt;
           if (dist > 360) { orc.vx = (dx / dist) * orc.speed; orc.vy = (dy / dist) * orc.speed; orc.walkCycle += dt * 9; }
           else if (dist < 185) { orc.vx = -(dx / dist) * orc.speed * 0.8; orc.vy = -(dy / dist) * orc.speed * 0.8; orc.walkCycle += dt * 8; }
