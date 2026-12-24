@@ -598,7 +598,8 @@ function aplicarArmaActivaAragorn(u) {
         }
 
         // Animación de modelos .FBX (AnimationMixer con animations[0]) y movimiento de embestida/avance para Olifante.glb estático
-        if (ou.glbInst) {
+        // Fase 2B: si el enemigo está desactivado fuera de su radio de activación, saltamos mixer.update(dt) para ahorrar CPU
+        if (ou.glbInst && orc._iaActiva !== false) {
           const gi = ou.glbInst;
           const orcSpd = Math.hypot(orc.vx, orc.vy);
           const orcMoving = orcSpd > 6;
@@ -616,16 +617,23 @@ function aplicarArmaActivaAragorn(u) {
             gi.root.position.y = 0;
             gi.root.rotation.set(0, 0, 0);
           } else if (gi.mixer && gi.playClip && isArcherFbx) {
-            // Arquero: postura estable de apuntado con arco (sin reproducir animación de espadazo) + retroceso al disparar
-            if (gi.mainAction) {
-              gi.mainAction.timeScale = 0;
-              gi.mainAction.time = 0.05;
-              gi.mixer.update(0);
+            if (gi.accionExtraActiva) {
+              // Reproduce sus clips reales de arquero (Arquero_Idle / Arquero_Tensar / Arquero_Disparo)
+              gi.mixer.update(dt);
+              gi.root.position.y = 0;
+              gi.root.rotation.set(0, 0, 0);
+            } else {
+              // Respaldo si aún no han cargado los clips de arquero: postura estable de apuntado + retroceso
+              if (gi.mainAction) {
+                gi.mainAction.timeScale = 0;
+                gi.mainAction.time = 0.05;
+                gi.mixer.update(0);
+              }
+              const recoil = orc.shootRecoilTimer > 0 ? Math.sin((orc.shootRecoilTimer / 0.28) * Math.PI) : 0;
+              const walkBob = orcMoving ? Math.abs(Math.sin(orc.walkCycle)) * 0.06 : Math.sin(state.worldTime * 2.1 + (orc.animPhase || 0)) * 0.012;
+              gi.root.position.y = walkBob;
+              gi.root.rotation.set(-recoil * 0.14, 0.22 - recoil * 0.08, orcMoving ? Math.sin(orc.walkCycle) * 0.04 : 0);
             }
-            const recoil = orc.shootRecoilTimer > 0 ? Math.sin((orc.shootRecoilTimer / 0.28) * Math.PI) : 0;
-            const walkBob = orcMoving ? Math.abs(Math.sin(orc.walkCycle)) * 0.06 : Math.sin(state.worldTime * 2.1 + (orc.animPhase || 0)) * 0.012;
-            gi.root.position.y = walkBob;
-            gi.root.rotation.set(-recoil * 0.14, 0.22 - recoil * 0.08, orcMoving ? Math.sin(orc.walkCycle) * 0.04 : 0);
           } else if (gi.mixer && gi.playClip && isTrollFbx) {
             // Troll: solo reproduce el clip de golpe cuando está atacando (sincronizado 1:1 con el frame de daño en combate.js)
             if (orc.state === "attack") {

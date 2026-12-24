@@ -227,10 +227,10 @@ import { cargarBioma, buildRoom3D } from "./biomas.js";
         add1(4.6, 42.6, "warrior", "Uruk-hai", "uruk_hai");
         add1(0.0, 38.4, "warrior", "Uruk de Isengard", "uruk");
       } else if (levelData.bioma === "minas_tirith") {
-        // Nivel 3 (Minas Tirith): Enemigos modelos/Troll.fbx (clonados)
-        add1(-5.4, 43.4, "troll", "Troll de Asedio", "troll");
-        add1(5.4, 43.0, "troll", "Troll de Asedio", "troll");
-        add1(0.0, 38.2, "troll", "Troll de Asedio", "troll");
+        // Nivel 3 (Minas Tirith - Fase 2B): mezcla equilibrada de Escudero, Lancero y Bruto en vanguardia (Sala 1)
+        const e1 = add1(-5.2, 43.4, "warrior", "Escudero de Asedio", "orco"); e1.arquetipo = "escudero";
+        const e2 = add1(5.2, 43.0, "warrior", "Lancero de Asedio", "orco");   e2.arquetipo = "lancero";
+        const e3 = add1(0.0, 38.2, "troll", "Bruto de Asedio", "troll");      e3.arquetipo = "bruto";
       } else if (levelData.bioma === "helm") {
         // Nivel 4 (Abismo de Helm): Enemigos modelos/Olifante.glb (estático clonado con .clone() y movimiento de embestida/avance)
         add1(-6.0, 43.8, "mumakil", "Olifante de Guerra", "olifante");
@@ -266,12 +266,12 @@ import { cargarBioma, buildRoom3D } from "./biomas.js";
         add2(8.6, -4.5, "warrior", "Uruk-hai", 3, "uruk_hai");
         add2(0.0, -15.5, "warrior", "Uruk de Isengard", 3, "uruk");
       } else if (levelData.bioma === "minas_tirith") {
-        // Nivel 3 (Minas Tirith - Paso 3): 2 Arqueros en Terraza Alta/balcón cubriendo el Patio Este + cuerpo a cuerpo abajo
-        add2(-11.5, 3.5, "archer", "Arquero de Asedio", 2, "orco");  // Balcón de la Terraza Alta Oeste (+2.4u)
-        add2(-12.5, -3.2, "archer", "Arquero de Asedio", 3, "orco"); // Flanco norte de la Terraza Alta Oeste (+2.4u)
-        add2(10.5, 12.0, "troll", "Troll de Asedio", 2, "troll");    // Patio Bajo Este junto a los muretes
-        add2(9.5, -8.5, "troll", "Troll de Asedio", 3, "troll");     // Cobertura Este norte
-        add2(0.5, -15.5, "troll", "Troll de Asedio", 3, "troll");    // Confluencia ante la Puerta de Niebla
+        // Nivel 3 (Minas Tirith - Fase 2B): los 4 arquetipos (2 Arqueros arriba, Escudero + Lancero en Patio Este, Bruto al Norte)
+        const a1 = add2(-11.5, 3.5, "archer", "Arquero de Asedio", 2, "orco");   a1.arquetipo = "arquero";
+        const a2 = add2(-12.5, -3.2, "archer", "Arquero de Asedio", 3, "orco");  a2.arquetipo = "arquero";
+        const s1 = add2(10.5, 12.0, "warrior", "Escudero de Asedio", 2, "orco"); s1.arquetipo = "escudero";
+        const l1 = add2(9.5, -8.5, "warrior", "Lancero de Asedio", 3, "orco");   l1.arquetipo = "lancero";
+        const b1 = add2(0.5, -15.5, "troll", "Bruto de Asedio", 3, "troll");     b1.arquetipo = "bruto";
       } else if (levelData.bioma === "helm") {
         // Nivel 4 (Abismo de Helm): 4 Olifante.glb clonados con .clone() y embestida
         add2(-6.2, 17.5, "mumakil", "Olifante de Guerra", 2, "olifante");

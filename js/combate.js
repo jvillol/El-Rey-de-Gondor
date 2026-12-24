@@ -3,7 +3,8 @@ import { CONFIG, NIVELES, LEVELS, ARQUETIPOS, obtenerArquetipo } from "./datos.j
 import {
   disposeObjeto3D, iniciarMuerteEnemigo, liberarInstanciaAnimada,
   equiparArquetipoEnemigo, establecerActivacionEnemigo, establecerDestelloArma,
-  reproducirClipEnemigo, finalizarClipEnemigo
+  reproducirClipEnemigo, finalizarClipEnemigo,
+  aplicarFlechaGLBEnProyectil, limpiarFlechaGLBEnProyectil
 } from "./modelosLoader.js";
 import {
   state, aragorn, keys, arrows, enemyArrows, allyProjectiles,
@@ -700,9 +701,10 @@ import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } fr
         return false;
       };
 
-      // Flechas 3D reales de Aragorn (trayectoria balística 3D con altura, orientación pitch/yaw e impacto en terreno)
+      // Flechas 3D reales de Aragorn (trayectoria balística 3D con Flecha.glb, brillo dorado-blanco e impacto en terreno)
       for (let i = arrows.length - 1; i >= 0; i--) {
         const a = arrows[i];
+        if (!a._flechaGLB) a._flechaGLB = aplicarFlechaGLBEnProyectil(a.mesh, false);
         a.age = (a.age || 0) + dt;
         a.vy3 -= (a.grav3D || 3.2) * dt;
         a.x3 += a.vx3 * dt;
@@ -766,7 +768,7 @@ import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } fr
             }
           }
         }
-        if (remove) { releaseArrow3DMesh(a.mesh); arrows.splice(i, 1); }
+        if (remove) { limpiarFlechaGLBEnProyectil(a.mesh); releaseArrow3DMesh(a.mesh); arrows.splice(i, 1); }
       }
 
       // Proyectiles aliados
@@ -790,18 +792,21 @@ import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } fr
         if (remove) { releaseProjectileMesh(p.mesh); allyProjectiles.splice(i, 1); }
       }
 
-      // Proyectiles enemigos
+      // Proyectiles enemigos (Flecha.glb con estela rojiza orientada en dirección de vuelo)
       for (let i = enemyArrows.length - 1; i >= 0; i--) {
         const ea = enemyArrows[i];
+        const esFlechaOrco = ea.style !== "wraith";
+        if (esFlechaOrco && !ea._flechaGLB) ea._flechaGLB = aplicarFlechaGLBEnProyectil(ea.mesh, true);
         ea.x += ea.vx * dt; ea.y += ea.vy * dt;
         const ey = Math.max(WATER_Y, getTerrainHeight2D(ea.x, ea.y));
-        ea.mesh.position.set(to3DX(ea.x), ey + 1.4, to3DZ(ea.y));
-        ea.mesh.rotation.y = Math.atan2(ea.vx, ea.vy);
+        const ex3 = to3DX(ea.x), ez3 = to3DZ(ea.y);
+        ea.mesh.position.set(ex3, ey + 1.4, ez3);
+        ea.mesh.lookAt(ex3 + ea.vx * 0.04, ey + 1.4, ez3 + ea.vy * 0.04);
         let remove = false;
         if (Math.hypot(ea.x - aragorn.x, ea.y - aragorn.y) < aragorn.radius + 9) { damageAragorn(ea.damage, null); remove = true; }
         else if (state.companion && Math.hypot(ea.x - state.companion.x, ea.y - state.companion.y) < state.companion.radius + 9) { damageCompanion(ea.damage, null); remove = true; }
         else if (hitWalls(ea.x, ea.y, ey)) remove = true;
-        if (remove) { releaseProjectileMesh(ea.mesh); enemyArrows.splice(i, 1); }
+        if (remove) { limpiarFlechaGLBEnProyectil(ea.mesh); releaseProjectileMesh(ea.mesh); enemyArrows.splice(i, 1); }
       }
     }
 
@@ -1087,7 +1092,8 @@ import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } fr
     }
 
     function inicializarArquetipoEnemigo(orc) {
-      orc.arquetipo = obtenerArquetipo(orc);
+      if (orc.arquetipo === undefined) orc.arquetipo = obtenerArquetipo(orc);
+      orc._arquetipoInit = true;
       const arq = orc.arquetipo ? ARQUETIPOS[orc.arquetipo] : null;
       if (!arq) return;
       if (orc.hp === orc.maxHp) {
@@ -1335,7 +1341,7 @@ import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } fr
 
         // Detección por salas cerradas: cada enemigo solo combate en su propia sala activa
         // FASE 2A: arquetipo (Escudero, Lancero, Arquero, Bruto) y activación de IA/animaciones por radio
-        if (orc.arquetipo === undefined) inicializarArquetipoEnemigo(orc);
+        if (!orc._arquetipoInit) inicializarArquetipoEnemigo(orc);
         if (orc.arquetipo) {
           if (!orc.arquetipoListo && equiparArquetipoEnemigo(orc)) orc.arquetipoListo = true;
           const activa = Math.hypot(aragorn.x - orc.x, aragorn.y - orc.y) <= ARQUETIPOS[orc.arquetipo].radioActivacion;
@@ -1409,19 +1415,39 @@ import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } fr
           if (orc.arquetipo === "escudero") iaEscudero(orc, target, dx, dy, dist, dt);
           else iaLancero(orc, target, dx, dy, dist, dt);
         } else if (!orc.isBoss && orc.role === "archer") {
+          const giArch = glbDe(orc);
+          const onHighGround = (orc.z || 0) > 1.4;
           orc.shootCooldown -= dt;
-          if (dist > 360) { orc.vx = (dx / dist) * orc.speed; orc.vy = (dy / dist) * orc.speed; orc.walkCycle += dt * 9; }
-          else if (dist < 185) { orc.vx = -(dx / dist) * orc.speed * 0.8; orc.vy = -(dy / dist) * orc.speed * 0.8; orc.walkCycle += dt * 8; }
-          else { orc.vx = 0; orc.vy = 0; }
           if (orc.shootRecoilTimer > 0) orc.shootRecoilTimer = Math.max(0, orc.shootRecoilTimer - dt);
+
+          // Mantiene distancia (o conserva su posición elevada en Terraza Alta sin caerse del balcón)
+          if (onHighGround) {
+            orc.vx = 0; orc.vy = 0;
+          } else if (dist > 370) {
+            orc.vx = (dx / dist) * orc.speed; orc.vy = (dy / dist) * orc.speed; orc.walkCycle += dt * 9;
+          } else if (dist < 185) {
+            orc.vx = -(dx / dist) * orc.speed * 0.8; orc.vy = -(dy / dist) * orc.speed * 0.8; orc.walkCycle += dt * 8;
+          } else {
+            orc.vx = 0; orc.vy = 0;
+          }
+
+          // Animaciones reales de arquero: tensar antes de disparar -> disparo -> guardia/idle
+          if (orc.shootCooldown <= 0.65 && orc.shootCooldown > 0 && !orc._bowDrawing) {
+            orc._bowDrawing = true;
+            reproducirClipEnemigo(giArch, "arcoTensar", 1.15, false);
+          }
           if (orc.shootCooldown <= 0) {
             const isFastCrossbow = orc.faction === "isengard" || orc.faction === "helm_uruk";
-            orc.shootCooldown = (isFastCrossbow ? 1.55 : 1.8) + Math.random() * 0.65;
-            orc.shootRecoilTimer = 0.28;
+            orc.shootCooldown = (isFastCrossbow ? 1.55 : 1.95) + Math.random() * 0.65;
+            orc.shootRecoilTimer = 0.36;
+            orc._bowDrawing = false;
+            reproducirClipEnemigo(giArch, "arcoDisparo", 1.35, false);
             const a = Math.atan2(dy, dx);
             const sp = isFastCrossbow ? 500 : 430;
             const projStyle = isFastCrossbow ? "bolt" : (orc.faction === "barad_dur" ? "fire" : "arrow");
             spawnEnemyShot(orc.x, orc.y, Math.cos(a) * sp, Math.sin(a) * sp, Math.max(9, Math.round(orc.damage * 0.85)), projStyle);
+          } else if (!orc._bowDrawing && orc.shootRecoilTimer <= 0 && Math.hypot(orc.vx, orc.vy) < 8) {
+            reproducirClipEnemigo(giArch, "arcoIdle", 1.0, true);
           }
         } else if (!orc.isBoss) {
           // Olifante (modelos/Olifante.glb): avance implacable + embestida frontal periódica
@@ -1479,12 +1505,30 @@ import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } fr
                 }
               }
 
-              // Sincronización exacta del ataque del Troll con su AnimationAction:
-              // reinicia el clip al comenzar el golpe y aplica el daño justo al ~50% de su duración (frame de impacto real)
+              // Sincronización exacta del ataque del Troll/Bruto con su AnimationAction + golpe en área (AoE) con aviso en el suelo
               const gi = orc.mesh && orc.mesh.userData && orc.mesh.userData.glbInst;
               const clipDur = (gi && gi.mainClipDuration > 0.2) ? gi.mainClipDuration : 1.1;
+              if (orc.specialCooldown > 0) orc.specialCooldown -= dt;
               if (orc.state === "walk") {
-                if (dist <= atkRange && Math.abs((orc.z || 0) - (target.z || 0)) < 1.35) {
+                const mismoNivel = Math.abs((orc.z || 0) - (target.z || 0)) < 1.35;
+                if (orc.specialCooldown <= 0 && dist <= atkRange + 54 && mismoNivel) {
+                  // Golpe pesado en área (AoE) con círculo de aviso en el suelo antes del impacto
+                  orc.specialCooldown = 5.2 + Math.random() * 1.6;
+                  orc.state = "attack";
+                  orc.attackElapsed = 0;
+                  orc.attackClipDur = clipDur;
+                  orc.hasDealtDamage = true; // El daño lo aplica el círculo AoE al detonar
+                  orc.vx = 0; orc.vy = 0;
+                  spawnBossAoE(orc.x, orc.y, 118, 0.92, Math.round(orc.damage * 1.15), 0xff5a26);
+                  spawnParticles(orc.x, orc.y, 10, ["#ff9e5e", "#ffd966"]);
+                  if (gi && gi.mainAction) {
+                    gi.mainAction.setLoop(THREE.LoopOnce, 1);
+                    gi.mainAction.clampWhenFinished = true;
+                    gi.mainAction.reset().play();
+                    gi.mainAction.time = 0;
+                    gi.mainAction.timeScale = 0.92;
+                  }
+                } else if (dist <= atkRange && mismoNivel) {
                   orc.state = "attack";
                   orc.attackElapsed = 0;
                   orc.attackClipDur = clipDur;

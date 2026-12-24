@@ -49,7 +49,7 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
     const MODELOS_POR_NIVEL = {
       1: ["orco_moria", "ballrog", "espada_orco"],
       2: ["uruk", "uruk_hai", "lurtz", "espada_uruk", "arco"],
-      3: ["troll", "espectro", "espectro_espada"],
+      3: ["orco", "troll", "espectro", "espada_orco", "espectro_espada", "arco"],
       4: ["olifante", "rey_brujo", "espectro_espada"],
       5: ["orco", "capitan_orco", "sauron", "espada_orco", "sauron_maza"]
     };
@@ -567,6 +567,23 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
       const arq = ARQUETIPOS[orc.arquetipo];
       if (!arq) return true;
 
+      if (orc.arquetipo === "arquero") {
+        // Asegura arco en mano izquierda y oculta espada derecha; reutiliza clips Arquero_Idle/Tensar/Disparo
+        if (gi.armaDerechaObj) gi.armaDerechaObj.visible = false;
+        if (!gi.armaIzquierdaObj) {
+          gi.armaIzquierdaObj = acoplarArma(gi.clon, "arco", "izquierda");
+        }
+        if (gi.armaIzquierdaObj) {
+          gi.armaIzquierdaObj.visible = true;
+          gi.armaIzquierdaObj.rotation.set(0.16, Math.PI + 0.25, -0.14);
+        }
+        return true;
+      }
+      if (orc.arquetipo === "bruto") {
+        // El Bruto/Troll mantiene intacta su escala y animaciones pesadas
+        return true;
+      }
+
       if (arq.armaIzquierda && arq.armaIzquierda !== "arco") {
         gi.armaEscudoObj = acoplarArma(gi.clon, arq.armaIzquierda, "izquierda");
       }
@@ -609,8 +626,8 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
       if (gi && gi.mixer) gi.mixer.timeScale = activa ? 1 : 0;
     }
 
-    // Reproduce un clip propio del arquetipo (escudo, escudoAtaque, lanza) una vez, anulando la animación de caminar mientras dura
-    export function reproducirClipEnemigo(gi, clave, escala = 1.0) {
+    // Reproduce un clip propio del arquetipo (escudo, escudoAtaque, lanza, arcoIdle, arcoTensar, arcoDisparo)
+    export function reproducirClipEnemigo(gi, clave, escala = 1.0, enBucle = false) {
       if (!gi || !gi.mixer || !gi.mainAction || !gi.hipsRest) return null;
       const base = clipsExtraCache[clave];
       if (!base) return null;
@@ -619,9 +636,13 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
       if (!act) {
         const clip = adaptarClipACaderas(base, gi.hipsRef, gi.hipsRest.y, "fijo");
         act = gi.mixer.clipAction(clip);
-        act.setLoop(THREE.LoopOnce, 1);
-        act.clampWhenFinished = true;
+        act.setLoop(enBucle ? THREE.LoopRepeat : THREE.LoopOnce, enBucle ? Infinity : 1);
+        act.clampWhenFinished = !enBucle;
         gi.accionesExtra[clave] = act;
+      }
+      if (enBucle && gi.accionExtraActiva === act && act.isRunning()) {
+        act.timeScale = escala;
+        return { action: act, duracion: act.getClip().duration / Math.max(0.01, escala) };
       }
       if (gi.accionExtraActiva && gi.accionExtraActiva !== act) gi.accionExtraActiva.stop();
       act.reset();
@@ -631,6 +652,119 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
       gi.mainAction.setEffectiveWeight(0);
       gi.accionExtraActiva = act;
       return { action: act, duracion: act.getClip().duration / Math.max(0.01, escala) };
+    }
+
+    // =========================================================================
+    // FASE 2B · CACHÉ Y CLONADO DE modelos/Flecha.glb (Aragorn + Arqueros Orcos)
+    // =========================================================================
+    let flechaGLBTemplate = null;
+    let promesaFlechaGLB = null;
+    const FLECHA_TRAIL_GEO = new THREE.CylinderGeometry(0.012, 0.045, 0.95, 6);
+    FLECHA_TRAIL_GEO.rotateX(Math.PI / 2);
+    const FLECHA_TRAIL_MAT_HERO = new THREE.MeshBasicMaterial({
+      color: 0xffe89e, transparent: true, opacity: 0.48, blending: THREE.AdditiveBlending, depthWrite: false
+    });
+    const FLECHA_TRAIL_MAT_ORC = new THREE.MeshBasicMaterial({
+      color: 0xff4d3b, transparent: true, opacity: 0.52, blending: THREE.AdditiveBlending, depthWrite: false
+    });
+    const FLECHA_GLOW_GEO = new THREE.SphereGeometry(0.06, 6, 6);
+    const FLECHA_GLOW_MAT_HERO = new THREE.MeshBasicMaterial({
+      color: 0xfff5cc, transparent: true, opacity: 0.78, blending: THREE.AdditiveBlending, depthWrite: false
+    });
+    const FLECHA_GLOW_MAT_ORC = new THREE.MeshBasicMaterial({
+      color: 0xff6b4a, transparent: true, opacity: 0.80, blending: THREE.AdditiveBlending, depthWrite: false
+    });
+
+    export function asegurarFlechaGLBCargada() {
+      if (flechaGLBTemplate) return Promise.resolve(flechaGLBTemplate);
+      if (promesaFlechaGLB) return promesaFlechaGLB;
+      promesaFlechaGLB = cargarArchivo3DPromesa("modelos/Flecha.glb", "glb")
+        .then((gltf) => {
+          promesaFlechaGLB = null;
+          if (!gltf || !gltf.scene) return null;
+          const raw = gltf.scene;
+          prepararMallasModelo(raw, true);
+          raw.updateMatrixWorld(true);
+          const caja = new THREE.Box3().setFromObject(raw);
+          const tam = new THREE.Vector3();
+          const cen = new THREE.Vector3();
+          caja.getSize(tam);
+          caja.getCenter(cen);
+
+          // Normaliza el eje más largo de la flecha hacia +Z (dirección de vuelo para lookAt)
+          let maxAxis = "z", maxLen = tam.z;
+          if (tam.x > maxLen) { maxAxis = "x"; maxLen = tam.x; }
+          if (tam.y > maxLen) { maxAxis = "y"; maxLen = tam.y; }
+          const escala = maxLen > 0.0001 ? (1.32 / maxLen) : 1.0;
+
+          const pivote = new THREE.Group();
+          const orient = new THREE.Group();
+          raw.scale.setScalar(escala);
+          raw.position.set(-cen.x * escala, -cen.y * escala, -cen.z * escala);
+          if (maxAxis === "y") orient.rotation.x = Math.PI / 2;
+          else if (maxAxis === "x") orient.rotation.y = -Math.PI / 2;
+          orient.add(raw);
+          pivote.add(orient);
+          marcarActivoCompartido(pivote);
+
+          flechaGLBTemplate = pivote;
+          console.log('[El Rey de Gondor] Proyectil "modelos/Flecha.glb" en caché.');
+          return flechaGLBTemplate;
+        })
+        .catch((err) => {
+          promesaFlechaGLB = null;
+          console.warn('[El Rey de Gondor] No se pudo cargar "modelos/Flecha.glb" (se mantiene flecha geométrica):', err);
+          return null;
+        });
+      return promesaFlechaGLB;
+    }
+
+    // Clona Flecha.glb orientada en +Z con una estela/brillo sutil (dorado-blanco para Aragorn, rojizo para orcos)
+    export function clonarFlechaGLB(esEnemigo = false) {
+      if (!flechaGLBTemplate) return null;
+      const grp = new THREE.Group();
+      grp.name = "FlechaGLB_Inst";
+      grp.add(flechaGLBTemplate.clone(true));
+      const trail = new THREE.Mesh(FLECHA_TRAIL_GEO, esEnemigo ? FLECHA_TRAIL_MAT_ORC : FLECHA_TRAIL_MAT_HERO);
+      trail.position.z = -0.55;
+      grp.add(trail);
+      const glow = new THREE.Mesh(FLECHA_GLOW_GEO, esEnemigo ? FLECHA_GLOW_MAT_ORC : FLECHA_GLOW_MAT_HERO);
+      glow.position.z = 0.56;
+      grp.add(glow);
+      return grp;
+    }
+
+    // Sustituye visualmente un mesh/grupo de proyectil por Flecha.glb (reversible al devolver al pool)
+    export function aplicarFlechaGLBEnProyectil(meshProyectil, esEnemigo = false) {
+      if (!meshProyectil || !flechaGLBTemplate) return false;
+      if (meshProyectil.userData._flechaGLBNode) return true;
+      const clon = clonarFlechaGLB(esEnemigo);
+      if (!clon) return false;
+      if (meshProyectil.isMesh) {
+        // Proyectil simple (BoxGeometry de enemyArrows): oculta la geometría base con opacidad 0 y monta la flecha hija
+        meshProyectil.userData._prevMatVis = meshProyectil.material ? meshProyectil.material.visible : true;
+        if (meshProyectil.material) meshProyectil.material.visible = false;
+        const sz = (meshProyectil.scale && meshProyectil.scale.z) ? meshProyectil.scale.z : 1;
+        clon.scale.set(1, 1, 1 / Math.max(0.1, sz));
+      } else {
+        // Grupo de flecha geométrica de Aragorn: oculta las piezas procedurales
+        for (const ch of meshProyectil.children) ch.visible = false;
+      }
+      meshProyectil.add(clon);
+      meshProyectil.userData._flechaGLBNode = clon;
+      return true;
+    }
+
+    export function limpiarFlechaGLBEnProyectil(meshProyectil) {
+      if (!meshProyectil || !meshProyectil.userData || !meshProyectil.userData._flechaGLBNode) return;
+      const node = meshProyectil.userData._flechaGLBNode;
+      meshProyectil.remove(node);
+      delete meshProyectil.userData._flechaGLBNode;
+      if (meshProyectil.isMesh) {
+        if (meshProyectil.material) meshProyectil.material.visible = meshProyectil.userData._prevMatVis !== false;
+      } else {
+        for (const ch of meshProyectil.children) ch.visible = true;
+      }
     }
 
     export function finalizarClipEnemigo(gi) {
@@ -828,11 +962,11 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
         if (cComp.armaIzquierda) armasRequeridas.add(cComp.armaIzquierda);
       }
 
-      const promesas = [cargarAragornUnicoFBX(), asegurarClipsExtra(["morirOrco", "golpe"])];
-      // Niveles con guerreros orcos (Moria, Isengard, Mordor): armas y animaciones de Escudero y Lancero
-      if (nivelId === 1 || nivelId === 2 || nivelId === 5) {
+      const promesas = [cargarAragornUnicoFBX(), asegurarClipsExtra(["morirOrco", "golpe"]), asegurarFlechaGLBCargada()];
+      // Niveles con arquetipos (Moria, Isengard, Minas Tirith, Mordor): armas y animaciones de Escudero, Lancero y Arquero
+      if (nivelId === 1 || nivelId === 2 || nivelId === 3 || nivelId === 5) {
         promesas.push(
-          asegurarClipsExtra(["escudo", "escudoAtaque", "lanza"]),
+          asegurarClipsExtra(["escudo", "escudoAtaque", "lanza", "arcoIdle", "arcoTensar", "arcoDisparo"]),
           asegurarArmaCargada("escudo_orco"),
           asegurarArmaCargada("lanza_orco")
         );
