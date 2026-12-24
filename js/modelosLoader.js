@@ -542,6 +542,7 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
       const base = clipsExtraCache.morirOrco;
       if (!base) return null;
       const clip = adaptarClipACaderas(base, gi.hipsRef, gi.hipsRest.y, "escalaY");
+      if (gi.stopRunAction) gi.stopRunAction(true);
       gi.mixer.stopAllAction();
       gi.mixer.timeScale = 1; // por si estaba "dormido" fuera de su radio de activación
       gi.impactoActivo = false;
@@ -551,7 +552,9 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
       const action = gi.mixer.clipAction(clip);
       action.setLoop(THREE.LoopOnce, 1);
       action.clampWhenFinished = true;
+      action.enabled = true;
       action.timeScale = 1.0;
+      action.setEffectiveWeight(1);
       action.reset().play();
       return { action, duracion: clip.duration };
     }
@@ -568,11 +571,15 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
         gi.hitAction.clampWhenFinished = true;
       }
       if (!gi.impactoActivo || reiniciar) {
+        gi.mixer.timeScale = 1;
+        if (gi.stopRunAction) gi.stopRunAction(true);
+        if (gi.accionExtraActiva) gi.accionExtraActiva.setEffectiveWeight(0);
+        gi.mainAction.setEffectiveWeight(0);
+        gi.hitAction.enabled = true;
         gi.hitAction.reset();
         gi.hitAction.timeScale = 1.7;
         gi.hitAction.setEffectiveWeight(1);
         gi.hitAction.play();
-        gi.mainAction.setEffectiveWeight(0);
         gi.impactoActivo = true;
       }
       return true;
@@ -582,7 +589,16 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
       if (!gi || !gi.impactoActivo) return;
       gi.impactoActivo = false;
       if (gi.hitAction) gi.hitAction.stop();
-      if (gi.mainAction) gi.mainAction.setEffectiveWeight(gi.accionExtraActiva ? 0 : 1);
+      if (gi.accionExtraActiva) {
+        gi.accionExtraActiva.enabled = true;
+        gi.accionExtraActiva.setEffectiveWeight(1);
+        gi.accionExtraActiva.play();
+      } else if (gi.mainAction) {
+        gi.mainAction.enabled = true;
+        gi.mainAction.setEffectiveWeight(1);
+        gi.mainAction.play();
+      }
+      if (gi.resetLocoEstado) gi.resetLocoEstado();
     }
 
     // =========================================================================
@@ -671,16 +687,23 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
         act.clampWhenFinished = !enBucle;
         gi.accionesExtra[clave] = act;
       }
+      gi.mixer.timeScale = 1;
       if (enBucle && gi.accionExtraActiva === act && act.isRunning()) {
+        if (gi.stopRunAction) gi.stopRunAction(false);
+        gi.mainAction.setEffectiveWeight(0);
+        act.enabled = true;
+        act.setEffectiveWeight(1);
         act.timeScale = escala;
         return { action: act, duracion: act.getClip().duration / Math.max(0.01, escala) };
       }
+      if (gi.stopRunAction) gi.stopRunAction(true);
       if (gi.accionExtraActiva && gi.accionExtraActiva !== act) gi.accionExtraActiva.stop();
+      gi.mainAction.setEffectiveWeight(0);
+      act.enabled = true;
       act.reset();
       act.timeScale = escala;
       act.setEffectiveWeight(1);
       act.play();
-      gi.mainAction.setEffectiveWeight(0);
       gi.accionExtraActiva = act;
       return { action: act, duracion: act.getClip().duration / Math.max(0.01, escala) };
     }
@@ -1301,39 +1324,56 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
             if (runAction) return runAction;
             const baseRun = clipsExtraCache.correr;
             if (!baseRun) return null;
+            // retargetearClipMixamo (solo .quaternion) se aplica ÚNICAMENTE al clip correr importado de Aragorn
             const clipRun = retargetearClipMixamo(baseRun, clon);
             runAction = mixer.clipAction(clipRun);
             runAction.setLoop(THREE.LoopRepeat, Infinity);
             return runAction;
           };
 
+          const stopRunAction = (inmediato = false) => {
+            if (runAction) {
+              if (inmediato) {
+                runAction.stop();
+                runAction.setEffectiveWeight(0);
+              } else {
+                runAction.fadeOut(0.12);
+              }
+            }
+            locoEstado = "external";
+          };
+
+          const resetLocoEstado = () => {
+            locoEstado = "external";
+          };
+
           const setLocomotion = (estado, vel = 1.0) => {
+            if (estado === locoEstado) {
+              if (estado === "run" && runAction) runAction.timeScale = vel;
+              else if (estado === "action") mainAction.timeScale = vel;
+              return;
+            }
             const rAct = asegurarRunAction();
             if (estado === "run" && rAct) {
+              rAct.enabled = true;
               rAct.timeScale = vel;
-              if (locoEstado !== "run") {
-                rAct.enabled = true;
-                rAct.reset().fadeIn(0.16).play();
-                mainAction.fadeOut(0.16);
-                locoEstado = "run";
-              }
+              rAct.setEffectiveWeight(1);
+              rAct.reset().fadeIn(0.16).play();
+              mainAction.fadeOut(0.16);
+              locoEstado = "run";
             } else if (estado === "idle") {
-              if (locoEstado === "run" && rAct) {
-                rAct.fadeOut(0.16);
-                mainAction.enabled = true;
-                mainAction.setEffectiveWeight(1);
-                mainAction.fadeIn(0.16).play();
-              }
+              if (rAct) rAct.fadeOut(0.16);
+              mainAction.enabled = true;
+              mainAction.setEffectiveWeight(1);
               mainAction.timeScale = 0;
+              mainAction.play();
               locoEstado = "idle";
             } else {
-              if (locoEstado === "run" && rAct) {
-                rAct.fadeOut(0.12);
-                mainAction.enabled = true;
-                mainAction.setEffectiveWeight(1);
-                mainAction.fadeIn(0.12).play();
-              }
+              if (rAct) rAct.fadeOut(0.12);
+              mainAction.enabled = true;
+              mainAction.setEffectiveWeight(1);
               mainAction.timeScale = vel;
+              mainAction.play();
               locoEstado = "action";
             }
           };
@@ -1344,6 +1384,8 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
             else setLocomotion("action", timeScale);
           };
           animPivot.userData._setLocomotion = setLocomotion;
+          animPivot.userData._stopRunAction = stopRunAction;
+          animPivot.userData._resetLocoEstado = resetLocoEstado;
         }
       }
 
@@ -1356,6 +1398,8 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
         mainClipDuration,
         playClip,
         setLocomotion: animPivot.userData._setLocomotion || null,
+        stopRunAction: animPivot.userData._stopRunAction || null,
+        resetLocoEstado: animPivot.userData._resetLocoEstado || null,
         tieneClip,
         clipDuracion,
         hipsRest,

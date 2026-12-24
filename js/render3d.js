@@ -771,11 +771,16 @@ function aplicarArmaActivaAragorn(u) {
         if (cu.glbInst) {
           const gi = cu.glbInst;
           const compRealSpd = state.companion.moveSpeedReal !== undefined ? state.companion.moveSpeedReal : compSpd;
-          const compActiva = state.companion.swingTimer > 0 || state.companion.isBlocking;
+          const compEnAccion = state.companion.swingTimer > 0 || state.companion.isBlocking || state.companion.dodgeTimer > 0;
           if (gi.mixer && gi.playClip) {
-            if (state.companion.swingTimer > 0) gi.playClip("action", 1.3);
-            else if (compRealSpd > 14 && !compActiva) gi.playClip("run", Math.max(0.7, Math.min(1.65, compRealSpd / 235)));
-            else gi.playClip("idle", 0);
+            gi.mixer.timeScale = 1;
+            if (compEnAccion) {
+              gi.playClip("action", state.companion.swingTimer > 0 ? 1.25 : 1.0);
+            } else if (compRealSpd > 14) {
+              gi.playClip("run", Math.max(0.7, Math.min(1.65, compRealSpd / 235)));
+            } else {
+              gi.playClip("idle", 0);
+            }
             gi.mixer.update(dt);
           } else if (gi.root) {
             const isDwarfComp = state.companion.id === "gimli";
@@ -954,34 +959,34 @@ function aplicarArmaActivaAragorn(u) {
           if (!impactoAhora && gi.impactoActivo) desactivarImpactoEnemigo(gi);
 
           if (impactoAhora) {
+            gi.mixer.timeScale = 1;
             gi.mixer.update(dt);
             gi.root.position.y = 0;
             gi.root.rotation.set(0, 0, 0);
           } else if (gi.mixer && gi.accionExtraActiva) {
-            // Clips propios de arquetipo (Escudo, Escudo_Ataque, Lanza, Arquero_Idle/Tensar/Disparo) tienen prioridad
+            // Acción prioritaria activa (Escudo, Escudo_Ataque, Lanza, Arquero_Idle/Tensar/Disparo): NO cambiar a run/idle
+            gi.mixer.timeScale = 1;
             gi.mixer.update(dt);
             gi.root.position.y = 0;
             if (!orc.arquetipo) gi.root.rotation.set(0, 0, 0);
           } else if (gi.mixer && gi.playClip && isArcherFbx) {
-            if (orcMovingReal) {
+            gi.mixer.timeScale = 1;
+            if (orcMovingReal && !accionPrioritaria && orc.shootRecoilTimer <= 0 && !orc._bowDrawing) {
               gi.playClip("run", Math.max(0.7, Math.min(1.5, orcRealSpd / 210)));
               gi.mixer.update(dt);
               gi.root.position.y = 0;
             } else {
-              // Respaldo si aún no han cargado los clips de arquero: postura estable de apuntado + retroceso
-              if (gi.mainAction) {
-                gi.mainAction.timeScale = 0;
-                gi.mainAction.time = 0.05;
-                gi.mixer.update(0);
-              }
+              gi.playClip("idle", 0);
+              gi.mixer.update(dt);
               const recoil = orc.shootRecoilTimer > 0 ? Math.sin((orc.shootRecoilTimer / 0.28) * Math.PI) : 0;
               const walkBob = Math.sin(state.worldTime * 2.1 + (orc.animPhase || 0)) * 0.012;
               gi.root.position.y = walkBob;
               gi.root.rotation.set(-recoil * 0.14, 0.22 - recoil * 0.08, 0);
             }
           } else if (gi.mixer && gi.playClip && isTrollFbx) {
-            // Troll/Bruto: golpe sincronizado al atacar; correr pesado al desplazarse; idle firme al detenerse
-            if (orc.state === "attack") {
+            gi.mixer.timeScale = 1;
+            // Troll/Bruto: golpe sincronizado o aturdimiento tienen prioridad total; correr al desplazarse; idle firme al detenerse
+            if (orc.state === "attack" || orc.staggerTimer > 0) {
               gi.playClip("action", 1.0);
               gi.mixer.update(dt);
               gi.root.position.y = 0;
@@ -998,8 +1003,9 @@ function aplicarArmaActivaAragorn(u) {
               gi.root.rotation.set(0, 0, 0);
             }
           } else if (gi.mixer && gi.playClip) {
+            gi.mixer.timeScale = 1;
             if (accionPrioritaria) {
-              const animSpd = orc.phaseTwoActive ? 1.50 : 1.32;
+              const animSpd = orc.phaseTwoActive ? 1.40 : 1.18;
               gi.playClip("action", animSpd);
             } else if (orcMovingReal) {
               const runSpd = Math.max(0.68, Math.min(1.75, orcRealSpd / (orc.isBoss ? 250 : 215)));
