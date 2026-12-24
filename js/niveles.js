@@ -25,7 +25,8 @@ import {
 import { cargarBioma, buildRoom3D, actualizarVisualPuertaSala3 } from "./biomas.js";
 import {
   aplicarMaterialesPBRAlEscenario, aplicarAtmosferaEpicaNivel,
-  crearLlamaYChispas3D, limpiarFuegosActivos
+  crearLlamaYChispas3D, limpiarFuegosActivos,
+  crearRocaPBR, crearFranjaCaminoGravilla
 } from "./render3d.js";
 
     // =========================================================================
@@ -164,6 +165,39 @@ import {
             put("Spikes", bx - 1.3, bz - 0.8, 0.2, 0.9);
             put("Skull", bx + 0.5, bz - 1.2, 0.8, 1.0);
           }
+        }
+
+        // Fase 6: rompe las líneas rectas y esquinas cuadradas en todos los niveles con peñascos PBR, escombros y caminos de gravilla
+        const esquinasRocosas = [
+          // Esquinas y bordes irregulares de Sala 1
+          [-22.5, 69.5, 2.4, 1.4, 1.3, 1.2, true], [22.5, 69.5, 2.5, 1.3, 1.4, 1.1, true],
+          [-22.8, 35.5, 2.2, 1.2, 1.2, 1.3, true], [22.8, 35.5, 2.3, 1.3, 1.1, 1.2, true],
+          // Bordes rocosos laterales y esquinas de Sala 2
+          [-25.4, 27.5, 2.6, 1.3, 1.5, 1.2, true], [25.4, 27.5, 2.5, 1.4, 1.3, 1.2, true],
+          [-25.8, -22.5, 2.5, 1.3, 1.4, 1.3, true], [25.8, -22.5, 2.6, 1.4, 1.5, 1.2, true],
+          [25.2, 10.0, 2.0, 1.2, 1.0, 1.4, false], [25.0, -7.5, 2.1, 1.1, 1.1, 1.3, false],
+          // Afloramientos en bordes de Sala 3 (Arena del Jefe) sin invadir la zona de combate
+          [-19.5, -34.5, 2.1, 1.2, 1.1, 1.2, false], [19.5, -34.5, 2.1, 1.2, 1.2, 1.1, false],
+          [-19.0, -67.5, 2.3, 1.3, 1.2, 1.2, false], [19.0, -67.5, 2.3, 1.2, 1.3, 1.2, false]
+        ];
+        for (let i = 0; i < esquinasRocosas.length; i++) {
+          const [rx, rz, rad, sx, sy, sz, conCol] = esquinasRocosas[i];
+          const ry = getTerrainHeight3D(rx, rz);
+          propGroup.add(crearRocaPBR(bioma, { x: rx, y: ry + rad * sy * 0.32, z: rz, radio: rad, sx, sy, sz, rotY: i * 0.95, semilla: i * 13 + 5 }));
+          // Montoncito de escombros menores junto a la base de cada afloramiento
+          propGroup.add(crearRocaPBR(bioma, { x: rx + (rx > 0 ? -1.8 : 1.8), y: ry + 0.35, z: rz + (i % 2 === 0 ? 1.4 : -1.4), radio: 0.72, sx: 1.3, sy: 0.55, sz: 1.1, rotY: i * 1.4, semilla: i * 7 + 3 }));
+          if (conCol && room && room.biomeColliders) {
+            const cRad = rad * 0.85;
+            const x1 = to2DX(rx - cRad), x2 = to2DX(rx + cRad);
+            const y1 = to2DY(rz - cRad), y2 = to2DY(rz + cRad);
+            room.biomeColliders.push({ x: x1, y: y1, w: x2 - x1, h: y2 - y1, h3D: rad * sy + 1.2, baseY: ry });
+          }
+        }
+
+        // Franjas diferenciadas de camino/gravilla guiando por el eje central y la ruta lateral
+        propGroup.add(crearFranjaCaminoGravilla(bioma, 0.0, 5.8, -24.0, 29.5, 16));
+        if (esMinas) {
+          propGroup.add(crearFranjaCaminoGravilla(bioma, 11.5, 5.0, -18.0, 24.0, 14));
         }
 
         grupoEscenario.add(propGroup);

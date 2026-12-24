@@ -682,6 +682,7 @@ import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } fr
           if (state.companion.x < pad) mx += 0.9; if (state.companion.x > CONFIG.worldWidth - pad) mx -= 0.9;
           if (state.companion.y < pad) my += 0.9; if (state.companion.y > CONFIG.worldHeight - pad) my -= 0.9;
 
+          const prevCX = state.companion.x, prevCY = state.companion.y;
           const ml = Math.hypot(mx, my);
           if (ml > 0.08) {
             const sp = state.companion.isBlocking ? speed * 0.55 : speed;
@@ -689,6 +690,7 @@ import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } fr
             state.companion.x += state.companion.vx * dt; state.companion.y += state.companion.vy * dt;
             state.companion.walkCycle += dt * 11.5;
           } else { state.companion.vx = 0; state.companion.vy = 0; }
+          state.companion.moveSpeedReal = Math.hypot(state.companion.x - prevCX, state.companion.y - prevCY) / Math.max(0.001, dt);
         }
       }
 
@@ -1600,7 +1602,8 @@ import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } fr
           }
         }
 
-        // Fase 5: movimiento en sub-pasos separados X/Y también en embestidas y knockback de enemigos (anti-atravesamiento)
+        // Fase 5 + Fase 6: movimiento en sub-pasos separados X/Y y registro de desplazamiento real por frame (moveSpeedReal)
+        const prevOrcX = orc.x, prevOrcY = orc.y;
         const orcStepX = (orc.vx + orc.knockbackVx) * dt;
         const orcStepY = (orc.vy + orc.knockbackVy) * dt;
         const orcDist = Math.hypot(orcStepX, orcStepY);
@@ -1613,6 +1616,7 @@ import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } fr
           orc.y = Math.max(oMinY, Math.min(oMaxY, orc.y + orcStepY / orcSub));
           resolveObstacles(orc, room);
         }
+        orc.moveSpeedReal = Math.hypot(orc.x - prevOrcX, orc.y - prevOrcY) / Math.max(0.001, dt);
         const damp = Math.max(0, 1 - 9.5 * dt);
         orc.knockbackVx *= damp; orc.knockbackVy *= damp;
         if (orc.isBoss || orc.campId === 99 || orc.roomStage === 3) {

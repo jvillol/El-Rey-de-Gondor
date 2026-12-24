@@ -20,26 +20,107 @@ const pbrTexLoader = new THREE.TextureLoader();
 const pbrMaterialCache = {};
 const PBR_BIOMA_RUTAS = {
   moria: {
-    suelo: { base: "texturas/Moria/suelo/Rock030_1K-JPG", rep: [24, 24], tint: 0x6f7582, rough: 0.90, norm: 0.85 },
-    muros: { base: "texturas/Moria/muros/Rock022_1K-JPG", rep: [4, 3],   tint: 0x737985, rough: 0.92, norm: 0.95 }
+    suelo:    { base: "texturas/Moria/suelo/Rock030_1K-JPG", rep: [24, 24], tint: 0x6f7582, rough: 0.90, norm: 2.05 },
+    muros:    { base: "texturas/Moria/muros/Rock022_1K-JPG", rep: [4, 3],   tint: 0x737985, rough: 0.93, norm: 2.25 },
+    gravilla: { base: "texturas/Moria/suelo/Rock030_1K-JPG", rep: [14, 18], tint: 0x565c68, rough: 0.97, norm: 2.35 },
+    roca:     { base: "texturas/Moria/muros/Rock022_1K-JPG", rep: [2, 2],   tint: 0x5c626e, rough: 0.95, norm: 2.45 }
   },
   isengard: {
-    suelo: { base: "texturas/Isengard/suelo/Ground042_1K-JPG", rep: [24, 24], tint: 0x7d7268, rough: 0.88, norm: 0.90 },
-    muros: { base: "texturas/Isengard/muros/Rock031_1K-JPG",   rep: [4, 3],   tint: 0x6b686e, rough: 0.90, norm: 0.95 }
+    suelo:    { base: "texturas/Isengard/suelo/Ground042_1K-JPG", rep: [24, 24], tint: 0x7d7268, rough: 0.90, norm: 2.05 },
+    muros:    { base: "texturas/Isengard/muros/Rock031_1K-JPG",   rep: [4, 3],   tint: 0x6b686e, rough: 0.92, norm: 2.25 },
+    gravilla: { base: "texturas/Isengard/suelo/Ground042_1K-JPG", rep: [14, 18], tint: 0x61564d, rough: 0.97, norm: 2.35 },
+    roca:     { base: "texturas/Isengard/muros/Rock031_1K-JPG",   rep: [2, 2],   tint: 0x58555c, rough: 0.95, norm: 2.45 }
   },
   minas_tirith: {
-    suelo: { base: "texturas/Minas/suelo/Tiles141_1K-JPG",        rep: [28, 28], tint: 0x9ea2aa, rough: 0.84, norm: 0.95 },
-    muros: { base: "texturas/Minas/muros/PavingStones046_1K-JPG", rep: [4, 2],   tint: 0x9498a1, rough: 0.86, norm: 1.05 }
+    suelo:    { base: "texturas/Minas/suelo/Tiles141_1K-JPG",        rep: [28, 28], tint: 0x9ea2aa, rough: 0.78, norm: 1.95 },
+    muros:    { base: "texturas/Minas/muros/PavingStones046_1K-JPG", rep: [4, 2],   tint: 0x9498a1, rough: 0.86, norm: 2.15 },
+    gravilla: { base: "texturas/Minas/muros/PavingStones046_1K-JPG", rep: [10, 16], tint: 0x6d727c, rough: 0.96, norm: 2.35 },
+    roca:     { base: "texturas/Minas/muros/PavingStones046_1K-JPG", rep: [2, 2],   tint: 0x757a84, rough: 0.94, norm: 2.45 }
   },
   helm: {
-    suelo: { base: "texturas/Abismo/suelo/Rock012_1K-JPG", rep: [24, 24], tint: 0x798494, rough: 0.72, norm: 0.90 },
-    muros: { base: "texturas/Abismo/muros/Tiles086_1K-JPG", rep: [4, 2],  tint: 0x86909e, rough: 0.76, norm: 0.95 }
+    suelo:    { base: "texturas/Abismo/suelo/Rock012_1K-JPG", rep: [24, 24], tint: 0x798494, rough: 0.70, norm: 2.05 },
+    muros:    { base: "texturas/Abismo/muros/Tiles086_1K-JPG", rep: [4, 2],  tint: 0x86909e, rough: 0.74, norm: 2.20 },
+    gravilla: { base: "texturas/Abismo/suelo/Rock012_1K-JPG", rep: [14, 18], tint: 0x5e697a, rough: 0.92, norm: 2.35 },
+    roca:     { base: "texturas/Abismo/suelo/Rock012_1K-JPG", rep: [2, 2],   tint: 0x636f80, rough: 0.90, norm: 2.45 }
   },
   mordor: {
-    suelo: { base: "texturas/Mordor/suelo/Lava001_1K-JPG",   rep: [22, 22], tint: 0x99533d, rough: 0.88, norm: 0.95 },
-    muros: { base: "texturas/Mordor/muros/Bricks075B_1K-JPG", rep: [4, 3],  tint: 0x6b4d46, rough: 0.92, norm: 1.00 }
+    suelo:    { base: "texturas/Mordor/suelo/Lava001_1K-JPG",   rep: [22, 22], tint: 0x99533d, rough: 0.88, norm: 2.10 },
+    muros:    { base: "texturas/Mordor/muros/Bricks075B_1K-JPG", rep: [4, 3],  tint: 0x6b4d46, rough: 0.93, norm: 2.25 },
+    gravilla: { base: "texturas/Mordor/muros/Bricks075B_1K-JPG", rep: [12, 16], tint: 0x4f3630, rough: 0.97, norm: 2.35 },
+    roca:     { base: "texturas/Mordor/muros/Bricks075B_1K-JPG", rep: [2, 2],   tint: 0x452d28, rough: 0.95, norm: 2.45 }
   }
 };
+
+// Fase 6: relieve orgánico determinista en vértices de mallas (sin alterar altura jugable del suelo)
+export function aplicarRelieveOrganicoMalla(mesh, amplitud = 0.08, freq = 0.65) {
+  if (!mesh || !mesh.geometry || !mesh.geometry.attributes || !mesh.geometry.attributes.position) return mesh;
+  const geo = mesh.geometry;
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const n = Math.sin(x * freq + z * freq * 1.3 + y * 0.7) * Math.cos(z * freq * 0.9 - x * 0.5);
+    pos.setXYZ(i, x + n * amplitud, y, z + n * amplitud * 0.85);
+  }
+  pos.needsUpdate = true;
+  geo.computeVertexNormals();
+  return mesh;
+}
+
+// Fase 6: roca/peñasco low-poly deformado con material PBR de roca (castShadow = false, matrixAutoUpdate = false -> 60 FPS)
+export function crearRocaPBR(bioma, { x = 0, y = 0, z = 0, radio = 1.6, sx = 1.2, sy = 0.85, sz = 1.1, rotY = 0, semilla = 1 } = {}) {
+  const geo = new THREE.DodecahedronGeometry(radio, 1);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const vx = pos.getX(i), vy = pos.getY(i), vz = pos.getZ(i);
+    const disp = 1.0 + 0.22 * Math.sin(vx * 1.7 + semilla) * Math.cos(vy * 2.1 - semilla * 0.7) + 0.12 * Math.sin(vz * 2.3 + semilla * 1.4);
+    pos.setXYZ(i, vx * disp * sx, vy * disp * sy, vz * disp * sz);
+  }
+  pos.needsUpdate = true;
+  geo.computeVertexNormals();
+  const mat = obtenerMaterialPBRBioma(bioma, "roca");
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z);
+  m.rotation.y = rotY;
+  m.castShadow = false;
+  m.receiveShadow = true;
+  m.frustumCulled = true;
+  m.updateMatrixWorld(true);
+  m.matrixAutoUpdate = false;
+  m.updateMatrix();
+  return m;
+}
+
+// Fase 6: franja orgánica de camino/gravilla que sigue getTerrainHeight3D con bordes ondulados y material PBR "gravilla"
+export function crearFranjaCaminoGravilla(bioma, xCenter, width, zMin, zMax, segsZ = 14) {
+  const len = zMax - zMin;
+  const zMid = (zMin + zMax) * 0.5;
+  const geo = new THREE.PlaneGeometry(width, len, 4, segsZ);
+  geo.rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const lx = pos.getX(i);
+    const lz = pos.getZ(i);
+    const wz = lz + zMid;
+    const edgeWave = Math.sin(wz * 0.28 + xCenter) * 0.55;
+    const wx = lx + xCenter + edgeWave;
+    pos.setXYZ(i, lx + edgeWave, getTerrainHeight3D(wx, wz) + 0.032, lz);
+  }
+  pos.needsUpdate = true;
+  geo.computeVertexNormals();
+  const mat = obtenerMaterialPBRBioma(bioma, "gravilla").clone();
+  mat.polygonOffset = true;
+  mat.polygonOffsetFactor = -1;
+  mat.polygonOffsetUnits = -1;
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(xCenter, 0, zMid);
+  mesh.castShadow = false;
+  mesh.receiveShadow = true;
+  mesh.frustumCulled = true;
+  mesh.updateMatrixWorld(true);
+  mesh.matrixAutoUpdate = false;
+  mesh.updateMatrix();
+  return mesh;
+}
 
 function cargarMapaPBR(url, rx, ry, esColor) {
   const tex = pbrTexLoader.load(url);
@@ -658,10 +739,12 @@ function aplicarArmaActivaAragorn(u) {
 
         if (cu.glbInst) {
           const gi = cu.glbInst;
+          const compRealSpd = state.companion.moveSpeedReal !== undefined ? state.companion.moveSpeedReal : compSpd;
+          const compActiva = state.companion.swingTimer > 0 || state.companion.isBlocking;
           if (gi.mixer && gi.playClip) {
-            if (state.companion.swingTimer > 0) gi.playClip("attack", 1.3);
-            else if (compMoving) gi.playClip("walk", 1.15);
-            else gi.playClip("idle", 1.0);
+            if (state.companion.swingTimer > 0) gi.playClip("action", 1.3);
+            else if (compRealSpd > 14 && !compActiva) gi.playClip("run", Math.max(0.7, Math.min(1.65, compRealSpd / 235)));
+            else gi.playClip("idle", 0);
             gi.mixer.update(dt);
           } else if (gi.root) {
             const isDwarfComp = state.companion.id === "gimli";
@@ -822,7 +905,16 @@ function aplicarArmaActivaAragorn(u) {
           const orcSpd = Math.hypot(orc.vx, orc.vy);
           const orcMoving = orcSpd > 6;
           const isArcherFbx = orc.role === "archer";
+          const orcRealSpd = orc.moveSpeedReal !== undefined ? orc.moveSpeedReal : orcSpd;
+          const orcMovingReal = orcRealSpd > 14;
           const isTrollFbx = !orc.isBoss && (orc.role === "troll" || orc.role === "brute");
+          const accionPrioritaria = Boolean(
+            orc.staggerTimer > 0 ||
+            orc.state === "attack" ||
+            orc.state === "windup" ||
+            orc.state === "guard" ||
+            (orc.isBoss && (orc.bossState === "attack" || orc.bossState === "prepare" || orc.bossState === "phase_transition"))
+          );
 
           if (orc.hitReactTimer > 0) orc.hitReactTimer = Math.max(0, orc.hitReactTimer - dt);
           // Reacción de impacto (Golpe.fbx) al recibir un golpe o romperse la postura: sustituye brevemente la animación normal
@@ -834,12 +926,16 @@ function aplicarArmaActivaAragorn(u) {
             gi.mixer.update(dt);
             gi.root.position.y = 0;
             gi.root.rotation.set(0, 0, 0);
+          } else if (gi.mixer && gi.accionExtraActiva) {
+            // Clips propios de arquetipo (Escudo, Escudo_Ataque, Lanza, Arquero_Idle/Tensar/Disparo) tienen prioridad
+            gi.mixer.update(dt);
+            gi.root.position.y = 0;
+            if (!orc.arquetipo) gi.root.rotation.set(0, 0, 0);
           } else if (gi.mixer && gi.playClip && isArcherFbx) {
-            if (gi.accionExtraActiva) {
-              // Reproduce sus clips reales de arquero (Arquero_Idle / Arquero_Tensar / Arquero_Disparo)
+            if (orcMovingReal) {
+              gi.playClip("run", Math.max(0.7, Math.min(1.5, orcRealSpd / 210)));
               gi.mixer.update(dt);
               gi.root.position.y = 0;
-              gi.root.rotation.set(0, 0, 0);
             } else {
               // Respaldo si aún no han cargado los clips de arquero: postura estable de apuntado + retroceso
               if (gi.mainAction) {
@@ -848,33 +944,38 @@ function aplicarArmaActivaAragorn(u) {
                 gi.mixer.update(0);
               }
               const recoil = orc.shootRecoilTimer > 0 ? Math.sin((orc.shootRecoilTimer / 0.28) * Math.PI) : 0;
-              const walkBob = orcMoving ? Math.abs(Math.sin(orc.walkCycle)) * 0.06 : Math.sin(state.worldTime * 2.1 + (orc.animPhase || 0)) * 0.012;
+              const walkBob = Math.sin(state.worldTime * 2.1 + (orc.animPhase || 0)) * 0.012;
               gi.root.position.y = walkBob;
-              gi.root.rotation.set(-recoil * 0.14, 0.22 - recoil * 0.08, orcMoving ? Math.sin(orc.walkCycle) * 0.04 : 0);
+              gi.root.rotation.set(-recoil * 0.14, 0.22 - recoil * 0.08, 0);
             }
           } else if (gi.mixer && gi.playClip && isTrollFbx) {
-            // Troll: solo reproduce el clip de golpe cuando está atacando (sincronizado 1:1 con el frame de daño en combate.js)
+            // Troll/Bruto: golpe sincronizado al atacar; correr pesado al desplazarse; idle firme al detenerse
             if (orc.state === "attack") {
-              gi.playClip("loop", 1.0);
+              gi.playClip("action", 1.0);
+              gi.mixer.update(dt);
+              gi.root.position.y = 0;
+              gi.root.rotation.set(0, 0, 0);
+            } else if (orcMovingReal) {
+              gi.playClip("run", Math.max(0.65, Math.min(1.35, orcRealSpd / 170)));
               gi.mixer.update(dt);
               gi.root.position.y = 0;
               gi.root.rotation.set(0, 0, 0);
             } else {
-              if (gi.mainAction) {
-                gi.mainAction.timeScale = 0;
-                gi.mainAction.time = 0.04;
-                gi.mixer.update(0);
-              }
-              const stompBob = orcMoving ? Math.abs(Math.sin(orc.walkCycle)) * 0.11 : Math.sin(state.worldTime * 1.9 + (orc.animPhase || 0)) * 0.02;
-              const stompSway = orcMoving ? Math.sin(orc.walkCycle) * 0.065 : 0;
-              gi.root.position.y = stompBob;
-              gi.root.rotation.set(orcMoving ? 0.06 : 0, 0, stompSway);
+              gi.playClip("idle", 0);
+              gi.mixer.update(dt);
+              gi.root.position.y = 0;
+              gi.root.rotation.set(0, 0, 0);
             }
           } else if (gi.mixer && gi.playClip) {
-            const animSpd = (orc.state === "windup" || orc.state === "attack")
-              ? (orc.phaseTwoActive ? 1.50 : 1.32)
-              : (orcMoving ? (orc.phaseTwoActive ? 1.28 : 1.05) : 0.68);
-            gi.playClip("loop", animSpd);
+            if (accionPrioritaria) {
+              const animSpd = orc.phaseTwoActive ? 1.50 : 1.32;
+              gi.playClip("action", animSpd);
+            } else if (orcMovingReal) {
+              const runSpd = Math.max(0.68, Math.min(1.75, orcRealSpd / (orc.isBoss ? 250 : 215)));
+              gi.playClip("run", orc.phaseTwoActive ? runSpd * 1.15 : runSpd);
+            } else {
+              gi.playClip("idle", 0);
+            }
             gi.mixer.update(dt);
           } else if (gi.root) {
             const ph = orc.animPhase || 0;

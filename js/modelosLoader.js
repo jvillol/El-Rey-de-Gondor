@@ -420,7 +420,8 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
       arcoDisparo: "modelos/Arquero_Disparo.fbx",
       escudo: "modelos/Escudo.fbx",                // Guardia del Escudero (Fase 2A)
       escudoAtaque: "modelos/Escudo_Ataque.fbx",  // Golpe de escudo / contraataque del Escudero
-      lanza: "modelos/Lanza.fbx"                  // Estocada / embestida del Lancero
+      lanza: "modelos/Lanza.fbx",                 // Estocada / embestida del Lancero
+      correr: "modelos/Aragorn_correr.fbx"        // Fase 6: clip Mixamo de carrera retargeteable a enemigos y compañeros
     };
     const promesasClipsExtra = {};
     const RE_HIPS_POS = /Hips\.position$/i;
@@ -473,6 +474,36 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
         return { x: hipsRest.x, y: hipsRest.y, z: hipsRest.z };
       }
       return null;
+    }
+
+    // Fase 6: retargetea un clip Mixamo por nombre de hueso al esqueleto concreto del personaje (detectando su prefijo real)
+    function retargetearClipMixamo(clip, raizDestino, ref, restY, modo = "fijo") {
+      if (!clip || !raizDestino) return clip;
+      const mapaHuesos = new Map();
+      raizDestino.traverse((n) => {
+        if (n.isBone && n.name) {
+          const limpio = n.name.replace(/^.*(?:mixamorig\d*:?|[:|\/])/i, "").toLowerCase();
+          if (limpio && !mapaHuesos.has(limpio)) mapaHuesos.set(limpio, n.name);
+        }
+      });
+      const tracksMapeados = [];
+      for (const tr of clip.tracks) {
+        const dotIdx = tr.name.lastIndexOf(".");
+        if (dotIdx <= 0) { tracksMapeados.push(tr); continue; }
+        const huesoSrc = tr.name.slice(0, dotIdx);
+        const prop = tr.name.slice(dotIdx);
+        const limpio = huesoSrc.replace(/^.*(?:mixamorig\d*:?|[:|\/])/i, "").toLowerCase();
+        const huesoDst = mapaHuesos.get(limpio);
+        if (huesoDst && huesoDst !== huesoSrc) {
+          const clonTr = tr.clone();
+          clonTr.name = huesoDst + prop;
+          tracksMapeados.push(clonTr);
+        } else {
+          tracksMapeados.push(tr);
+        }
+      }
+      const clipMapeado = new THREE.AnimationClip(clip.name, clip.duration, tracksMapeados);
+      return adaptarClipACaderas(clipMapeado, ref, restY, modo);
     }
 
     // Devuelve un clip con el track de caderas adaptado:
@@ -935,7 +966,10 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
         const clipEspada = resEspada && resEspada.animations[0] ? estabilizarClipMixamoInPlace(resEspada.animations[0], "espada", false) : null;
         // Elimina .position del hueso raíz (Hips/Armature) en el clip de arco para que Aragorn nunca suba ni desaparezca en el eje Y
         const clipArco = resArco && resArco.animations[0] ? estabilizarClipMixamoInPlace(resArco.animations[0], "arco", true) : null;
-        if (clipCorrer) clips.push(clipCorrer);
+        if (clipCorrer) {
+          clips.push(clipCorrer);
+          if (!clipsExtraCache.correr) clipsExtraCache.correr = clipCorrer; // Reutilizado por enemigos y compañeros sin doble descarga
+        }
         if (clipEspada) clips.push(clipEspada);
         if (clipArco) clips.push(clipArco);
 
@@ -1077,7 +1111,7 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
         if (cComp.armaIzquierda) armasRequeridas.add(cComp.armaIzquierda);
       }
 
-      const promesas = [cargarAragornUnicoFBX(), asegurarClipsExtra(["morirOrco", "golpe"]), asegurarFlechaGLBCargada()];
+      const promesas = [cargarAragornUnicoFBX(), asegurarClipsExtra(["morirOrco", "golpe", "correr"]), asegurarFlechaGLBCargada()];
       // Niveles con arquetipos (Moria, Isengard, Minas Tirith, Mordor): armas y animaciones de Escudero, Lancero y Arquero
       if (nivelId === 1 || nivelId === 2 || nivelId === 3 || nivelId === 5) {
         promesas.push(
@@ -1253,16 +1287,63 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
           mixer.update(0.001);
           playClip("idle", 0);
         } else {
-          // Enemigos, Bosses y Compañeros .fbx: reproduce automáticamente animations[0] con AnimationMixer ya calentado
+          // Enemigos, Bosses y Compañeros .fbx: mainAction (ataque/idle) + runAction retargeteada (Fase 6) con fadeIn/fadeOut suave
           const mainClip = clips[0];
           hipsRef = obtenerRefCaderas(mainClip, hipsRest);
           mainClipDuration = mainClip ? (mainClip.duration || 0.9) : 0.9;
           mainAction = mixer.clipAction(mainClip);
           mainAction.play();
           mixer.update(0.001 + Math.random() * 0.65);
-          playClip = (kind, timeScale = 1.0) => {
-            mainAction.timeScale = timeScale;
+
+          let runAction = null;
+          let locoEstado = "action";
+          const asegurarRunAction = () => {
+            if (runAction) return runAction;
+            const baseRun = clipsExtraCache.correr;
+            if (!baseRun || !hipsRest) return null;
+            const clipRun = retargetearClipMixamo(baseRun, clon, hipsRef, hipsRest.y, "fijo");
+            runAction = mixer.clipAction(clipRun);
+            runAction.setLoop(THREE.LoopRepeat, Infinity);
+            return runAction;
           };
+
+          const setLocomotion = (estado, vel = 1.0) => {
+            const rAct = asegurarRunAction();
+            if (estado === "run" && rAct) {
+              rAct.timeScale = vel;
+              if (locoEstado !== "run") {
+                rAct.enabled = true;
+                rAct.reset().fadeIn(0.16).play();
+                mainAction.fadeOut(0.16);
+                locoEstado = "run";
+              }
+            } else if (estado === "idle") {
+              if (locoEstado === "run" && rAct) {
+                rAct.fadeOut(0.16);
+                mainAction.enabled = true;
+                mainAction.setEffectiveWeight(1);
+                mainAction.fadeIn(0.16).play();
+              }
+              mainAction.timeScale = 0;
+              locoEstado = "idle";
+            } else {
+              if (locoEstado === "run" && rAct) {
+                rAct.fadeOut(0.12);
+                mainAction.enabled = true;
+                mainAction.setEffectiveWeight(1);
+                mainAction.fadeIn(0.12).play();
+              }
+              mainAction.timeScale = vel;
+              locoEstado = "action";
+            }
+          };
+
+          playClip = (kind, timeScale = 1.0) => {
+            if (kind === "run") setLocomotion("run", timeScale);
+            else if (kind === "idle") setLocomotion("idle", 0);
+            else setLocomotion("action", timeScale);
+          };
+          animPivot.userData._setLocomotion = setLocomotion;
         }
       }
 
@@ -1274,6 +1355,7 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
         mainAction,
         mainClipDuration,
         playClip,
+        setLocomotion: animPivot.userData._setLocomotion || null,
         tieneClip,
         clipDuracion,
         hipsRest,
