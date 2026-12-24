@@ -338,22 +338,45 @@ export const state = {
       return getTerrainHeight3D(to3DX(x), to3DZ(y));
     }
 
+    // Fase 5: resolución de colisiones deslizante en 2 pasadas contra muros, columnas y biomeColliders (anti-atravesamiento y anti-esquinas)
     export function resolveObstacles(entity, room) {
+      if (!room) return;
+      const r = Math.max(12, entity.radius || 18);
       const ez = entity.z !== undefined ? entity.z : Math.max(WATER_Y - 0.14, getTerrainHeight2D(entity.x, entity.y));
       const solids = room.obstacles.concat(room.crates, room.platforms || [], room.biomeColliders || []);
-      for (const obs of solids) {
-        const topY = (obs.baseY || 0) + (obs.h3D !== undefined ? obs.h3D : 2.1);
-        if (ez >= topY - 0.40) continue;
-        const closestX = Math.max(obs.x, Math.min(entity.x, obs.x + obs.w));
-        const closestY = Math.max(obs.y, Math.min(entity.y, obs.y + obs.h));
-        const dx = entity.x - closestX, dy = entity.y - closestY;
-        const dSq = dx * dx + dy * dy;
-        if (dSq < entity.radius * entity.radius) {
-          const d = Math.sqrt(dSq) || 0.001;
-          const ov = entity.radius - d;
-          entity.x += (dx / d) * ov;
-          entity.y += (dy / d) * ov;
+      for (let pass = 0; pass < 2; pass++) {
+        let moved = false;
+        for (let i = 0; i < solids.length; i++) {
+          const obs = solids[i];
+          const topY = (obs.baseY || 0) + (obs.h3D !== undefined ? obs.h3D : 2.1);
+          if (ez >= topY - 0.40) continue;
+          const closestX = Math.max(obs.x, Math.min(entity.x, obs.x + obs.w));
+          const closestY = Math.max(obs.y, Math.min(entity.y, obs.y + obs.h));
+          const dx = entity.x - closestX;
+          const dy = entity.y - closestY;
+          const dSq = dx * dx + dy * dy;
+          if (dSq < r * r) {
+            if (dSq < 1e-6) {
+              // Centro dentro del AABB (ej. tras embestida o esquina): empuja fuera por el eje de menor penetración
+              const penLeft = entity.x - obs.x;
+              const penRight = (obs.x + obs.w) - entity.x;
+              const penTop = entity.y - obs.y;
+              const penBot = (obs.y + obs.h) - entity.y;
+              const minPen = Math.min(penLeft, penRight, penTop, penBot);
+              if (minPen === penLeft) entity.x = obs.x - r;
+              else if (minPen === penRight) entity.x = obs.x + obs.w + r;
+              else if (minPen === penTop) entity.y = obs.y - r;
+              else entity.y = obs.y + obs.h + r;
+            } else {
+              const d = Math.sqrt(dSq);
+              const ov = r - d;
+              entity.x += (dx / d) * ov;
+              entity.y += (dy / d) * ov;
+            }
+            moved = true;
+          }
         }
+        if (!moved) break;
       }
     }
 

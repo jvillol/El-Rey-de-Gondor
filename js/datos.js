@@ -13,7 +13,7 @@
         rutaAnimArco: "modelos/Aragorn_arco.fbx",
         tipo: "fbx",
         escala: 0.01,
-        alturaY: 0.9,
+        alturaY: 0.0,
         rotacion: { x: 0, y: 0, z: 0 },
         armaDerecha: "espada_aragorn",
         armaIzquierda: "arco"
@@ -26,7 +26,7 @@
         rutaMallaRespaldo: "modelos/Orco.fbx", // Por si el clip FBX fue exportado de Mixamo sin malla ("Without Skin")
         tipo: "fbx",
         escala: 0.01,
-        alturaY: 0.9,
+        alturaY: 0.0,
         rotacion: { x: 0, y: 0, z: 0 },
         armaDerecha: "espada_orco"
       },
@@ -203,29 +203,29 @@
         posicion: { x: 0, y: 0.03, z: 0.02 },
         rotacion: { x: 0, y: 0, z: 0 }
       },
-      // Fase 2A: escudo del Escudero (mano izquierda) y lanza del Lancero (mano derecha). Ajusta rotacion/posicion/largoBase si salen torcidos.
+      // Fase 5: escudo frontal en antebrazo izquierdo, lanza con punta hacia delante en mano derecha
       escudo_orco: {
         ruta: "modelos/Escudo_Orco.glb",
         tipo: "glb",
         esArma: true,
         esEscudo: true,
-        largoBase: 0.95,
-        fracAgarre: 0.5,
+        largoBase: 0.98,
+        fracAgarre: 0.50,
         escala: 1.0,
         alturaY: 0.0,
-        posicion: { x: 0, y: 0.05, z: 0.09 },
-        rotacion: { x: 0, y: 0, z: 90 }
+        posicion: { x: -0.06, y: 0.04, z: 0.12 },
+        rotacion: { x: 0, y: 90, z: 0 }
       },
       lanza_orco: {
         ruta: "modelos/Lanza_Orco.glb",
         tipo: "glb",
         esArma: true,
-        largoBase: 2.3,
-        fracAgarre: 0.38,
+        largoBase: 2.35,
+        fracAgarre: 0.36,
         escala: 1.0,
         alturaY: 0.0,
-        posicion: { x: 0, y: 0.03, z: 0.02 },
-        rotacion: { x: 0, y: 0, z: 0 }
+        posicion: { x: 0.02, y: 0.04, z: 0.06 },
+        rotacion: { x: 75, y: 0, z: 0 }
       },
       espectro_espada: {
         ruta: "modelos/Espectro_Espada.glb",

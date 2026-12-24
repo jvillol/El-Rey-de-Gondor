@@ -691,7 +691,7 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
           caja.getSize(tam);
           caja.getCenter(cen);
 
-          // Normaliza el eje más largo de la flecha hacia +Z (dirección de vuelo para lookAt)
+          // Normaliza el eje más largo de la flecha hacia +Z (punta exactamente alineada con el vector de vuelo para lookAt)
           let maxAxis = "z", maxLen = tam.z;
           if (tam.x > maxLen) { maxAxis = "x"; maxLen = tam.x; }
           if (tam.y > maxLen) { maxAxis = "y"; maxLen = tam.y; }
@@ -702,7 +702,7 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
           raw.scale.setScalar(escala);
           raw.position.set(-cen.x * escala, -cen.y * escala, -cen.z * escala);
           if (maxAxis === "y") orient.rotation.x = Math.PI / 2;
-          else if (maxAxis === "x") orient.rotation.y = -Math.PI / 2;
+          else if (maxAxis === "x") orient.rotation.y = Math.PI / 2;
           orient.add(raw);
           pivote.add(orient);
           marcarActivoCompartido(pivote);
@@ -1117,8 +1117,15 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
       const f = datos.factorBase * (cfg.escala || (cfg.tipo === "fbx" ? 0.01 : 1.0)) * extraScale;
       const normPivot = new THREE.Group();
       clon.scale.setScalar(f);
-      clon.position.set(-datos.baseX * f, -datos.minY * f + 0.07, -datos.baseZ * f);
+      clon.position.set(-datos.baseX * f, -datos.minY * f, -datos.baseZ * f);
       normPivot.add(clon);
+
+      // Fase 5: calcula el Box3 real en reposo para clavar la base de los pies exactamente en y = 0
+      normPivot.updateMatrixWorld(true);
+      const boxReposo = new THREE.Box3().setFromObject(normPivot);
+      if (isFinite(boxReposo.min.y)) {
+        normPivot.position.y -= boxReposo.min.y;
+      }
 
       const ajustePivot = new THREE.Group();
       ajustePivot.position.y = cfg.alturaY || 0;
@@ -1147,8 +1154,8 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
           armaIzquierdaObj = acoplarArma(clon, cfg.armaIzquierda, "izquierda");
           if (clave === "aragorn" && armaIzquierdaObj) {
             armaIzquierdaObj.visible = false; // Aragorn solo muestra el arco al equiparlo
-            // Girado 180° en Y (Math.PI) para que la curva del arco apunte hacia delante y la cuerda hacia Aragorn
-            armaIzquierdaObj.rotation.set(0.16, Math.PI + 0.25, -0.14);
+            // Agarre natural en mano izquierda: curva hacia delante y cuerda hacia Aragorn
+            armaIzquierdaObj.rotation.set(0.14, Math.PI + 0.18, -0.10);
           }
         }
       }

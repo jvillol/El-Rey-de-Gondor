@@ -456,17 +456,26 @@ import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } fr
       aragorn.turnLean = (aragorn.turnLean || 0) + (targetLean - (aragorn.turnLean || 0)) * Math.min(1, dt * 10);
       aragorn.facing = Math.cos(aragorn.aimAngle) >= 0 ? 1 : -1;
 
-      aragorn.x += aragorn.vx * dt;
-      aragorn.y += aragorn.vy * dt;
+      // Fase 5: movimiento deslizante en sub-pasos (separa ejes X y Y para que el roll/esquiva jamás atraviese muros ni se atasque en esquinas)
+      const minX = CONFIG.wallThickness + aragorn.radius, maxX = CONFIG.worldWidth - CONFIG.wallThickness - aragorn.radius;
+      const minY = CONFIG.wallThickness + aragorn.radius, maxY = CONFIG.worldHeight - CONFIG.wallThickness - aragorn.radius;
+      const stepTotalX = aragorn.vx * dt;
+      const stepTotalY = aragorn.vy * dt;
+      const stepDist = Math.hypot(stepTotalX, stepTotalY);
+      const subSteps = Math.max(1, Math.min(6, Math.ceil(stepDist / Math.max(6, aragorn.radius * 0.45))));
+      const subDx = stepTotalX / subSteps;
+      const subDy = stepTotalY / subSteps;
+      for (let s = 0; s < subSteps; s++) {
+        aragorn.x = Math.max(minX, Math.min(maxX, aragorn.x + subDx));
+        resolveObstacles(aragorn, room);
+        aragorn.y = Math.max(minY, Math.min(maxY, aragorn.y + subDy));
+        resolveObstacles(aragorn, room);
+      }
+
       const curSpeed = Math.hypot(aragorn.vx, aragorn.vy);
       if (curSpeed > 12 && aragorn.grounded) {
         aragorn.walkCycle += dt * (isSprintHeld() ? 14 : 11);
       }
-
-      const minX = CONFIG.wallThickness + aragorn.radius, maxX = CONFIG.worldWidth - CONFIG.wallThickness - aragorn.radius;
-      const minY = CONFIG.wallThickness + aragorn.radius, maxY = CONFIG.worldHeight - CONFIG.wallThickness - aragorn.radius;
-      aragorn.x = Math.max(minX, Math.min(maxX, aragorn.x));
-      aragorn.y = Math.max(minY, Math.min(maxY, aragorn.y));
 
       // Barrera trasera automática por sala: al entrar en Sala 2 (o Sala 3) con enemigos vivos,
       // se cierra la entrada detrás de Aragorn hasta despejar la sala actual.
@@ -1591,12 +1600,21 @@ import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } fr
           }
         }
 
-        orc.x += (orc.vx + orc.knockbackVx) * dt;
-        orc.y += (orc.vy + orc.knockbackVy) * dt;
+        // Fase 5: movimiento en sub-pasos separados X/Y también en embestidas y knockback de enemigos (anti-atravesamiento)
+        const orcStepX = (orc.vx + orc.knockbackVx) * dt;
+        const orcStepY = (orc.vy + orc.knockbackVy) * dt;
+        const orcDist = Math.hypot(orcStepX, orcStepY);
+        const orcSub = Math.max(1, Math.min(5, Math.ceil(orcDist / Math.max(8, orc.radius * 0.5))));
+        const oMinX = CONFIG.wallThickness + orc.radius, oMaxX = CONFIG.worldWidth - CONFIG.wallThickness - orc.radius;
+        const oMinY = CONFIG.wallThickness + orc.radius, oMaxY = CONFIG.worldHeight - CONFIG.wallThickness - orc.radius;
+        for (let s = 0; s < orcSub; s++) {
+          orc.x = Math.max(oMinX, Math.min(oMaxX, orc.x + orcStepX / orcSub));
+          resolveObstacles(orc, room);
+          orc.y = Math.max(oMinY, Math.min(oMaxY, orc.y + orcStepY / orcSub));
+          resolveObstacles(orc, room);
+        }
         const damp = Math.max(0, 1 - 9.5 * dt);
         orc.knockbackVx *= damp; orc.knockbackVy *= damp;
-        orc.x = Math.max(CONFIG.wallThickness + orc.radius, Math.min(CONFIG.worldWidth - CONFIG.wallThickness - orc.radius, orc.x));
-        orc.y = Math.max(CONFIG.wallThickness + orc.radius, Math.min(CONFIG.worldHeight - CONFIG.wallThickness - orc.radius, orc.y));
         if (orc.isBoss || orc.campId === 99 || orc.roomStage === 3) {
           // Mantiene al Jefe dentro de los muros de la Sala 3 (Arena del Jefe)
           orc.x = Math.max(to2DX(-20.2), Math.min(to2DX(20.2), orc.x));

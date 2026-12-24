@@ -510,9 +510,10 @@ function aplicarArmaActivaAragorn(u) {
       camera.position.copy(camState.curPos);
       camera.lookAt(camState.curLook);
 
-      // Aragorn 3D (siempre a pie: inclinación natural al girar, salto y voltereta)
+      // Aragorn 3D (siempre a pie: pies clavados al suelo/rampa sin hundirse en roll, ataque, bloqueo ni daño)
       const u = aragornMesh.userData;
-      aragornMesh.position.set(ax, aragorn.z, az);
+      const groundSafeY = Math.max(aragorn.groundZ || 0, aragorn.z);
+      aragornMesh.position.set(ax, groundSafeY, az);
       aragornMesh.rotation.y = Math.atan2(Math.cos(aragorn.aimAngle), Math.sin(aragorn.aimAngle));
       aragornMesh.rotation.z = aragorn.turnLean || 0;
       aragornMesh.visible = state.gameState === "gameover" || !(aragorn.invulnTimer > 0 && aragorn.dashTimer <= 0 && Math.floor(aragorn.invulnTimer * 18) % 2 === 0);
@@ -520,10 +521,10 @@ function aplicarArmaActivaAragorn(u) {
       // Si existe el clip Voltereta.fbx, él hace el giro completo (no se superpone la voltereta manual)
       const rolloConClip = Boolean(u.glbInst && u.glbInst.tieneClip && u.glbInst.tieneClip("voltereta"));
       if (aragorn.dashTimer > 0 && !rolloConClip) {
-        // Voltereta 3D real estilo Elden Ring
+        // Voltereta 3D real estilo Elden Ring (siempre >= 0 sobre el suelo)
         const rollP = 1 - aragorn.dashTimer / Math.max(0.05, aragorn.dashDurationCur);
         u.rider.rotation.x = rollP * Math.PI * 2;
-        u.rider.position.y = Math.sin(rollP * Math.PI) * 0.75 + 0.55;
+        u.rider.position.y = Math.max(0, Math.sin(rollP * Math.PI) * 0.75 + 0.55);
       } else {
         u.rider.rotation.x = 0;
         u.rider.position.y = 0;
@@ -633,7 +634,9 @@ function aplicarArmaActivaAragorn(u) {
             gi.playClip("idle", 0);
           }
           gi.mixer.update(dt);
-          if (gi.root) gi.root.position.y = 0;
+          // Evita cualquier desplazamiento vertical residual por debajo del suelo en rodar/atacar/bloquear/daño
+          if (gi.root) gi.root.position.y = Math.max(0, gi.root.position.y);
+          if (gi.ajustePivot && !muerto) gi.ajustePivot.position.y = Math.max(0, gi.ajustePivot.position.y);
         }
         aplicarArmaActivaAragorn(u);
       }
