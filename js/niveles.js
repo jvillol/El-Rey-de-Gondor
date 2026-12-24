@@ -22,7 +22,7 @@ import {
   acquireProjectileMesh, releaseProjectileMesh, acquireArrow3DMesh, releaseArrow3DMesh,
   acquireShockwaveEntry, releaseShockwaveEntry, acquireBossAoEEntry, releaseBossAoEEntry
 } from "./pools.js";
-import { cargarBioma, buildRoom3D } from "./biomas.js";
+import { cargarBioma, buildRoom3D, actualizarVisualPuertaSala3 } from "./biomas.js";
 import {
   aplicarMaterialesPBRAlEscenario, aplicarAtmosferaEpicaNivel,
   crearLlamaYChispas3D, limpiarFuegosActivos
@@ -34,11 +34,11 @@ import {
     function decorarNivelConProps3D(room, levelData, tokenCarga) {
       const bioma = levelData.bioma || "moria";
       const esMinas = bioma === "minas_tirith";
-      const propsRequeridos = esMinas
-        ? ["Arch", "Arch_bars", "Column", "Column2", "Torch", "Woodfire", "Banner", "Banner_wall",
-           "Statue_Horse", "Pedestal", "Sword_WallMount", "Barrel", "Crate", "Chest",
-           "Fence_Straight_Modular", "Spikes", "Skull"]
-        : ["Arch_bars", "Torch", "Woodfire", "Barrel", "Crate", "Spikes", "Skull"];
+        const propsRequeridos = esMinas
+        ? ["Arch", "Arch_bars", "Column", "Column2", "Wall_Modular", "Decorative_Wall", "Torch", "Woodfire",
+           "Banner", "Banner_wall", "Statue_Horse", "Pedestal", "Sword_WallMount",
+           "Barrel", "Crate", "Chest", "Fence_Straight_Modular", "Spikes", "Skull"]
+        : ["Arch_bars", "Column", "Wall_Modular", "Torch", "Woodfire", "Barrel", "Crate", "Chest", "Fence_Straight_Modular", "Spikes", "Skull"];
 
       asegurarPropsCargados(propsRequeridos).then(() => {
         if (tokenCarga !== state.tokenCargaNivel) return;
@@ -57,9 +57,25 @@ import {
           return m;
         };
 
-        // Hoguera real en el punto de Gracia (todos los niveles)
+        // Hoguera real en el punto de Gracia inicial + Hoguera/Checkpoint intermedio a mitad del nivel
         put("Woodfire", 0, 58.5, 0, 1.05);
         crearLlamaYChispas3D(propGroup, 0, getTerrainHeight3D(0, 58.5) + 0.25, 58.5, 1.05);
+
+        if (room && room.midGracePos) {
+          const mgx = to3DX(room.midGracePos.x), mgz = to3DZ(room.midGracePos.y);
+          const mgy = getTerrainHeight3D(mgx, mgz);
+          put("Woodfire", mgx, mgz, 0.3, 1.12);
+          crearLlamaYChispas3D(propGroup, mgx, mgy + 0.26, mgz, 1.12);
+          const cpRing = new THREE.Mesh(
+            new THREE.RingGeometry(1.15, 1.55, 28),
+            new THREE.MeshBasicMaterial({ color: 0xffe07d, transparent: true, opacity: 0.65, side: THREE.DoubleSide, depthWrite: false })
+          );
+          cpRing.rotation.x = -Math.PI / 2;
+          cpRing.position.set(mgx, mgy + 0.06, mgz);
+          cpRing.renderOrder = 3;
+          propGroup.add(cpRing);
+          room.midGraceRingMesh = cpRing;
+        }
 
         // Antorchas reales con llamas/chispas flanqueando las entradas de Sala 2 y Puerta de Niebla
         for (const [tx, tz] of [[-5.8, 35.0], [5.8, 35.0], [-5.4, -22.8], [5.4, -22.8]]) {
@@ -107,12 +123,23 @@ import {
             crearLlamaYChispas3D(propGroup, fx, getTerrainHeight3D(fx, fz) + 0.25, fz, sc);
           }
 
-          // Cobertura y ambiente táctico de asedio (barriles, cajas, cofre, vallas, pinchos y calaveras)
-          for (const [bx, bz] of [[6.8, 17.8], [16.2, 8.0], [-17.5, 10.6], [16.4, -12.2]]) {
+          // --- FASE 4 · 2 TRAMOS TÁCTICOS NUEVOS ANTES DE LA PUERTA DE NIEBLA EN MINAS TIRITH ---
+          // Tramo A: Patio de Asedio Este (cobertura real con columnas, barriles y vallas contra los Arqueros de arriba)
+          for (const [bx, bz] of [[6.8, 17.8], [16.2, 8.0], [11.5, 1.5], [-17.5, 10.6], [16.4, -12.2]]) {
             put("Barrel", bx, bz, 0.4, 1.05, { colRad: 0.7, colH: 1.5 });
             put("Crate", bx + 1.25, bz - 0.5, 0.2, 1.05, { colRad: 0.75, colH: 1.5 });
           }
-          put("Chest", -19.5, 3.0, Math.PI / 2, 1.15, { colRad: 0.75, colH: 1.2 });
+
+          // Tramo B: Cuello de Botella / Pasillo Norte antes de la Puerta de Niebla (Escudero al frente + Lancero detrás)
+          for (const side of [-1, 1]) {
+            put("Wall_Modular", side * 8.2, -11.0, Math.PI / 2, 1.1, { colRad: 1.35, colH: 4.5 });
+            put("Decorative_Wall", side * 8.2, -16.8, Math.PI / 2, 1.1, { colRad: 1.35, colH: 4.5 });
+          }
+          put("Arch", 0, -13.8, 0, 1.18);
+
+          // Desvío opcional lateral (rincón con cofre de recompensa custodiado en la Terraza Alta Oeste)
+          put("Chest", -19.5, 3.0, Math.PI / 2, 1.2, { colRad: 0.75, colH: 1.2 });
+          put("Pedestal", -21.2, 3.0, Math.PI / 2, 0.85);
           for (const [fx, fz, ry] of [[18.5, 16.5, 0.3], [18.5, -3.5, -0.25], [-20.5, 45.0, 0.2], [20.5, 45.0, -0.2]]) {
             put("Fence_Straight_Modular", fx, fz, ry, 1.05, { colRad: 1.1, colH: 1.9 });
             put("Spikes", fx + (fx > 0 ? -1.4 : 1.4), fz + 1.1, ry, 0.95);
@@ -121,10 +148,19 @@ import {
             put("Skull", kx, kz, ry, 1.1);
           }
         } else {
-          // Toques base ligeros para los demás niveles (Moria, Isengard, Helm, Mordor)
-          for (const [bx, bz] of [[-18.0, 48.0], [18.0, 48.0], [-18.0, 8.0], [18.0, -8.0]]) {
-            put("Barrel", bx, bz, 0.3, 1.0);
-            put("Crate", bx + 1.2, bz + 0.4, 0.5, 1.0);
+          // Expansión táctica progresiva para Moria, Isengard, Helm y Mordor:
+          // patio con cobertura, cuello de botella al Norte y desvío lateral con Cofre opcional
+          for (const side of [-1, 1]) {
+            put("Wall_Modular", side * 8.6, -13.5, Math.PI / 2, 1.05, { colRad: 1.3, colH: 4.2 });
+            put("Column", side * 11.0, 12.0, 0, 1.05, { colRad: 0.9, colH: 5.2 });
+            put("Fence_Straight_Modular", side * 14.5, 4.5, side * 0.25, 1.0, { colRad: 1.0, colH: 1.8 });
+          }
+          if (room && room.optionalChestPos) {
+            put("Chest", to3DX(room.optionalChestPos.x), to3DZ(room.optionalChestPos.y), Math.PI / 2, 1.18, { colRad: 0.75, colH: 1.2 });
+          }
+          for (const [bx, bz] of [[-18.0, 48.0], [18.0, 48.0], [-15.5, 9.0], [15.5, -7.5]]) {
+            put("Barrel", bx, bz, 0.3, 1.0, { colRad: 0.65, colH: 1.4 });
+            put("Crate", bx + 1.2, bz + 0.4, 0.5, 1.0, { colRad: 0.7, colH: 1.4 });
             put("Spikes", bx - 1.3, bz - 0.8, 0.2, 0.9);
             put("Skull", bx + 0.5, bz - 1.2, 0.8, 1.0);
           }
@@ -364,25 +400,31 @@ import {
         spawnEnemyInRoomStage(room, levelData, 2, wx, wz, role, null, name, campId, glbKey, true);
 
       if (levelData.bioma === "moria") {
-        // Nivel 1 (Moria): 4 Orco_Moria.fbx clonados
-        add2(-4.5, 17.5, "warrior", "Orco de Moria", 2, "orco_moria");
-        add2(5.2, 16.0, "warrior", "Orco de Moria", 2, "orco_moria");
-        add2(-8.2, -3.5, "warrior", "Orco de Moria", 3, "orco_moria");
-        add2(7.5, -14.5, "warrior", "Orco de Moria", 3, "orco_moria");
+        // Nivel 1 (Moria - Fase 4): patio central + cuello de botella Norte (Escudero + Lancero) + desvío cofre
+        const m1 = add2(-6.0, 17.0, "warrior", "Escudero de Moria", 2, "orco_moria"); m1.arquetipo = "escudero";
+        const m2 = add2(6.5, 15.5, "warrior", "Lancero de Moria", 2, "orco_moria");   m2.arquetipo = "lancero";
+        const m3 = add2(-17.5, 3.0, "warrior", "Guardián del Cofre", 3, "orco_moria"); m3.arquetipo = "escudero";
+        const m4 = add2(0.0, -11.5, "warrior", "Escudero de Moria", 3, "orco_moria"); m4.arquetipo = "escudero";
+        const m5 = add2(1.2, -16.2, "warrior", "Lancero de Moria", 3, "orco_moria");  m5.arquetipo = "lancero";
       } else if (levelData.bioma === "isengard") {
-        // Nivel 2 (Isengard): 5 Uruk.fbx y Uruk_Hai.fbx clonados
-        add2(-4.8, 17.5, "warrior", "Uruk-hai", 2, "uruk_hai");
-        add2(5.5, 16.0, "warrior", "Uruk de Isengard", 2, "uruk");
-        add2(-9.2, 1.5, "warrior", "Uruk de Isengard", 3, "uruk");
-        add2(8.6, -4.5, "warrior", "Uruk-hai", 3, "uruk_hai");
-        add2(0.0, -15.5, "warrior", "Uruk de Isengard", 3, "uruk");
+        // Nivel 2 (Isengard - Fase 4): formación táctica con Escudero al frente + Lancero detrás en el cuello de botella
+        const i1 = add2(-5.5, 17.5, "warrior", "Escudero Uruk", 2, "uruk_hai"); i1.arquetipo = "escudero";
+        const i2 = add2(6.5, 15.0, "warrior", "Lancero Uruk", 2, "uruk");       i2.arquetipo = "lancero";
+        const i3 = add2(-17.5, 3.0, "warrior", "Uruk del Cofre", 3, "uruk_hai"); i3.arquetipo = "escudero";
+        const i4 = add2(-0.8, -11.5, "warrior", "Escudero Uruk", 3, "uruk_hai"); i4.arquetipo = "escudero";
+        const i5 = add2(1.2, -16.5, "warrior", "Lancero Uruk", 3, "uruk");      i5.arquetipo = "lancero";
       } else if (levelData.bioma === "minas_tirith") {
-        // Nivel 3 (Minas Tirith - Fase 2B): los 4 arquetipos (2 Arqueros arriba, Escudero + Lancero en Patio Este, Bruto al Norte)
-        const a1 = add2(-11.5, 3.5, "archer", "Arquero de Asedio", 2, "orco");   a1.arquetipo = "arquero";
-        const a2 = add2(-12.5, -3.2, "archer", "Arquero de Asedio", 3, "orco");  a2.arquetipo = "arquero";
-        const s1 = add2(10.5, 12.0, "warrior", "Escudero de Asedio", 2, "orco"); s1.arquetipo = "escudero";
-        const l1 = add2(9.5, -8.5, "warrior", "Lancero de Asedio", 3, "orco");   l1.arquetipo = "lancero";
-        const b1 = add2(0.5, -15.5, "troll", "Bruto de Asedio", 3, "troll");     b1.arquetipo = "bruto";
+        // Nivel 3 (Minas Tirith - Fase 4):
+        // - Patio de Asedio Este con cobertura contra 2 Arqueros en Terraza Alta Oeste
+        // - Desvío opcional del Cofre en la Terraza Alta custodiado por Bruto
+        // - Cuello de Botella Norte (wz -11..-17): Escudero al frente + Lancero detrás antes de la Puerta de Niebla
+        const a1 = add2(-11.5, 4.5, "archer", "Arquero de Asedio", 2, "orco");    a1.arquetipo = "arquero";
+        const a2 = add2(-12.5, -3.5, "archer", "Arquero de Asedio", 3, "orco");   a2.arquetipo = "arquero";
+        const s1 = add2(11.0, 13.5, "warrior", "Escudero de Asedio", 2, "orco");  s1.arquetipo = "escudero";
+        const l1 = add2(13.0, 5.0, "warrior", "Lancero de Asedio", 2, "orco");    l1.arquetipo = "lancero";
+        const b1 = add2(-18.2, 2.5, "troll", "Bruto del Cofre", 3, "troll");      b1.arquetipo = "bruto";
+        const s2 = add2(-0.6, -11.2, "warrior", "Escudero del Pórtico", 3, "orco"); s2.arquetipo = "escudero";
+        const l2 = add2(0.8, -16.8, "warrior", "Lancero del Pórtico", 3, "orco");   l2.arquetipo = "lancero";
       } else if (levelData.bioma === "helm") {
         // Nivel 4 (Abismo de Helm): 4 Olifante.glb clonados con .clone() y embestida
         add2(-6.2, 17.5, "mumakil", "Olifante de Guerra", 2, "olifante");
@@ -556,9 +598,13 @@ import {
         room2Cleared: false,
         shortcutOpened: false,
         bossSpawned: false,
-        // Sala 1: Punto de Gracia inicial al sur (0, 58.5)
+        // Sala 1: Punto de Gracia inicial al sur (0, 58.5) + Punto de Gracia intermedio a mitad de Sala 2 + Cofre opcional
         shrinePos: { x: to2DX(0), y: to2DY(58.5) },
         shrineUsed: false,
+        midGracePos: { x: to2DX(levelData.bioma === "minas_tirith" ? -1.5 : 0.0), y: to2DY(levelData.bioma === "minas_tirith" ? 4.5 : 2.0) },
+        midGraceActivated: false,
+        optionalChestPos: { x: to2DX(levelData.bioma === "minas_tirith" ? -19.5 : -19.0), y: to2DY(3.0) },
+        optionalChestOpened: false,
         // Puerta de Niebla del Jefe en (0, -26) separando Sala 2 y Sala 3 (sellada hasta despejar la Sala 2)
         fogGatePos: { x: to2DX(0), y: to2DY(-26.0) },
         fogGateCrossed: false,
@@ -665,6 +711,7 @@ import {
       }
       aragorn.hasMinimap = false; // El mapa comprado dura 1 nivel
       state.currentLevelIndex += 1;
+      state.checkpoint = null;
       aragorn.hp = Math.min(aragorn.maxHp, aragorn.hp + 35);
       aragorn.flasks = aragorn.maxFlasks;
       aragorn.stamina = aragorn.maxStamina;
@@ -690,6 +737,7 @@ import {
       if (targetIdx < 0 || targetIdx >= NIVELES.length) return;
       limpiarEntidadesYEfectosConDispose();
       state.currentLevelIndex = targetIdx;
+      state.checkpoint = null;
       state.gameState = "playing";
       state.finalVictoryTimer = 0;
       state.victoryBannerTimer = 0;
@@ -707,9 +755,78 @@ import {
       generateDungeon(targetIdx);
     }
 
+    // Fase 4: reaparición en el Punto de Gracia intermedio activado del nivel actual (sin perder el progreso del nivel)
+    export function respawnAtCheckpoint() {
+      const cp = state.checkpoint;
+      const room = getCurrentRoom();
+      if (!cp || cp.levelIndex !== state.currentLevelIndex || !room) {
+        resetGame();
+        return;
+      }
+      state.gameState = "playing";
+      state.lockedTarget = null;
+      state.bossUiLastBossRef = null;
+      state.bossUiComboDmg = 0;
+      state.bossUiComboTimer = 0;
+
+      // Restaura a Aragorn sobre la Hoguera/Punto de Gracia activado con vida, estamina y Athelas al máximo
+      aragorn.hp = aragorn.maxHp;
+      aragorn.stamina = aragorn.maxStamina;
+      aragorn.flasks = aragorn.maxFlasks;
+      aragorn.arrows = Math.max(aragorn.arrows, CONFIG.startingArrows);
+      aragorn.invulnTimer = 1.2;
+      aragorn.isBlocking = false;
+      aragorn.isChargingBow = false;
+      aragorn.isAimingBow = false;
+      aragorn.bowCharge = 0;
+      aragorn.dashTimer = 0;
+      aragorn.swordTimer = 0;
+      aragorn.x = cp.x;
+      aragorn.y = cp.y;
+      const cpH = Math.max(WATER_Y - 0.16, getTerrainHeight2D(cp.x, cp.y));
+      aragorn.z = cpH;
+      aragorn.groundZ = cpH;
+      aragorn.vz = 0;
+      aragorn.vx = 0;
+      aragorn.vy = 0;
+      aragorn.grounded = true;
+      aragorn.jumpsLeft = 1;
+      aragorn.aimAngle = -Math.PI / 2;
+      camState.yaw = 0;
+      camState.targetYaw = 0;
+      camState.zSmooth = cpH;
+      camState.curPos.set(to3DX(aragorn.x), cpH + 4.4, to3DZ(aragorn.y) + 9.2);
+      camState.curLook.set(to3DX(aragorn.x), cpH + 2.0, to3DZ(aragorn.y) - 6.0);
+
+      // Si murió dentro de la Arena del Jefe, reabre la Puerta de Niebla y restaura la vida del Jefe para reintentarlo
+      if (room.fogGateCrossed && !room.bossDefeated) {
+        room.fogGateCrossed = false;
+        room.fogGateLocked = false;
+        room.currentStage = 2;
+        actualizarVisualPuertaSala3(room);
+        for (const o of room.orcs) {
+          if (o.isBoss && o.hp > 0) {
+            o.hp = o.maxHp;
+            o.phaseTwoActive = false;
+            o.phaseTwoTriggered = false;
+            o.aggroed = false;
+            o.bossState = "chase";
+          }
+        }
+      }
+      if (state.companion) {
+        state.companion.hp = state.companion.maxHp;
+        state.companion.x = aragorn.x - 35;
+        state.companion.y = aragorn.y + 20;
+      }
+      state.roomTransitionAlpha = 0.65;
+      showBanner("RENACIDO EN LA GRACIA", "Reapareces en tu último Punto de Gracia con Vida y Athelas al máximo", 2.8);
+    }
+
     export function resetGame() {
       state.gameState = "playing";
       state.currentLevelIndex = 0;
+      state.checkpoint = null;
       state.finalVictoryTimer = 0;
       state.victoryBannerTimer = 0;
       state.orcsDefeated = 0;

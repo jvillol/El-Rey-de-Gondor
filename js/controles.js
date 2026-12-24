@@ -17,7 +17,7 @@ import {
 } from "./pools.js";
 import { actualizarVisualPuertaSala3 } from "./biomas.js";
 import {
-  spawnSala3Boss, setCompanion, enterNextDungeonLevel, advanceToNextLevel, irANivelDePrueba, resetGame
+  spawnSala3Boss, setCompanion, enterNextDungeonLevel, advanceToNextLevel, irANivelDePrueba, resetGame, respawnAtCheckpoint
 } from "./niveles.js";
 
     window.addEventListener("gamepadconnected", (e) => {
@@ -95,7 +95,9 @@ import {
 
       // Botón Start (Menu): Reiniciar cuando salga la pantalla de "Has caído" (o Victoria / avanzar en Tienda)
       if (startHeld && !gpState.prevStart) {
-        if (state.gameState === "gameover" || state.gameState === "victory") {
+        if (state.gameState === "gameover") {
+          respawnAtCheckpoint();
+        } else if (state.gameState === "victory") {
           resetGame();
         } else if (state.gameState === "shop") {
           enterNextDungeonLevel();
@@ -294,8 +296,10 @@ import {
     }
 
     export function isNearGrace(room = getCurrentRoom()) {
-      if (!room || !room.shrinePos || room.fogGateCrossed) return false;
-      return Math.hypot(aragorn.x - room.shrinePos.x, aragorn.y - room.shrinePos.y) < 92;
+      if (!room || room.fogGateCrossed) return false;
+      const nearStart = Boolean(room.shrinePos && Math.hypot(aragorn.x - room.shrinePos.x, aragorn.y - room.shrinePos.y) < 92);
+      const nearMid = Boolean(room.midGracePos && Math.hypot(aragorn.x - room.midGracePos.x, aragorn.y - room.midGracePos.y) < 96);
+      return nearStart || nearMid;
     }
 
     export function isNearLockedRoom1Gate(room = getCurrentRoom()) {
@@ -317,17 +321,36 @@ import {
     }
 
     export function restAtGrace(room = getCurrentRoom()) {
-      if (!room || !room.shrinePos) return false;
+      if (!room || (!room.shrinePos && !room.midGracePos)) return false;
+      const isMid = Boolean(room.midGracePos && Math.hypot(aragorn.x - room.midGracePos.x, aragorn.y - room.midGracePos.y) < 110);
+      const pos = isMid ? room.midGracePos : room.shrinePos;
+      if (!pos) return false;
+
       aragorn.hp = aragorn.maxHp;
       aragorn.stamina = aragorn.maxStamina;
       aragorn.flasks = aragorn.maxFlasks;
       aragorn.arrows = Math.max(aragorn.arrows, CONFIG.startingArrows);
       if (state.companion) state.companion.hp = state.companion.maxHp;
-      const gy = getTerrainHeight2D(room.shrinePos.x, room.shrinePos.y);
-      spawnWaterOrAirRing(room.shrinePos.x, room.shrinePos.y, gy + 0.12, 0xffe07d, 3.4);
-      spawnParticles(room.shrinePos.x, room.shrinePos.y, 24, ["#ffd966", "#fff3bf", "#80ffdb"]);
-      addFloatingText(aragorn.x, aragorn.y, "¡Gracia descansada · Vida y Athelas al máximo!", "#ffe07d", 15);
-      showBanner("Gracia Restaurada", "Vida, Resistencia y Frascos de Athelas recuperados", 2.2);
+
+      // Guarda la posición como checkpoint de reaparición en el nivel actual
+      state.checkpoint = { levelIndex: state.currentLevelIndex, x: pos.x, y: pos.y };
+      if (isMid) {
+        room.midGraceActivated = true;
+        if (room.midGraceRingMesh && room.midGraceRingMesh.material) {
+          room.midGraceRingMesh.material.color.setHex(0x80ffdb);
+          room.midGraceRingMesh.material.opacity = 0.85;
+        }
+      }
+
+      const gy = getTerrainHeight2D(pos.x, pos.y);
+      spawnWaterOrAirRing(pos.x, pos.y, gy + 0.12, isMid ? 0x80ffdb : 0xffe07d, 3.6);
+      spawnParticles(pos.x, pos.y, 26, ["#ffd966", "#fff3bf", "#80ffdb"]);
+      addFloatingText(aragorn.x, aragorn.y, isMid ? "¡PUNTO DE GRACIA ACTIVADO!" : "¡Gracia descansada · Vida y Athelas al máximo!", "#ffe07d", 15);
+      showBanner(
+        isMid ? "PUNTO DE GRACIA ACTIVADO" : "Gracia Restaurada",
+        isMid ? "Reaparición guardada en este punto · Vida, Resistencia y Athelas al máximo" : "Vida, Resistencia y Frascos de Athelas recuperados",
+        2.6
+      );
       return true;
     }
 
@@ -407,6 +430,18 @@ import {
       }
       if (isNearFogGate(room) && (sourceBtn === "E" || sourceBtn === "A")) {
         return crossFogGate(room);
+      }
+      if (room && room.optionalChestPos && !room.optionalChestOpened && Math.hypot(aragorn.x - room.optionalChestPos.x, aragorn.y - room.optionalChestPos.y) < 88 && (sourceBtn === "E" || sourceBtn === "A")) {
+        room.optionalChestOpened = true;
+        aragorn.coins += 35;
+        aragorn.arrows += 6;
+        aragorn.flasks = Math.min(aragorn.maxFlasks + 1, aragorn.flasks + 1);
+        const cy = getTerrainHeight2D(room.optionalChestPos.x, room.optionalChestPos.y);
+        spawnWaterOrAirRing(room.optionalChestPos.x, room.optionalChestPos.y, cy + 0.15, 0xffd700, 3.0);
+        spawnParticles(room.optionalChestPos.x, room.optionalChestPos.y, 24, ["#ffd700", "#fff3bf", "#51cf66"]);
+        addFloatingText(aragorn.x, aragorn.y, "+35 monedas · +6 flechas · +1 Athelas", "#ffd966", 15);
+        showBanner("¡Cofre de Gondor saqueado!", "Has encontrado monedas, flechas y un frasco de Athelas", 2.4);
+        return true;
       }
       if (isNearGrace(room) && (sourceBtn === "E" || sourceBtn === "A" || sourceBtn === "Y")) {
         return restAtGrace(room);
@@ -779,7 +814,8 @@ import {
       if (e.code === "Space" && !e.repeat && state.gameState === "playing") tryJump();
       if (e.code === "Enter" && !e.repeat && state.gameState === "shop") enterNextDungeonLevel();
       if (e.code === "KeyR" && !e.repeat) {
-        if (state.gameState === "gameover" || state.gameState === "victory") resetGame();
+        if (state.gameState === "gameover") respawnAtCheckpoint();
+        else if (state.gameState === "victory") resetGame();
         else if (state.gameState === "playing") useAthelasFlask();
       }
     });
@@ -845,7 +881,10 @@ import {
         return;
       }
       if (state.gameState !== "playing") {
-        if (e.button === 0 && mx >= restartButton.x && mx <= restartButton.x + restartButton.width && my >= restartButton.y && my <= restartButton.y + restartButton.height) resetGame();
+        if (e.button === 0 && mx >= restartButton.x && mx <= restartButton.x + restartButton.width && my >= restartButton.y && my <= restartButton.y + restartButton.height) {
+          if (state.gameState === "gameover") respawnAtCheckpoint();
+          else resetGame();
+        }
         return;
       }
 
