@@ -194,6 +194,31 @@ import {
           }
         }
 
+        // Hileras continuas de rocas/escombros pegadas a la base de todos los muros largos (rompe la línea recta suelo-muro)
+        let rockSeed = 101;
+        for (const side of [-1, 1]) {
+          // Base de muros laterales de Sala 1 (wz = 37..67)
+          for (let rz = 37.5; rz <= 67.5; rz += 5.4) {
+            const rx = side * 23.3;
+            const ry = getTerrainHeight3D(rx, rz);
+            const rad = 0.85 + ((rockSeed * 17) % 10) * 0.06;
+            propGroup.add(crearRocaPBR(bioma, { x: rx, y: ry + rad * 0.36, z: rz, radio: rad, sx: 1.25, sy: 0.72, sz: 1.45, rotY: rockSeed * 0.7, semilla: rockSeed++ }));
+          }
+          // Base de muros laterales de Sala 2 (wz = -19..24)
+          for (let rz = -19.5; rz <= 24.5; rz += 5.8) {
+            const rx = side * 26.1;
+            const ry = getTerrainHeight3D(rx, rz);
+            const rad = 0.92 + ((rockSeed * 13) % 10) * 0.07;
+            propGroup.add(crearRocaPBR(bioma, { x: rx, y: ry + rad * 0.38, z: rz, radio: rad, sx: 1.2, sy: 0.78, sz: 1.5, rotY: rockSeed * 0.9, semilla: rockSeed++ }));
+          }
+        }
+        // Base del muro Sur de Sala 1 (wx = -19..19)
+        for (let rx = -19.0; rx <= 19.0; rx += 5.4) {
+          const ry = getTerrainHeight3D(rx, 71.8);
+          const rad = 0.88 + ((rockSeed * 11) % 10) * 0.06;
+          propGroup.add(crearRocaPBR(bioma, { x: rx, y: ry + rad * 0.35, z: 71.8, radio: rad, sx: 1.5, sy: 0.7, sz: 1.15, rotY: rockSeed * 0.6, semilla: rockSeed++ }));
+        }
+
         // Franjas diferenciadas de camino/gravilla guiando por el eje central y la ruta lateral
         propGroup.add(crearFranjaCaminoGravilla(bioma, 0.0, 5.8, -24.0, 29.5, 16));
         if (esMinas) {

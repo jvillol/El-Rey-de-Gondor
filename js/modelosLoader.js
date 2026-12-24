@@ -476,8 +476,9 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
       return null;
     }
 
-    // Fase 6: retargetea un clip Mixamo por nombre de hueso al esqueleto concreto del personaje (detectando su prefijo real)
-    function retargetearClipMixamo(clip, raizDestino, ref, restY, modo = "fijo") {
+    // Fase 6 Fix: retargetea un clip Mixamo conservando ÚNICAMENTE pistas .quaternion (elimina .position y .scale)
+    // Así el esqueleto de cada enemigo/compañero mantiene intacta su altura base y jamás se hunde al correr.
+    function retargetearClipMixamo(clip, raizDestino) {
       if (!clip || !raizDestino) return clip;
       const mapaHuesos = new Map();
       raizDestino.traverse((n) => {
@@ -488,8 +489,8 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
       });
       const tracksMapeados = [];
       for (const tr of clip.tracks) {
+        if (!/\.quaternion$/i.test(tr.name)) continue; // Descarta TODAS las pistas .position (incl. Hips.position) y .scale
         const dotIdx = tr.name.lastIndexOf(".");
-        if (dotIdx <= 0) { tracksMapeados.push(tr); continue; }
         const huesoSrc = tr.name.slice(0, dotIdx);
         const prop = tr.name.slice(dotIdx);
         const limpio = huesoSrc.replace(/^.*(?:mixamorig\d*:?|[:|\/])/i, "").toLowerCase();
@@ -498,12 +499,11 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
           const clonTr = tr.clone();
           clonTr.name = huesoDst + prop;
           tracksMapeados.push(clonTr);
-        } else {
+        } else if (huesoDst) {
           tracksMapeados.push(tr);
         }
       }
-      const clipMapeado = new THREE.AnimationClip(clip.name, clip.duration, tracksMapeados);
-      return adaptarClipACaderas(clipMapeado, ref, restY, modo);
+      return new THREE.AnimationClip(clip.name, clip.duration, tracksMapeados);
     }
 
     // Devuelve un clip con el track de caderas adaptado:
@@ -1162,7 +1162,7 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
       }
 
       const ajustePivot = new THREE.Group();
-      ajustePivot.position.y = cfg.alturaY || 0;
+      ajustePivot.position.y = Math.max(0, cfg.alturaY || 0);
       ajustePivot.rotation.set(
         THREE.MathUtils.degToRad((cfg.rotacion && cfg.rotacion.x) || 0),
         THREE.MathUtils.degToRad((cfg.rotacion && cfg.rotacion.y) || 0),
@@ -1300,8 +1300,8 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
           const asegurarRunAction = () => {
             if (runAction) return runAction;
             const baseRun = clipsExtraCache.correr;
-            if (!baseRun || !hipsRest) return null;
-            const clipRun = retargetearClipMixamo(baseRun, clon, hipsRef, hipsRest.y, "fijo");
+            if (!baseRun) return null;
+            const clipRun = retargetearClipMixamo(baseRun, clon);
             runAction = mixer.clipAction(clipRun);
             runAction.setLoop(THREE.LoopRepeat, Infinity);
             return runAction;
