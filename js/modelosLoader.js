@@ -79,7 +79,7 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
       return found;
     }
 
-    // Evita que animaciones Mixamo con Root Motion desplacen la malla lejos de su colisión física o la disparen en Y
+    // Evita que animaciones Mixamo con Root Motion desplacen la malla lejos de su colisión física o la hundan bajo el suelo
     export function estabilizarClipMixamoInPlace(clip, nombreForzado = null, eliminarPosRaiz = false) {
       if (!clip) return null;
       const clonClip = clip.clone();
@@ -89,27 +89,14 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
         /mixamorig.*Hips\.position$/i.test(name);
 
       if (eliminarPosRaiz) {
-        // Para clips como Aragorn_arco.fbx (extraídos de otro FBX), eliminar todos los tracks .position
-        // evita cualquier offset/escala vertical (eje Y) incompatible con la malla base, conservando 100% las rotaciones.
+        // Elimina todos los tracks .position para evitar cualquier offset vertical incompatible con la malla base
         clonClip.tracks = clonClip.tracks.filter((track) => !/\.position$/i.test(track.name));
         return clonClip;
       }
 
-      for (const track of clonClip.tracks) {
-        if (esTrackPosRaiz(track.name)) {
-          const vals = track.values;
-          if (vals && vals.length >= 3) {
-            const x0 = vals[0];
-            const y0 = vals[1];
-            const z0 = vals[2];
-            for (let i = 0; i < vals.length; i += 3) {
-              vals[i] = x0;
-              vals[i + 1] = y0;
-              vals[i + 2] = z0;
-            }
-          }
-        }
-      }
+      // Fix definitivo anti-hundimiento: elimina las pistas .position del hueso raíz (Hips/Pelvis/Root)
+      // en TODOS los clips animados de Aragorn, enemigos y compañeros para que ninguna animación arrastre el cuerpo bajo tierra.
+      clonClip.tracks = clonClip.tracks.filter((track) => !esTrackPosRaiz(track.name));
       return clonClip;
     }
 
@@ -507,33 +494,58 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
     }
 
     // Devuelve un clip con el track de caderas adaptado:
-    // - X/Z siempre fijos (sin root motion)
-    // - Solo reescala si hay desajuste real de unidades (cm vs m); acota mínimo y máximo en Y
+    // - En clips vivos (modo "fijo"), elimina Hips.position por completo para que las caderas jamás bajen de su altura base.
+    // - En clips de caída/muerte (modo "escalaY"), acota el descenso vertical de forma segura sin hundir bajo el suelo.
     function adaptarClipACaderas(clip, ref, restY, modo = "fijo") {
-      if (!clip || !ref) return clip;
+      if (!clip) return clip;
       const t = clip.tracks.find((tr) => RE_HIPS_POS.test(tr.name));
       if (!t || t.values.length < 3) return clip;
+      if (modo !== "escalaY" || !ref) {
+        return new THREE.AnimationClip(clip.name, clip.duration, clip.tracks.filter((tr) => !RE_HIPS_POS.test(tr.name)));
+      }
       const v = t.values;
       const y0 = v[1];
       const baseY = Math.abs(ref.y) > 1e-4 ? Math.abs(ref.y) : Math.abs(restY || 1);
       const ratio = (baseY > 1e-4 && Math.abs(y0) > 1e-4) ? (baseY / Math.abs(y0)) : 1;
-      // Solo aplica factor si realmente cambia de cm a m (ratio < 0.1) o de m a cm (ratio > 10)
       const factor = (ratio > 10 || ratio < 0.1) ? ratio : 1;
-      const minY = baseY * 0.15;
-      const maxY = baseY * 1.45;
+      const minY = baseY * 0.22;
+      const maxY = baseY * 1.35;
       const nv = new Float32Array(v.length);
       for (let i = 0; i < v.length; i += 3) {
         nv[i] = ref.x;
-        if (modo === "escalaY") {
-          const yCalc = ref.y + (v[i + 1] - y0) * factor;
-          nv[i + 1] = Math.min(maxY, Math.max(minY, yCalc));
-        } else {
-          nv[i + 1] = ref.y;
-        }
+        const yCalc = ref.y + (v[i + 1] - y0) * factor;
+        nv[i + 1] = Math.min(maxY, Math.max(minY, yCalc));
         nv[i + 2] = ref.z;
       }
       const nuevoTrack = new THREE.VectorKeyframeTrack(t.name, t.times, nv);
       return new THREE.AnimationClip(clip.name, clip.duration, clip.tracks.map((tr) => (tr === t ? nuevoTrack : tr)));
+    }
+
+    // Mide en tiempo real la altura de los huesos de los pies (LeftToeBase/RightToeBase o LeftFoot/RightFoot, o Box3)
+    // y ajusta ajustePivot.position.y para que la suela quede SIEMPRE exactamente en y = groundY (nunca hundida).
+    const _footWorldPos = new THREE.Vector3();
+    const _tmpFootBox = new THREE.Box3();
+    export function clavarPiesEnSuelo(gi, groundY = 0) {
+      if (!gi || !gi.root || !gi.ajustePivot) return;
+      gi.root.updateMatrixWorld(true);
+      let minSoleY = Infinity;
+      if (gi.footBones && gi.footBones.length > 0) {
+        const soleOff = gi.footSoleOffset || 0.04;
+        for (let i = 0; i < gi.footBones.length; i++) {
+          gi.footBones[i].getWorldPosition(_footWorldPos);
+          const soleY = _footWorldPos.y - soleOff;
+          if (soleY < minSoleY) minSoleY = soleY;
+        }
+      } else if (gi.clon) {
+        _tmpFootBox.setFromObject(gi.clon);
+        if (isFinite(_tmpFootBox.min.y)) minSoleY = _tmpFootBox.min.y;
+      }
+      if (!isFinite(minSoleY)) return;
+      const targetY = groundY + 0.04; // +4cm sobre la cara superior del suelo/relieve orgánico
+      const delta = targetY - minSoleY;
+      if (Math.abs(delta) > 0.002) {
+        gi.ajustePivot.position.y = Math.max(-2.5, Math.min(4.0, gi.ajustePivot.position.y + delta));
+      }
     }
 
     // --- Muerte de enemigos: reproduce Morir_Orco una sola vez y se queda clavada en el último fotograma ---
@@ -940,7 +952,12 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
       if (!gi || !gi.accionExtraActiva) return;
       gi.accionExtraActiva.stop();
       gi.accionExtraActiva = null;
-      if (gi.mainAction && !gi.impactoActivo) gi.mainAction.setEffectiveWeight(1);
+      if (gi.mainAction && !gi.impactoActivo) {
+        gi.mainAction.enabled = true;
+        gi.mainAction.setEffectiveWeight(1);
+        gi.mainAction.play();
+      }
+      if (gi.resetLocoEstado) gi.resetLocoEstado();
     }
 
     // Libera el AnimationMixer de una instancia (cadáveres que desaparecen, cambio de nivel)
@@ -1224,10 +1241,19 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
       let tieneClip = () => false;
       let clipDuracion = {};
 
-      // Posición de reposo de las caderas del esqueleto clonado (antes de que ningún clip las mueva)
+      // Posición de reposo de las caderas y huesos de los pies del esqueleto clonado (para clavarPiesEnSuelo)
       const hipsBone = encontrarHuesoCaderas(clon);
       const hipsRest = hipsBone ? { x: hipsBone.position.x, y: hipsBone.position.y, z: hipsBone.position.z } : null;
       let hipsRef = null;
+      const toeBones = [];
+      const ankleBones = [];
+      clon.traverse((n) => {
+        if (!n.isBone || !n.name) return;
+        if (/ToeBase|Toe_End|Toe$/i.test(n.name)) toeBones.push(n);
+        else if (/Foot$/i.test(n.name)) ankleBones.push(n);
+      });
+      const footBones = toeBones.length > 0 ? toeBones : ankleBones;
+      const footSoleOffset = toeBones.length > 0 ? 0.03 : 0.085;
 
       if (datos.animations && datos.animations.length > 0) {
         mixer = new THREE.AnimationMixer(clon);
@@ -1389,7 +1415,7 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
         }
       }
 
-      return {
+      const instFinal = {
         root: animPivot,
         ajustePivot,
         clon,
@@ -1404,6 +1430,8 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
         clipDuracion,
         hipsRest,
         hipsRef,
+        footBones,
+        footSoleOffset,
         hitAction: null,
         impactoActivo: false,
         clave,
@@ -1411,6 +1439,8 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
         armaDerechaObj,
         armaIzquierdaObj
       };
+      clavarPiesEnSuelo(instFinal, 0);
+      return instFinal;
     }
 
     export function conectarModeloGLBConRespaldo(clave, slotGroup, fallbackGroup, onApplied = null, extraScale = 1.0, proyectarSombra = false, opciones = null) {

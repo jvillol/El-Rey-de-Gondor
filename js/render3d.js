@@ -8,7 +8,7 @@ import {
   sharedWaterBumpTex, sharedFogGateTex, torchLights, campBonfire3D, aragornMesh
 } from "./escena.js";
 import { isSprintHeld } from "./controles.js";
-import { activarImpactoEnemigo, desactivarImpactoEnemigo, marcarActivoCompartido } from "./modelosLoader.js";
+import { activarImpactoEnemigo, desactivarImpactoEnemigo, marcarActivoCompartido, clavarPiesEnSuelo } from "./modelosLoader.js";
 
 const _camDesiredPos = new THREE.Vector3();
 const _camDesiredLook = new THREE.Vector3();
@@ -20,34 +20,34 @@ const pbrTexLoader = new THREE.TextureLoader();
 const pbrMaterialCache = {};
 const PBR_BIOMA_RUTAS = {
   moria: {
-    suelo:    { base: "texturas/Moria/suelo/Rock030_1K-JPG", rep: [24, 24], tint: 0x6f7582, rough: 0.90, norm: 2.05 },
-    muros:    { base: "texturas/Moria/muros/Rock022_1K-JPG", rep: [4, 3],   tint: 0x737985, rough: 0.93, norm: 2.25 },
-    gravilla: { base: "texturas/Moria/suelo/Rock030_1K-JPG", rep: [14, 18], tint: 0x565c68, rough: 0.97, norm: 2.35 },
-    roca:     { base: "texturas/Moria/muros/Rock022_1K-JPG", rep: [2, 2],   tint: 0x5c626e, rough: 0.95, norm: 2.45 }
+    suelo:    { base: "texturas/Moria/suelo/Rock030_1K-JPG", rep: [28, 28], tint: 0xd0d6e3, rough: 0.86, norm: 2.65 },
+    muros:    { base: "texturas/Moria/muros/Rock022_1K-JPG", rep: [4, 3],   tint: 0x9aa2b2, rough: 0.90, norm: 2.85 },
+    gravilla: { base: "texturas/Moria/suelo/Rock030_1K-JPG", rep: [16, 20], tint: 0x7c8494, rough: 0.96, norm: 2.75 },
+    roca:     { base: "texturas/Moria/muros/Rock022_1K-JPG", rep: [2, 2],   tint: 0x8a92a3, rough: 0.92, norm: 2.95 }
   },
   isengard: {
-    suelo:    { base: "texturas/Isengard/suelo/Ground042_1K-JPG", rep: [24, 24], tint: 0x7d7268, rough: 0.90, norm: 2.05 },
-    muros:    { base: "texturas/Isengard/muros/Rock031_1K-JPG",   rep: [4, 3],   tint: 0x6b686e, rough: 0.92, norm: 2.25 },
-    gravilla: { base: "texturas/Isengard/suelo/Ground042_1K-JPG", rep: [14, 18], tint: 0x61564d, rough: 0.97, norm: 2.35 },
-    roca:     { base: "texturas/Isengard/muros/Rock031_1K-JPG",   rep: [2, 2],   tint: 0x58555c, rough: 0.95, norm: 2.45 }
+    suelo:    { base: "texturas/Isengard/suelo/Ground042_1K-JPG", rep: [28, 28], tint: 0xd6c8ba, rough: 0.88, norm: 2.65 },
+    muros:    { base: "texturas/Isengard/muros/Rock031_1K-JPG",   rep: [4, 3],   tint: 0x96929c, rough: 0.90, norm: 2.85 },
+    gravilla: { base: "texturas/Isengard/suelo/Ground042_1K-JPG", rep: [16, 20], tint: 0x87786c, rough: 0.96, norm: 2.75 },
+    roca:     { base: "texturas/Isengard/muros/Rock031_1K-JPG",   rep: [2, 2],   tint: 0x85818a, rough: 0.92, norm: 2.95 }
   },
   minas_tirith: {
-    suelo:    { base: "texturas/Minas/suelo/Tiles141_1K-JPG",        rep: [28, 28], tint: 0x9ea2aa, rough: 0.78, norm: 1.95 },
-    muros:    { base: "texturas/Minas/muros/PavingStones046_1K-JPG", rep: [4, 2],   tint: 0x9498a1, rough: 0.86, norm: 2.15 },
-    gravilla: { base: "texturas/Minas/muros/PavingStones046_1K-JPG", rep: [10, 16], tint: 0x6d727c, rough: 0.96, norm: 2.35 },
-    roca:     { base: "texturas/Minas/muros/PavingStones046_1K-JPG", rep: [2, 2],   tint: 0x757a84, rough: 0.94, norm: 2.45 }
+    suelo:    { base: "texturas/Minas/suelo/Tiles141_1K-JPG",        rep: [28, 28], tint: 0xbcc0c9, rough: 0.78, norm: 2.35 },
+    muros:    { base: "texturas/Minas/muros/PavingStones046_1K-JPG", rep: [4, 2],   tint: 0xa2a6b0, rough: 0.85, norm: 2.55 },
+    gravilla: { base: "texturas/Minas/muros/PavingStones046_1K-JPG", rep: [10, 16], tint: 0x7c818c, rough: 0.95, norm: 2.65 },
+    roca:     { base: "texturas/Minas/muros/PavingStones046_1K-JPG", rep: [2, 2],   tint: 0x878c96, rough: 0.92, norm: 2.80 }
   },
   helm: {
-    suelo:    { base: "texturas/Abismo/suelo/Rock012_1K-JPG", rep: [24, 24], tint: 0x798494, rough: 0.70, norm: 2.05 },
-    muros:    { base: "texturas/Abismo/muros/Tiles086_1K-JPG", rep: [4, 2],  tint: 0x86909e, rough: 0.74, norm: 2.20 },
-    gravilla: { base: "texturas/Abismo/suelo/Rock012_1K-JPG", rep: [14, 18], tint: 0x5e697a, rough: 0.92, norm: 2.35 },
-    roca:     { base: "texturas/Abismo/suelo/Rock012_1K-JPG", rep: [2, 2],   tint: 0x636f80, rough: 0.90, norm: 2.45 }
+    suelo:    { base: "texturas/Abismo/suelo/Rock012_1K-JPG", rep: [28, 28], tint: 0xc8d4e6, rough: 0.68, norm: 2.65 },
+    muros:    { base: "texturas/Abismo/muros/Tiles086_1K-JPG", rep: [4, 2],  tint: 0xa4b0c2, rough: 0.72, norm: 2.75 },
+    gravilla: { base: "texturas/Abismo/suelo/Rock012_1K-JPG", rep: [16, 20], tint: 0x7d8a9e, rough: 0.90, norm: 2.75 },
+    roca:     { base: "texturas/Abismo/suelo/Rock012_1K-JPG", rep: [2, 2],   tint: 0x8896ab, rough: 0.88, norm: 2.95 }
   },
   mordor: {
-    suelo:    { base: "texturas/Mordor/suelo/Lava001_1K-JPG",   rep: [22, 22], tint: 0x99533d, rough: 0.88, norm: 2.10 },
-    muros:    { base: "texturas/Mordor/muros/Bricks075B_1K-JPG", rep: [4, 3],  tint: 0x6b4d46, rough: 0.93, norm: 2.25 },
-    gravilla: { base: "texturas/Mordor/muros/Bricks075B_1K-JPG", rep: [12, 16], tint: 0x4f3630, rough: 0.97, norm: 2.35 },
-    roca:     { base: "texturas/Mordor/muros/Bricks075B_1K-JPG", rep: [2, 2],   tint: 0x452d28, rough: 0.95, norm: 2.45 }
+    suelo:    { base: "texturas/Mordor/suelo/Lava001_1K-JPG",   rep: [24, 24], tint: 0xd98a6e, rough: 0.86, norm: 2.70 },
+    muros:    { base: "texturas/Mordor/muros/Bricks075B_1K-JPG", rep: [4, 3],  tint: 0x997066, rough: 0.91, norm: 2.85 },
+    gravilla: { base: "texturas/Mordor/muros/Bricks075B_1K-JPG", rep: [14, 18], tint: 0x735249, rough: 0.96, norm: 2.75 },
+    roca:     { base: "texturas/Mordor/muros/Bricks075B_1K-JPG", rep: [2, 2],   tint: 0x6b473e, rough: 0.93, norm: 2.95 }
   }
 };
 
@@ -171,58 +171,88 @@ export function obtenerMaterialPBRBioma(bioma, tipo = "suelo", repOverride = nul
   return mat;
 }
 
-// Aplica materiales PBR reales (Color + NormalGL + Roughness), subdivisiones reales en muros y relieve orgánico visible
+// Aplica materiales PBR reales (Color + NormalGL + Roughness), subdivisiones reales en muros, relieve orgánico
+// y sustituye cualquier cono amarillo primitivo de braseros/antorchas por llamas/chispas 3D en TODOS los niveles.
 export function aplicarMaterialesPBRAlEscenario(bioma, grupoEsc) {
   if (!grupoEsc || !PBR_BIOMA_RUTAS[bioma]) return;
   const matSuelo = obtenerMaterialPBRBioma(bioma, "suelo");
   const matColumna = obtenerMaterialPBRBioma(bioma, "muros", [2, 3]);
   const matRampa = obtenerMaterialPBRBioma(bioma, "muros", [4, 4]);
+  const matRoca = obtenerMaterialPBRBioma(bioma, "roca", [2, 2]);
+  const conosLlamaAReemplazar = [];
+  const _wPos = new THREE.Vector3();
 
+  grupoEsc.updateMatrixWorld(true);
   grupoEsc.traverse((n) => {
-    if (!n.isMesh || !n.material || n.material.transparent) return;
+    if (!n.isMesh || !n.material) return;
     let p = n;
     while (p) {
       if (p.userData && p.userData.isVisualBackdropOnly) return;
       p = p.parent;
     }
     const m = n.material;
-    if (m.isMeshBasicMaterial) return;
+    const geoType = n.geometry ? n.geometry.type : "";
+
+    // Detecta conos amarillos/naranjas primitivos de braseros/antorchas (Niveles 1, 2, 4, 5) para sustituirlos por llama/chispas 3D
+    if (geoType === "ConeGeometry" && n.geometry !== FLAME_OUTER_GEO && n.geometry !== FLAME_INNER_GEO) {
+      const col = m.emissive && (m.emissive.r + m.emissive.g + m.emissive.b) > 0.25 ? m.emissive : m.color;
+      if (col && col.r > 0.65 && col.g > 0.30 && col.b < 0.45) {
+        n.getWorldPosition(_wPos);
+        const hCono = (n.geometry.parameters && n.geometry.parameters.height) || 0.9;
+        conosLlamaAReemplazar.push({ mesh: n, x: _wPos.x, y: _wPos.y - hCono * 0.42, z: _wPos.z, sc: Math.max(0.65, Math.min(1.25, hCono * 0.95)) });
+        return;
+      }
+    }
+
+    if (m.transparent || m.isMeshBasicMaterial) return;
     if (m.emissiveIntensity && m.emissiveIntensity > 0.6) return;
 
-    const geoType = n.geometry ? n.geometry.type : "";
     if (geoType === "PlaneGeometry" && m.vertexColors) {
-      // Suelo principal subdividido: material PBR + ligera ondulación orgánica visible (0.08m) sin romper pisada
+      // Suelo principal subdividido en TODOS los niveles: material PBR + ondulación orgánica sutil
       n.material = matSuelo;
       if (!n.userData._relieveAplicado) {
         n.userData._relieveAplicado = true;
-        aplicarRelieveOrganicoMalla(n, 0.08, 0.34, "suelo");
+        aplicarRelieveOrganicoMalla(n, 0.06, 0.34, "suelo");
       }
     } else if (geoType === "PlaneGeometry" && m.polygonOffset) {
       n.material = matRampa;
-    } else if (geoType === "CylinderGeometry" && n.geometry.parameters && n.geometry.parameters.height >= 2.2) {
+    } else if (geoType === "IcosahedronGeometry" || geoType === "DodecahedronGeometry") {
+      // Peñascos y muros rocosos low-poly (Isengard, Mordor, rocas de todos los biomas) con material PBR rocoso
+      n.material = matRoca;
+    } else if (geoType === "CylinderGeometry" && n.geometry.parameters && n.geometry.parameters.height >= 2.0) {
       n.material = matColumna;
-    } else if (geoType === "BoxGeometry" && n.geometry.parameters && n.geometry.parameters.height >= 1.2) {
+    } else if (geoType === "BoxGeometry" && n.geometry.parameters && n.geometry.parameters.height >= 1.1) {
       const gp = n.geometry.parameters;
       const pw = gp.width || 0, ph = gp.height || 0, pd = gp.depth || 0;
       if (pw >= 0.7 || pd >= 0.7) {
-        // Repeat proporcional al tamaño real de cada muro para que la textura nunca se estire
-        const repU = Math.max(1, Math.round(Math.max(pw, pd) / 3.4));
-        const repV = Math.max(1, Math.round(ph / 3.2));
+        const repU = Math.max(1, Math.round(Math.max(pw, pd) / 3.2));
+        const repV = Math.max(1, Math.round(ph / 3.0));
         n.material = obtenerMaterialPBRBioma(bioma, "muros", [repU, repV]);
-        // Subdivide realmente los muros exteriores/grandes y aplica salientes/entrantes orgánicos (0.28–0.38m)
-        if (!n.userData._relieveAplicado && ph >= 3.2 && Math.max(pw, pd) >= 2.6) {
+        // Subdivide realmente los muros exteriores/grandes y aplica salientes/entrantes orgánicos
+        if (!n.userData._relieveAplicado && ph >= 2.8 && Math.max(pw, pd) >= 2.2) {
           n.userData._relieveAplicado = true;
-          const sx = Math.max(2, Math.min(8, Math.round(pw / 1.7)));
-          const sy = Math.max(2, Math.min(8, Math.round(ph / 1.8)));
-          const sz = Math.max(2, Math.min(8, Math.round(pd / 1.7)));
+          const sx = Math.max(2, Math.min(8, Math.round(pw / 1.6)));
+          const sy = Math.max(2, Math.min(8, Math.round(ph / 1.7)));
+          const sz = Math.max(2, Math.min(8, Math.round(pd / 1.6)));
           const oldGeo = n.geometry;
           n.geometry = new THREE.BoxGeometry(pw, ph, pd, sx, sy, sz);
           if (oldGeo && !oldGeo.userData?.sharedAsset) oldGeo.dispose();
-          aplicarRelieveOrganicoMalla(n, bioma === "minas_tirith" ? 0.26 : 0.36, 0.56, "muro");
+          aplicarRelieveOrganicoMalla(n, bioma === "minas_tirith" ? 0.28 : 0.42, 0.56, "muro");
         }
       }
     }
   });
+
+  // Oculta los conos amarillos primitivos y coloca un único emisor de llama/chispas 3D por brasero/antorcha
+  const focosCreados = [];
+  for (const c of conosLlamaAReemplazar) {
+    c.mesh.visible = false;
+    const duplicado = focosCreados.some((f) => Math.hypot(f.x - c.x, f.z - c.z) < 0.75);
+    if (!duplicado) {
+      focosCreados.push(c);
+      crearLlamaYChispas3D(grupoEsc, c.x, c.y, c.z, c.sc);
+    }
+  }
 }
 
 // Atmósfera e iluminación épica estilo El Retorno del Rey / Dark Souls (sin costes extra)
@@ -746,9 +776,9 @@ function aplicarArmaActivaAragorn(u) {
             gi.playClip("idle", 0);
           }
           gi.mixer.update(dt);
-          // Evita cualquier desplazamiento vertical residual por debajo del suelo en rodar/atacar/bloquear/daño
+          // Fix definitivo anti-hundimiento: clava la suela real de los pies exactamente en groundSafeY (excepto al morir)
           if (gi.root) gi.root.position.y = Math.max(0, gi.root.position.y);
-          if (gi.ajustePivot && !muerto) gi.ajustePivot.position.y = Math.max(0, gi.ajustePivot.position.y);
+          if (!muerto) clavarPiesEnSuelo(gi, groundSafeY);
         }
         aplicarArmaActivaAragorn(u);
       }
@@ -782,6 +812,7 @@ function aplicarArmaActivaAragorn(u) {
               gi.playClip("idle", 0);
             }
             gi.mixer.update(dt);
+            clavarPiesEnSuelo(gi, cy);
           } else if (gi.root) {
             const isDwarfComp = state.companion.id === "gimli";
             const walkBob = compMoving ? Math.abs(Math.sin(state.companion.walkCycle)) * (isDwarfComp ? 0.085 : 0.068) : Math.sin(state.worldTime * 2.4) * 0.014;
@@ -1045,6 +1076,8 @@ function aplicarArmaActivaAragorn(u) {
             gi.root.position.y = bobY;
             gi.root.rotation.set(tiltX, twistY, swayZ);
           }
+          // Fix definitivo anti-hundimiento: clava la suela real de los pies del enemigo/jefe sobre oy + salto
+          clavarPiesEnSuelo(gi, oy + (orc.bossJumpZ || 0));
         }
 
         // Inclinación visible cuando el enemigo está aturdido (Postura rota / Parry)

@@ -194,29 +194,45 @@ import {
           }
         }
 
-        // Hileras continuas de rocas/escombros pegadas a la base de todos los muros largos (rompe la línea recta suelo-muro)
+        // Hileras densas de peñascos/rocas PBR pegadas a la base de TODOS los muros largos y bordes de arena
+        // (especialmente densas en Niveles 1, 2, 4 y 5 para que el terreno se vea rocoso y natural, nunca cajas lisas)
         let rockSeed = 101;
+        const pasoSala1 = esMinas ? 5.4 : 3.6;
+        const pasoSala2 = esMinas ? 5.8 : 3.8;
         for (const side of [-1, 1]) {
-          // Base de muros laterales de Sala 1 (wz = 37..67)
-          for (let rz = 37.5; rz <= 67.5; rz += 5.4) {
-            const rx = side * 23.3;
+          // Base de muros laterales de Sala 1 (wz = 36..69)
+          for (let rz = 36.5; rz <= 68.5; rz += pasoSala1) {
+            const rx = side * (esMinas ? 23.3 : 22.8);
             const ry = getTerrainHeight3D(rx, rz);
-            const rad = 0.85 + ((rockSeed * 17) % 10) * 0.06;
-            propGroup.add(crearRocaPBR(bioma, { x: rx, y: ry + rad * 0.36, z: rz, radio: rad, sx: 1.25, sy: 0.72, sz: 1.45, rotY: rockSeed * 0.7, semilla: rockSeed++ }));
+            const rad = (esMinas ? 0.85 : 1.35) + ((rockSeed * 17) % 10) * 0.08;
+            propGroup.add(crearRocaPBR(bioma, { x: rx, y: ry + rad * 0.42, z: rz, radio: rad, sx: 1.35, sy: esMinas ? 0.72 : 1.15, sz: 1.55, rotY: rockSeed * 0.7, semilla: rockSeed++ }));
           }
-          // Base de muros laterales de Sala 2 (wz = -19..24)
-          for (let rz = -19.5; rz <= 24.5; rz += 5.8) {
-            const rx = side * 26.1;
+          // Base de muros laterales de Sala 2 (wz = -21..26)
+          for (let rz = -21.0; rz <= 26.0; rz += pasoSala2) {
+            const rx = side * (esMinas ? 26.1 : 25.5);
             const ry = getTerrainHeight3D(rx, rz);
-            const rad = 0.92 + ((rockSeed * 13) % 10) * 0.07;
-            propGroup.add(crearRocaPBR(bioma, { x: rx, y: ry + rad * 0.38, z: rz, radio: rad, sx: 1.2, sy: 0.78, sz: 1.5, rotY: rockSeed * 0.9, semilla: rockSeed++ }));
+            const rad = (esMinas ? 0.92 : 1.48) + ((rockSeed * 13) % 10) * 0.09;
+            propGroup.add(crearRocaPBR(bioma, { x: rx, y: ry + rad * 0.44, z: rz, radio: rad, sx: 1.32, sy: esMinas ? 0.78 : 1.25, sz: 1.6, rotY: rockSeed * 0.9, semilla: rockSeed++ }));
+          }
+          // Peñascos rocosos flanqueando el perímetro de Sala 3 (Arena del Jefe) en niveles 1, 2, 4 y 5
+          if (!esMinas) {
+            for (let rz = -72.0; rz <= -32.0; rz += 6.2) {
+              const rx = side * 22.4;
+              const ry = getTerrainHeight3D(rx, rz);
+              const rad = 1.4 + ((rockSeed * 19) % 10) * 0.08;
+              propGroup.add(crearRocaPBR(bioma, { x: rx, y: ry + rad * 0.45, z: rz, radio: rad, sx: 1.35, sy: 1.2, sz: 1.5, rotY: rockSeed * 0.8, semilla: rockSeed++ }));
+            }
           }
         }
-        // Base del muro Sur de Sala 1 (wx = -19..19)
-        for (let rx = -19.0; rx <= 19.0; rx += 5.4) {
-          const ry = getTerrainHeight3D(rx, 71.8);
-          const rad = 0.88 + ((rockSeed * 11) % 10) * 0.06;
-          propGroup.add(crearRocaPBR(bioma, { x: rx, y: ry + rad * 0.35, z: 71.8, radio: rad, sx: 1.5, sy: 0.7, sz: 1.15, rotY: rockSeed * 0.6, semilla: rockSeed++ }));
+        // Base del muro Sur de Sala 1 (wx = -20..20) y muro Norte de Arena en niveles 1, 2, 4 y 5
+        for (let rx = -20.0; rx <= 20.0; rx += (esMinas ? 5.4 : 3.8)) {
+          const ry = getTerrainHeight3D(rx, 71.5);
+          const rad = (esMinas ? 0.88 : 1.32) + ((rockSeed * 11) % 10) * 0.07;
+          propGroup.add(crearRocaPBR(bioma, { x: rx, y: ry + rad * 0.40, z: 71.5, radio: rad, sx: 1.5, sy: esMinas ? 0.7 : 1.1, sz: 1.2, rotY: rockSeed * 0.6, semilla: rockSeed++ }));
+          if (!esMinas) {
+            const ryN = getTerrainHeight3D(rx, -74.5);
+            propGroup.add(crearRocaPBR(bioma, { x: rx, y: ryN + rad * 0.45, z: -74.5, radio: rad * 1.1, sx: 1.55, sy: 1.2, sz: 1.25, rotY: rockSeed * 1.1, semilla: rockSeed++ }));
+          }
         }
 
         // Franjas diferenciadas de camino/gravilla guiando por el eje central y la ruta lateral
