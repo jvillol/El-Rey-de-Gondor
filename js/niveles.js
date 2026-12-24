@@ -3,7 +3,8 @@ import { CONFIG, NIVELES, LEVELS, SHOP_COMPANIONS } from "./datos.js";
 import {
   modelosGLBCache, gestionarModelosBajoDemandaNivel,
   cargarAragornUnicoFBX, asegurarModeloPersonajeCargado,
-  addContactShadow, disposeObjeto3D
+  addContactShadow, disposeObjeto3D,
+  asegurarPropsCargados, clonarProp3D
 } from "./modelosLoader.js";
 import { createCompanion3D, createEnemy3D } from "./modelosProcedurales.js";
 import {
@@ -13,7 +14,7 @@ import {
 } from "./estado.js";
 import {
   to3DX, to3DZ, to2DX, to2DY, WATER_Y, getTerrainHeight3D, getTerrainHeight2D,
-  stage, renderer, scene, camera, camState, entityGroup, fxGroup, aragornMesh
+  stage, renderer, scene, camera, camState, grupoEscenario, entityGroup, fxGroup, aragornMesh
 } from "./escena.js";
 import {
   limpiarEntidadesYEfectosConDispose, createPickup3D,
@@ -22,6 +23,116 @@ import {
   acquireShockwaveEntry, releaseShockwaveEntry, acquireBossAoEEntry, releaseBossAoEEntry
 } from "./pools.js";
 import { cargarBioma, buildRoom3D } from "./biomas.js";
+import {
+  aplicarMaterialesPBRAlEscenario, aplicarAtmosferaEpicaNivel,
+  crearLlamaYChispas3D, limpiarFuegosActivos
+} from "./render3d.js";
+
+    // =========================================================================
+    // FASE 3 · DECORACIÓN MODULAR 3D POR NIVEL (PROPS FBX + LLAMAS REALES + COLISIONES SIMPLES)
+    // =========================================================================
+    function decorarNivelConProps3D(room, levelData, tokenCarga) {
+      const bioma = levelData.bioma || "moria";
+      const esMinas = bioma === "minas_tirith";
+      const propsRequeridos = esMinas
+        ? ["Arch", "Arch_bars", "Column", "Column2", "Torch", "Woodfire", "Banner", "Banner_wall",
+           "Statue_Horse", "Pedestal", "Sword_WallMount", "Barrel", "Crate", "Chest",
+           "Fence_Straight_Modular", "Spikes", "Skull"]
+        : ["Arch_bars", "Torch", "Woodfire", "Barrel", "Crate", "Spikes", "Skull"];
+
+      asegurarPropsCargados(propsRequeridos).then(() => {
+        if (tokenCarga !== state.tokenCargaNivel) return;
+        const propGroup = new THREE.Group();
+        propGroup.name = "PropsModulares3D";
+
+        const put = (nombre, wx, wz, rotY = 0, escala = 1.0, { yOff = 0, colRad = 0, colH = 3.5 } = {}) => {
+          const wy = getTerrainHeight3D(wx, wz) + yOff;
+          const m = clonarProp3D(nombre, { x: wx, y: wy, z: wz, rotY, escala });
+          if (m) propGroup.add(m);
+          if (colRad > 0 && room && room.biomeColliders) {
+            const x1 = to2DX(wx - colRad), x2 = to2DX(wx + colRad);
+            const y1 = to2DY(wz - colRad), y2 = to2DY(wz + colRad);
+            room.biomeColliders.push({ x: x1, y: y1, w: x2 - x1, h: y2 - y1, h3D: colH, baseY: wy });
+          }
+          return m;
+        };
+
+        // Hoguera real en el punto de Gracia (todos los niveles)
+        put("Woodfire", 0, 58.5, 0, 1.05);
+        crearLlamaYChispas3D(propGroup, 0, getTerrainHeight3D(0, 58.5) + 0.25, 58.5, 1.05);
+
+        // Antorchas reales con llamas/chispas flanqueando las entradas de Sala 2 y Puerta de Niebla
+        for (const [tx, tz] of [[-5.8, 35.0], [5.8, 35.0], [-5.4, -22.8], [5.4, -22.8]]) {
+          put("Torch", tx, tz, 0, 1.0);
+          crearLlamaYChispas3D(propGroup, tx, getTerrainHeight3D(tx, tz) + 1.85, tz, 0.72);
+        }
+
+        // Arco con rejas en la barrera de Sala 1 -> Sala 2
+        put("Arch_bars", 0, 32.0, 0, 1.15);
+
+        if (esMinas) {
+          // --- NIVEL 3 (MINAS TIRITH): ÉPICA DE GONDOR Y COBERTURA TÁCTICA ---
+          // Arcos monumentales en calzada principal, Rampa Sur y entrada de Arena del Jefe
+          put("Arch", 0, 47.5, 0, 1.25);
+          put("Arch", -15.2, 21.5, 0, 1.35);
+          put("Arch_bars", 0, -26.0, 0, 1.20);
+
+          // Estatuas ecuestres de Gondor sobre pedestales nobles (Sala 1 y pórtico de Arena del Jefe)
+          for (const [sx, sz, ry] of [[-11.5, 60.0, 0.35], [11.5, 60.0, -0.35], [-10.5, -31.5, 0.45], [10.5, -31.5, -0.45]]) {
+            put("Pedestal", sx, sz, ry, 1.15, { colRad: 1.35, colH: 5.5 });
+            put("Statue_Horse", sx, sz, ry, 0.85, { yOff: 1.55 });
+          }
+
+          // Columnas clásicas reforzando la plaza y la Terraza Alta
+          for (const [cx, cz, tipo] of [
+            [-9.5, 47.5, "Column"], [9.5, 47.5, "Column"],
+            [-21.5, 14.0, "Column2"], [-21.5, -6.0, "Column2"],
+            [21.5, 14.0, "Column"], [21.5, -6.0, "Column"]
+          ]) {
+            put(tipo, cx, cz, 0, 1.1, { colRad: 0.95, colH: 5.8 });
+          }
+
+          // Estandartes de Gondor y espadas ceremoniales montadas en muros
+          for (const [bx, bz, ry] of [[-6.4, 54.0, 0.15], [6.4, 54.0, -0.15], [-6.2, -67.5, 0.2], [6.2, -67.5, -0.2]]) {
+            put("Banner", bx, bz, ry, 1.15);
+          }
+          for (const [wx, wz, ry] of [[-23.2, 52.0, Math.PI / 2], [23.2, 52.0, -Math.PI / 2], [-25.2, 4.0, Math.PI / 2], [25.2, 4.0, -Math.PI / 2]]) {
+            put("Banner_wall", wx, wz, ry, 1.1, { yOff: 2.4 });
+            put("Sword_WallMount", wx, wz + 3.5, ry, 1.0, { yOff: 2.2 });
+          }
+
+          // Focos de fuego con Woodfire + llamas/chispas en Terraza Alta, Patio Este y Arena del Jefe
+          for (const [fx, fz, sc] of [[-16.0, 2.5, 0.95], [12.0, 12.0, 0.95], [-9.5, -51.5, 1.0], [9.5, -51.5, 1.0]]) {
+            put("Woodfire", fx, fz, 0, sc);
+            crearLlamaYChispas3D(propGroup, fx, getTerrainHeight3D(fx, fz) + 0.25, fz, sc);
+          }
+
+          // Cobertura y ambiente táctico de asedio (barriles, cajas, cofre, vallas, pinchos y calaveras)
+          for (const [bx, bz] of [[6.8, 17.8], [16.2, 8.0], [-17.5, 10.6], [16.4, -12.2]]) {
+            put("Barrel", bx, bz, 0.4, 1.05, { colRad: 0.7, colH: 1.5 });
+            put("Crate", bx + 1.25, bz - 0.5, 0.2, 1.05, { colRad: 0.75, colH: 1.5 });
+          }
+          put("Chest", -19.5, 3.0, Math.PI / 2, 1.15, { colRad: 0.75, colH: 1.2 });
+          for (const [fx, fz, ry] of [[18.5, 16.5, 0.3], [18.5, -3.5, -0.25], [-20.5, 45.0, 0.2], [20.5, 45.0, -0.2]]) {
+            put("Fence_Straight_Modular", fx, fz, ry, 1.05, { colRad: 1.1, colH: 1.9 });
+            put("Spikes", fx + (fx > 0 ? -1.4 : 1.4), fz + 1.1, ry, 0.95);
+          }
+          for (const [kx, kz, ry] of [[3.5, 19.0, 0.5], [-14.0, 14.0, -0.7], [14.0, -14.5, 1.2], [-4.5, -45.0, 0.8], [5.2, -57.5, -1.1]]) {
+            put("Skull", kx, kz, ry, 1.1);
+          }
+        } else {
+          // Toques base ligeros para los demás niveles (Moria, Isengard, Helm, Mordor)
+          for (const [bx, bz] of [[-18.0, 48.0], [18.0, 48.0], [-18.0, 8.0], [18.0, -8.0]]) {
+            put("Barrel", bx, bz, 0.3, 1.0);
+            put("Crate", bx + 1.2, bz + 0.4, 0.5, 1.0);
+            put("Spikes", bx - 1.3, bz - 0.8, 0.2, 0.9);
+            put("Skull", bx + 0.5, bz - 1.2, 0.8, 1.0);
+          }
+        }
+
+        grupoEscenario.add(propGroup);
+      });
+    }
 
     export function createOpenWorldStructures() {
       // Coberturas tácticas, terrazas, rocas y plataformas escalables dentro de la Zona 2 (Camino / Emboscada: wx ∈ [-24, 24], wz ∈ [-22, 26])
@@ -495,7 +606,11 @@ import { cargarBioma, buildRoom3D } from "./biomas.js";
       state.bossUiComboTimer = 0;
       effects.length = 0;
 
+      limpiarFuegosActivos();
       cargarBioma(levelData);
+      aplicarMaterialesPBRAlEscenario(levelData.bioma, grupoEscenario);
+      aplicarAtmosferaEpicaNivel(levelData.bioma);
+      decorarNivelConProps3D(room, levelData, miTokenCarga);
       for (const o of room.orcs) resolveObstacles(o, room);
       syncRoomEntities3D();
 

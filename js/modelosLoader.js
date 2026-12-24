@@ -767,6 +767,121 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
       }
     }
 
+    // =========================================================================
+    // FASE 3 · SISTEMA DE CACHÉ Y CLONADO DE PROPS MODULARES 3D (texturas/ y modelos/props/)
+    // - Carga cada prop (.fbx/.glb) una sola vez, lo normaliza en altura con base en y = 0 y lo marca sharedAsset
+    // - Busca primero en texturas/<Nombre>.fbx (ubicación actual) con alternativa modelos/props/<Nombre>.fbx
+    // =========================================================================
+    const PROPS_CATALOGO = {
+      Arch:                   { alto: 7.2 },
+      Arch_bars:              { alto: 7.2 },
+      Column:                 { alto: 5.6 },
+      Column2:                { alto: 5.6 },
+      Wall_Modular:           { alto: 4.4 },
+      Decorative_Wall:        { alto: 4.4 },
+      Stairs_Modular:         { alto: 2.6 },
+      Torch:                  { alto: 2.0 },
+      Woodfire:               { alto: 1.15 },
+      Banner:                 { alto: 3.3 },
+      Banner_wall:            { alto: 2.6 },
+      Statue_Horse:           { alto: 4.4 },
+      Pedestal:               { alto: 1.55 },
+      Sword_WallMount:        { alto: 1.75 },
+      Barrel:                 { alto: 1.05 },
+      Crate:                  { alto: 1.15 },
+      Chest:                  { alto: 0.92 },
+      Fence_Straight_Modular: { alto: 1.75 },
+      Spikes:                 { alto: 1.35 },
+      Skull:                  { alto: 0.42 }
+    };
+    const props3DCache = {};
+    const promesasProps3D = {};
+
+    function cargarPropIndividual(nombre) {
+      if (props3DCache[nombre]) return Promise.resolve(props3DCache[nombre]);
+      if (promesasProps3D[nombre]) return promesasProps3D[nombre];
+      const cfg = PROPS_CATALOGO[nombre] || { alto: 2.0 };
+      const rutaPrincipal = `texturas/${nombre}.fbx`;
+      const rutaAlt = `modelos/props/${nombre}.fbx`;
+
+      promesasProps3D[nombre] = cargarArchivo3DPromesa(rutaPrincipal, "fbx", rutaAlt)
+        .then((res) => {
+          delete promesasProps3D[nombre];
+          if (!res || !res.scene) return null;
+          const raw = res.scene;
+          raw.traverse((n) => {
+            if (n.isMesh) {
+              n.castShadow = false;
+              n.receiveShadow = true;
+              n.frustumCulled = true;
+              const mats = Array.isArray(n.material) ? n.material : [n.material];
+              for (const m of mats) {
+                if (!m) continue;
+                m.fog = true;
+                if (m.map) m.map.colorSpace = THREE.SRGBColorSpace;
+                if (typeof m.roughness === "number") m.roughness = Math.max(0.55, m.roughness);
+              }
+            }
+          });
+
+          raw.updateMatrixWorld(true);
+          const box = new THREE.Box3().setFromObject(raw);
+          const size = new THREE.Vector3();
+          const center = new THREE.Vector3();
+          box.getSize(size);
+          box.getCenter(center);
+
+          const refDim = Math.max(size.y, 0.001);
+          const escala = cfg.alto / refDim;
+
+          const pivote = new THREE.Group();
+          pivote.name = `Prop_${nombre}`;
+          raw.scale.setScalar(escala);
+          raw.position.set(-center.x * escala, -box.min.y * escala, -center.z * escala);
+          pivote.add(raw);
+          marcarActivoCompartido(pivote);
+
+          props3DCache[nombre] = pivote;
+          return pivote;
+        })
+        .catch((err) => {
+          delete promesasProps3D[nombre];
+          console.warn(`[Props 3D] No se pudo cargar "${nombre}" desde ${rutaPrincipal} ni ${rutaAlt}:`, err);
+          return null;
+        });
+
+      return promesasProps3D[nombre];
+    }
+
+    export function asegurarPropsCargados(nombres = []) {
+      const unicos = Array.from(new Set(nombres.filter((n) => Boolean(PROPS_CATALOGO[n]))));
+      return Promise.all(unicos.map(cargarPropIndividual));
+    }
+
+    // Clona un prop cacheado, aplica posición/rotación/escala/material opcional y congela sus matrices (0 coste por frame)
+    export function clonarProp3D(nombre, { x = 0, y = 0, z = 0, rotY = 0, rotX = 0, escala = 1.0, materialOverride = null } = {}) {
+      const tpl = props3DCache[nombre];
+      if (!tpl) return null;
+      const inst = tpl.clone(true);
+      inst.position.set(x, y, z);
+      inst.rotation.set(rotX, rotY, 0);
+      inst.scale.setScalar(escala);
+      inst.traverse((n) => {
+        if (n.isMesh) {
+          n.castShadow = false;
+          n.receiveShadow = true;
+          n.frustumCulled = true;
+          if (materialOverride) n.material = materialOverride;
+        }
+      });
+      inst.updateMatrixWorld(true);
+      inst.traverse((n) => {
+        n.matrixAutoUpdate = false;
+        n.updateMatrix();
+      });
+      return inst;
+    }
+
     export function finalizarClipEnemigo(gi) {
       if (!gi || !gi.accionExtraActiva) return;
       gi.accionExtraActiva.stop();

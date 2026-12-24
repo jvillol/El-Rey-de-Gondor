@@ -3,15 +3,195 @@ import { CONFIG } from "./datos.js";
 import { state, aragorn, S, getCurrentRoom, getBowMaxCharge } from "./estado.js";
 import {
   to3DX, to3DZ, WATER_Y, getTerrainHeight3D, getTerrainHeight2D,
-  scene, camera, camState, ambientLight, dirLight, fillLight, heroLight,
+  scene, camera, camState, ambientLight, hemiLight, dirLight, fillLight, heroLight,
   skyGroup, ambCount, ambPositions, ambPhases, ambGeo, ambParticles,
   sharedWaterBumpTex, sharedFogGateTex, torchLights, campBonfire3D, aragornMesh
 } from "./escena.js";
 import { isSprintHeld } from "./controles.js";
-import { activarImpactoEnemigo, desactivarImpactoEnemigo } from "./modelosLoader.js";
+import { activarImpactoEnemigo, desactivarImpactoEnemigo, marcarActivoCompartido } from "./modelosLoader.js";
 
 const _camDesiredPos = new THREE.Vector3();
 const _camDesiredLook = new THREE.Vector3();
+
+// =========================================================================
+// FASE 3 · TEXTURAS PBR (Color + NormalGL + Roughness), ATMÓSFERA ÉPICA Y FUEGO REAL
+// =========================================================================
+const pbrTexLoader = new THREE.TextureLoader();
+const pbrMaterialCache = {};
+const PBR_BIOMA_RUTAS = {
+  moria: {
+    suelo: { base: "texturas/Moria/suelo/Rock030_1K-JPG", rep: [24, 24], tint: 0x6f7582, rough: 0.90, norm: 0.85 },
+    muros: { base: "texturas/Moria/muros/Rock022_1K-JPG", rep: [4, 3],   tint: 0x737985, rough: 0.92, norm: 0.95 }
+  },
+  isengard: {
+    suelo: { base: "texturas/Isengard/suelo/Ground042_1K-JPG", rep: [24, 24], tint: 0x7d7268, rough: 0.88, norm: 0.90 },
+    muros: { base: "texturas/Isengard/muros/Rock031_1K-JPG",   rep: [4, 3],   tint: 0x6b686e, rough: 0.90, norm: 0.95 }
+  },
+  minas_tirith: {
+    suelo: { base: "texturas/Minas/suelo/Tiles141_1K-JPG",        rep: [28, 28], tint: 0x9ea2aa, rough: 0.84, norm: 0.95 },
+    muros: { base: "texturas/Minas/muros/PavingStones046_1K-JPG", rep: [4, 2],   tint: 0x9498a1, rough: 0.86, norm: 1.05 }
+  },
+  helm: {
+    suelo: { base: "texturas/Abismo/suelo/Rock012_1K-JPG", rep: [24, 24], tint: 0x798494, rough: 0.72, norm: 0.90 },
+    muros: { base: "texturas/Abismo/muros/Tiles086_1K-JPG", rep: [4, 2],  tint: 0x86909e, rough: 0.76, norm: 0.95 }
+  },
+  mordor: {
+    suelo: { base: "texturas/Mordor/suelo/Lava001_1K-JPG",   rep: [22, 22], tint: 0x99533d, rough: 0.88, norm: 0.95 },
+    muros: { base: "texturas/Mordor/muros/Bricks075B_1K-JPG", rep: [4, 3],  tint: 0x6b4d46, rough: 0.92, norm: 1.00 }
+  }
+};
+
+function cargarMapaPBR(url, rx, ry, esColor) {
+  const tex = pbrTexLoader.load(url);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(rx, ry);
+  tex.colorSpace = esColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  tex.anisotropy = 4;
+  tex.userData = { sharedAsset: true };
+  return tex;
+}
+
+export function obtenerMaterialPBRBioma(bioma, tipo = "suelo", repOverride = null) {
+  const cfgBioma = PBR_BIOMA_RUTAS[bioma] || PBR_BIOMA_RUTAS.minas_tirith;
+  const cfg = cfgBioma[tipo] || cfgBioma.suelo;
+  const rx = repOverride ? repOverride[0] : cfg.rep[0];
+  const ry = repOverride ? repOverride[1] : cfg.rep[1];
+  const cacheKey = `${bioma}_${tipo}_${rx}x${ry}`;
+  if (pbrMaterialCache[cacheKey]) return pbrMaterialCache[cacheKey];
+
+  const map = cargarMapaPBR(`${cfg.base}_Color.jpg`, rx, ry, true);
+  const normalMap = cargarMapaPBR(`${cfg.base}_NormalGL.jpg`, rx, ry, false);
+  const roughnessMap = cargarMapaPBR(`${cfg.base}_Roughness.jpg`, rx, ry, false);
+
+  const mat = new THREE.MeshStandardMaterial({
+    color: cfg.tint,
+    map,
+    normalMap,
+    normalScale: new THREE.Vector2(cfg.norm, cfg.norm),
+    roughnessMap,
+    roughness: cfg.rough,
+    metalness: bioma === "helm" ? 0.12 : 0.06,
+    vertexColors: tipo === "suelo"
+  });
+  marcarActivoCompartido(mat);
+  pbrMaterialCache[cacheKey] = mat;
+  return mat;
+}
+
+// Aplica los materiales PBR reales (Color + NormalGL + Roughness) a suelos, muros, rampas y columnas del escenario
+export function aplicarMaterialesPBRAlEscenario(bioma, grupoEsc) {
+  if (!grupoEsc || !PBR_BIOMA_RUTAS[bioma]) return;
+  const matSuelo = obtenerMaterialPBRBioma(bioma, "suelo");
+  const matMuro = obtenerMaterialPBRBioma(bioma, "muros");
+  const matColumna = obtenerMaterialPBRBioma(bioma, "muros", [2, 3]);
+  const matRampa = obtenerMaterialPBRBioma(bioma, "muros", [4, 4]);
+
+  grupoEsc.traverse((n) => {
+    if (!n.isMesh || !n.material || n.material.transparent) return;
+    let p = n;
+    while (p) {
+      if (p.userData && p.userData.isVisualBackdropOnly) return;
+      p = p.parent;
+    }
+    const m = n.material;
+    if (m.isMeshBasicMaterial) return;
+    if (m.emissiveIntensity && m.emissiveIntensity > 0.6) return;
+
+    const geoType = n.geometry ? n.geometry.type : "";
+    if (geoType === "PlaneGeometry" && m.vertexColors) {
+      n.material = matSuelo;
+    } else if (geoType === "PlaneGeometry" && m.polygonOffset) {
+      n.material = matRampa;
+    } else if (geoType === "CylinderGeometry" && n.geometry.parameters && n.geometry.parameters.height >= 2.2) {
+      n.material = matColumna;
+    } else if (geoType === "BoxGeometry" && n.geometry.parameters && n.geometry.parameters.height >= 1.2) {
+      const pw = n.geometry.parameters.width || 0;
+      const pd = n.geometry.parameters.depth || 0;
+      if (pw >= 0.7 || pd >= 0.7) n.material = matMuro;
+    }
+  });
+}
+
+// Atmósfera e iluminación épica estilo El Retorno del Rey / Dark Souls (sin costes extra)
+export function aplicarAtmosferaEpicaNivel(bioma) {
+  const presets = {
+    moria:        { fog: 0x0d1019, dens: 0.0115, bg: 0x0b0e16, sky: 0x4b5d7a, gnd: 0x26211e, hInt: 0.72, dCol: 0xffa657, dInt: 1.35, aInt: 0.42, fCol: 0x5c7399, fInt: 0.40 },
+    isengard:     { fog: 0x2a231e, dens: 0.0085, bg: 0x241e1a, sky: 0x6f7c8c, gnd: 0x3b281c, hInt: 0.85, dCol: 0xffa95c, dInt: 1.65, aInt: 0.48, fCol: 0xd96b27, fInt: 0.50 },
+    minas_tirith: { fog: 0x32333d, dens: 0.0076, bg: 0x2c2f3a, sky: 0x6e85a8, gnd: 0x423a36, hInt: 0.86, dCol: 0xffb870, dInt: 1.78, aInt: 0.46, fCol: 0x8ea3c4, fInt: 0.42 },
+    helm:         { fog: 0x162236, dens: 0.0088, bg: 0x121c2e, sky: 0x5b7da8, gnd: 0x293242, hInt: 0.88, dCol: 0xa8ccf5, dInt: 1.55, aInt: 0.48, fCol: 0x6a93c7, fInt: 0.46 },
+    mordor:       { fog: 0x38120a, dens: 0.0082, bg: 0x2e0e08, sky: 0xa8462c, gnd: 0x4a190e, hInt: 0.88, dCol: 0xff7b38, dInt: 1.90, aInt: 0.50, fCol: 0xff5214, fInt: 0.58 }
+  };
+  const p = presets[bioma] || presets.minas_tirith;
+  scene.background = new THREE.Color(p.bg);
+  scene.fog = new THREE.FogExp2(p.fog, p.dens);
+  hemiLight.color.setHex(p.sky);
+  hemiLight.groundColor.setHex(p.gnd);
+  hemiLight.intensity = p.hInt;
+  dirLight.color.setHex(p.dCol);
+  dirLight.intensity = p.dInt;
+  ambientLight.intensity = p.aInt;
+  fillLight.color.setHex(p.fCol);
+  fillLight.intensity = p.fInt;
+}
+
+// Pool fijo de 4 PointLight cálidas parpadeantes (0 luces creadas/destruidas en combate -> 60 FPS)
+const MAX_ACTIVE_FIRE_LIGHTS = 4;
+const firePointLightPool = [];
+for (let i = 0; i < MAX_ACTIVE_FIRE_LIGHTS; i++) {
+  const pl = new THREE.PointLight(0xff8a2b, 0, 18, 1.6);
+  pl.castShadow = false;
+  pl.position.set(0, -50, 0);
+  scene.add(pl);
+  firePointLightPool.push({ light: pl, phase: i * 1.9 });
+}
+
+// Geometrías/materiales compartidos para llamas multicapa y chispas ascendentes
+const FLAME_OUTER_GEO = new THREE.ConeGeometry(0.32, 0.95, 7);
+const FLAME_INNER_GEO = new THREE.ConeGeometry(0.16, 0.62, 6);
+const SPARK_GEO = new THREE.BoxGeometry(0.06, 0.06, 0.06);
+const FLAME_OUTER_MAT = new THREE.MeshBasicMaterial({ color: 0xff6a14, transparent: true, opacity: 0.84, blending: THREE.AdditiveBlending, depthWrite: false });
+const FLAME_INNER_MAT = new THREE.MeshBasicMaterial({ color: 0xfff0a6, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
+const SPARK_MAT = new THREE.MeshBasicMaterial({ color: 0xffcc55, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
+for (const a of [FLAME_OUTER_GEO, FLAME_INNER_GEO, SPARK_GEO, FLAME_OUTER_MAT, FLAME_INNER_MAT, SPARK_MAT]) {
+  a.userData = { sharedAsset: true };
+}
+
+export const activeFireEmitters = [];
+
+export function limpiarFuegosActivos() {
+  activeFireEmitters.length = 0;
+  for (const fp of firePointLightPool) {
+    fp.light.intensity = 0;
+    fp.light.position.set(0, -50, 0);
+  }
+}
+
+export function crearLlamaYChispas3D(parent, x, y, z, escala = 1.0) {
+  const grp = new THREE.Group();
+  grp.position.set(x, y, z);
+
+  const outer = new THREE.Mesh(FLAME_OUTER_GEO, FLAME_OUTER_MAT);
+  outer.position.y = 0.45 * escala;
+  outer.scale.setScalar(escala);
+  grp.add(outer);
+
+  const inner = new THREE.Mesh(FLAME_INNER_GEO, FLAME_INNER_MAT);
+  inner.position.y = 0.34 * escala;
+  inner.scale.setScalar(escala);
+  grp.add(inner);
+
+  const sparks = [];
+  for (let i = 0; i < 4; i++) {
+    const sp = new THREE.Mesh(SPARK_GEO, SPARK_MAT);
+    sp.userData = { phase: i * 1.57 + Math.random() * 2.0, rad: (0.14 + Math.random() * 0.22) * escala, hMax: (1.25 + Math.random() * 0.65) * escala };
+    grp.add(sp);
+    sparks.push(sp);
+  }
+  parent.add(grp);
+  activeFireEmitters.push({ x, y: y + 0.55 * escala, z, outer, inner, sparks, escala, phase: Math.random() * 6.28 });
+  return grp;
+}
 
 // Garantiza en CADA frame que solo se vea el arma equipada de Aragorn (espada .glb en mano derecha / arco .glb en mano izquierda).
 // Recorre una sola vez el esqueleto para registrar todos los contenedores "Arma_*" (aunque hubiera duplicados) y los fuerza cada frame.
@@ -47,6 +227,41 @@ function aplicarArmaActivaAragorn(u) {
             tl.baseInt +
             Math.sin(state.worldTime * 10.5 + tl.phase) * (tl.baseInt * 0.22) +
             Math.cos(state.worldTime * 17.3 + tl.phase * 1.7) * (tl.baseInt * 0.10);
+        }
+      }
+
+      // Fase 3: anima llamas/chispas reales y recoloca el pool fijo de 4 PointLight en los 4 fuegos más cercanos a Aragorn
+      if (activeFireEmitters.length > 0) {
+        const axF = to3DX(aragorn.x), azF = to3DZ(aragorn.y);
+        const tNow = state.worldTime;
+        const ranked = [];
+        for (let i = 0; i < activeFireEmitters.length; i++) {
+          const em = activeFireEmitters[i];
+          const flick = 0.88 + Math.sin(tNow * 14.5 + em.phase) * 0.14 + Math.cos(tNow * 23.0 + em.phase * 1.7) * 0.08;
+          em.outer.scale.set(em.escala * (0.94 + flick * 0.1), em.escala * flick * 1.12, em.escala * (0.94 + flick * 0.1));
+          em.outer.rotation.y = tNow * 2.2 + em.phase;
+          em.inner.scale.set(em.escala * 0.95, em.escala * (0.9 + flick * 0.18), em.escala * 0.95);
+          for (let s = 0; s < em.sparks.length; s++) {
+            const sp = em.sparks[s];
+            const prog = ((tNow * 0.85 + sp.userData.phase) % 1.0);
+            const ang = tNow * 2.8 + sp.userData.phase * 4.0;
+            sp.position.set(Math.cos(ang) * sp.userData.rad * (0.5 + prog), prog * sp.userData.hMax, Math.sin(ang) * sp.userData.rad * (0.5 + prog));
+            const scSp = Math.max(0.01, (1 - prog) * em.escala);
+            sp.scale.setScalar(scSp);
+          }
+          const dSq = (em.x - axF) * (em.x - axF) + (em.z - azF) * (em.z - azF);
+          if (dSq < 1100) ranked.push({ em, dSq });
+        }
+        ranked.sort((a, b) => a.dSq - b.dSq);
+        for (let i = 0; i < firePointLightPool.length; i++) {
+          const fp = firePointLightPool[i];
+          if (i < ranked.length) {
+            const em = ranked[i].em;
+            fp.light.position.set(em.x, em.y + 0.45, em.z);
+            fp.light.intensity = (2.6 + Math.sin(tNow * 12.5 + fp.phase) * 0.45 + Math.cos(tNow * 21.0 + fp.phase) * 0.25) * em.escala;
+          } else {
+            fp.light.intensity = 0;
+          }
         }
       }
       if (state.roomPortalMesh && state.roomPortalMesh.visible) {
