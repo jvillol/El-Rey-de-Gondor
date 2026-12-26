@@ -45,13 +45,13 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
     const gltfLoader = new GLTFLoader();
     const fbxLoader = new FBXLoader();
 
-    // Lista exacta de modelos y armas requeridos por cada uno de los 5 niveles (carga bajo demanda)
+    // Lista exacta de modelos y armas requeridos por cada uno de los 5 niveles (carga bajo demanda fiel por facción)
     const MODELOS_POR_NIVEL = {
-      1: ["orco_moria", "ballrog", "espada_orco"],
-      2: ["uruk", "uruk_hai", "lurtz", "espada_uruk", "arco"],
-      3: ["orco", "troll", "espectro", "espada_orco", "espectro_espada", "arco"],
-      4: ["olifante", "rey_brujo", "espectro_espada"],
-      5: ["orco", "capitan_orco", "sauron", "espada_orco", "sauron_maza"]
+      1: ["orco_moria", "troll", "ballrog", "espada_orco", "arco"],
+      2: ["uruk", "uruk_hai", "espectro", "espada_uruk", "espectro_espada", "arco"],
+      3: ["orco", "troll", "rey_brujo", "espada_orco", "espectro_espada", "arco"],
+      4: ["uruk", "uruk_hai", "olifante", "lurtz", "espada_uruk", "arco"],
+      5: ["orco", "capitan_orco", "troll", "sauron", "espada_orco", "sauron_maza", "arco"]
     };
 
     export const modelosGLBCache = {};       // Caché activa de personajes (.fbx / .glb) del nivel actual
@@ -654,7 +654,11 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
       if (gi.arquetipoEquipado) return true;
       gi.arquetipoEquipado = true;
       const arq = ARQUETIPOS[orc.arquetipo];
-      if (!arq) return true;
+      if (!arq) {
+        // Sin arquetipo especial (ej. Uruk-hai con espada ancha o trasgo de Moria): garantiza su espada original visible
+        if (gi.armaDerechaObj) gi.armaDerechaObj.visible = true;
+        return true;
+      }
 
       if (orc.arquetipo === "arquero") {
         // Asegura arco en mano izquierda y oculta espada derecha; reutiliza clips Arquero_Idle/Tensar/Disparo

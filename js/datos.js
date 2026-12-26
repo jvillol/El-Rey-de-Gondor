@@ -492,13 +492,18 @@
       }
     };
 
-    // Reparte los guerreros normales de forma estable (escudero, lancero, normal, escudero, lancero, ...) según orden de aparición
+    // Reparte arquetipos según facción/nivel: Uruk-hai (Isengard/Helm) y trasgos de Moria conservan su espada por defecto;
+    // Minas Tirith y Mordor usan mezcla completa de asedio (escudero, lancero, normal).
     let _contadorGuerreros = 0;
     export function obtenerArquetipo(orc) {
       if (!orc || orc.isBoss) return null;
+      if (orc.arquetipo !== undefined) return orc.arquetipo;
       if (orc.role === "archer") return "arquero";
       if (orc.role === "troll" || orc.role === "brute") return "bruto";
       if (orc.role !== "warrior") return null;
+      if (orc.faction === "isengard" || orc.faction === "helm_uruk" || orc.faction === "moria") {
+        return null; // Espada ancha Uruk / arma corta de Moria por defecto (lanzas/arcos solo en unidades concretas)
+      }
       const k = _contadorGuerreros++ % 3;
       return k === 0 ? "escudero" : (k === 1 ? "lancero" : null);
     }

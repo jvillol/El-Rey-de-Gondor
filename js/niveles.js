@@ -108,6 +108,23 @@ import {
         } else {
           put("Arch_bars", 0, 32.0, 0, 1.15);
         }
+        // Asegura colisión física sólida cubriendo todo el vano de la reja Sala 1 -> Sala 2 mientras haya enemigos vivos
+        if (room && !room.room1Cleared && room.biomeColliders) {
+          const yaExiste = room.biomeColliders.some((c) => c && c.isRoom1Barrier);
+          if (!yaExiste) {
+            const x1 = to2DX(-6.0), x2 = to2DX(6.0);
+            const y1 = to2DY(30.8), y2 = to2DY(33.2);
+            room.biomeColliders.push({ x: x1, y: y1, w: x2 - x1, h: y2 - y1, h3D: 16, baseY: -2.0, isRoom1Barrier: true });
+          } else {
+            for (const c of room.biomeColliders) {
+              if (c && c.isRoom1Barrier) {
+                const x1 = to2DX(-6.0), x2 = to2DX(6.0);
+                const y1 = to2DY(30.8), y2 = to2DY(33.2);
+                c.x = x1; c.y = y1; c.w = x2 - x1; c.h = y2 - y1; c.h3D = 16;
+              }
+            }
+          }
+        }
 
         if (esMinas) {
           // --- NIVEL 3 (MINAS TIRITH): ÉPICA DE GONDOR Y COBERTURA TÁCTICA ---
@@ -202,22 +219,25 @@ import {
           [-19.5, -34.5, 2.1, 1.2, 1.1, 1.2, false], [19.5, -34.5, 2.1, 1.2, 1.2, 1.1, false],
           [-19.0, -67.5, 2.3, 1.3, 1.2, 1.2, false], [19.0, -67.5, 2.3, 1.2, 1.3, 1.2, false]
         ];
+        const addRockCollider = (rx, rz, rad, sx, sy, sz, ry) => {
+          if (!room || !room.biomeColliders) return;
+          const cRadX = rad * sx * 0.78;
+          const cRadZ = rad * sz * 0.78;
+          const x1 = to2DX(rx - cRadX), x2 = to2DX(rx + cRadX);
+          const y1 = to2DY(rz - cRadZ), y2 = to2DY(rz + cRadZ);
+          room.biomeColliders.push({ x: x1, y: y1, w: x2 - x1, h: y2 - y1, h3D: rad * sy + 1.4, baseY: ry });
+        };
+
         for (let i = 0; i < esquinasRocosas.length; i++) {
-          const [rx, rz, rad, sx, sy, sz, conCol] = esquinasRocosas[i];
+          const [rx, rz, rad, sx, sy, sz] = esquinasRocosas[i];
           const ry = getTerrainHeight3D(rx, rz);
           propGroup.add(crearRocaPBR(bioma, { x: rx, y: ry + rad * sy * 0.32, z: rz, radio: rad, sx, sy, sz, rotY: i * 0.95, semilla: i * 13 + 5 }));
           // Montoncito de escombros menores junto a la base de cada afloramiento
           propGroup.add(crearRocaPBR(bioma, { x: rx + (rx > 0 ? -1.8 : 1.8), y: ry + 0.35, z: rz + (i % 2 === 0 ? 1.4 : -1.4), radio: 0.72, sx: 1.3, sy: 0.55, sz: 1.1, rotY: i * 1.4, semilla: i * 7 + 3 }));
-          if (conCol && room && room.biomeColliders) {
-            const cRad = rad * 0.85;
-            const x1 = to2DX(rx - cRad), x2 = to2DX(rx + cRad);
-            const y1 = to2DY(rz - cRad), y2 = to2DY(rz + cRad);
-            room.biomeColliders.push({ x: x1, y: y1, w: x2 - x1, h: y2 - y1, h3D: rad * sy + 1.2, baseY: ry });
-          }
+          addRockCollider(rx, rz, rad, sx, sy, sz, ry);
         }
 
-        // Hileras densas de peñascos/rocas PBR pegadas a la base de TODOS los muros largos y bordes de arena
-        // (especialmente densas en Niveles 1, 2, 4 y 5 para que el terreno se vea rocoso y natural, nunca cajas lisas)
+        // Hileras densas de peñascos/rocas PBR pegadas a la base de TODOS los muros largos y bordes de arena (con colisión sólida)
         let rockSeed = 101;
         const pasoSala1 = esMinas ? 5.4 : 3.6;
         const pasoSala2 = esMinas ? 5.8 : 3.8;
@@ -227,14 +247,18 @@ import {
             const rx = side * (esMinas ? 23.3 : 22.8);
             const ry = getTerrainHeight3D(rx, rz);
             const rad = (esMinas ? 0.85 : 1.35) + ((rockSeed * 17) % 10) * 0.08;
-            propGroup.add(crearRocaPBR(bioma, { x: rx, y: ry + rad * 0.42, z: rz, radio: rad, sx: 1.35, sy: esMinas ? 0.72 : 1.15, sz: 1.55, rotY: rockSeed * 0.7, semilla: rockSeed++ }));
+            const syR = esMinas ? 0.72 : 1.15;
+            propGroup.add(crearRocaPBR(bioma, { x: rx, y: ry + rad * 0.42, z: rz, radio: rad, sx: 1.35, sy: syR, sz: 1.55, rotY: rockSeed * 0.7, semilla: rockSeed++ }));
+            if (rad >= 0.95) addRockCollider(rx, rz, rad, 1.35, syR, 1.55, ry);
           }
           // Base de muros laterales de Sala 2 (wz = -21..26)
           for (let rz = -21.0; rz <= 26.0; rz += pasoSala2) {
             const rx = side * (esMinas ? 26.1 : 25.5);
             const ry = getTerrainHeight3D(rx, rz);
             const rad = (esMinas ? 0.92 : 1.48) + ((rockSeed * 13) % 10) * 0.09;
-            propGroup.add(crearRocaPBR(bioma, { x: rx, y: ry + rad * 0.44, z: rz, radio: rad, sx: 1.32, sy: esMinas ? 0.78 : 1.25, sz: 1.6, rotY: rockSeed * 0.9, semilla: rockSeed++ }));
+            const syR = esMinas ? 0.78 : 1.25;
+            propGroup.add(crearRocaPBR(bioma, { x: rx, y: ry + rad * 0.44, z: rz, radio: rad, sx: 1.32, sy: syR, sz: 1.6, rotY: rockSeed * 0.9, semilla: rockSeed++ }));
+            if (rad >= 0.95) addRockCollider(rx, rz, rad, 1.32, syR, 1.6, ry);
           }
           // Peñascos rocosos flanqueando el perímetro de Sala 3 (Arena del Jefe) en niveles 1, 2, 4 y 5
           if (!esMinas) {
@@ -243,6 +267,7 @@ import {
               const ry = getTerrainHeight3D(rx, rz);
               const rad = 1.4 + ((rockSeed * 19) % 10) * 0.08;
               propGroup.add(crearRocaPBR(bioma, { x: rx, y: ry + rad * 0.45, z: rz, radio: rad, sx: 1.35, sy: 1.2, sz: 1.5, rotY: rockSeed * 0.8, semilla: rockSeed++ }));
+              addRockCollider(rx, rz, rad, 1.35, 1.2, 1.5, ry);
             }
           }
         }
@@ -250,10 +275,13 @@ import {
         for (let rx = -20.0; rx <= 20.0; rx += (esMinas ? 5.4 : 3.8)) {
           const ry = getTerrainHeight3D(rx, 71.5);
           const rad = (esMinas ? 0.88 : 1.32) + ((rockSeed * 11) % 10) * 0.07;
-          propGroup.add(crearRocaPBR(bioma, { x: rx, y: ry + rad * 0.40, z: 71.5, radio: rad, sx: 1.5, sy: esMinas ? 0.7 : 1.1, sz: 1.2, rotY: rockSeed * 0.6, semilla: rockSeed++ }));
+          const syR = esMinas ? 0.7 : 1.1;
+          propGroup.add(crearRocaPBR(bioma, { x: rx, y: ry + rad * 0.40, z: 71.5, radio: rad, sx: 1.5, sy: syR, sz: 1.2, rotY: rockSeed * 0.6, semilla: rockSeed++ }));
+          if (rad >= 0.95) addRockCollider(rx, 71.5, rad, 1.5, syR, 1.2, ry);
           if (!esMinas) {
             const ryN = getTerrainHeight3D(rx, -74.5);
             propGroup.add(crearRocaPBR(bioma, { x: rx, y: ryN + rad * 0.45, z: -74.5, radio: rad * 1.1, sx: 1.55, sy: 1.2, sz: 1.25, rotY: rockSeed * 1.1, semilla: rockSeed++ }));
+            addRockCollider(rx, -74.5, rad * 1.1, 1.55, 1.2, 1.25, ryN);
           }
         }
 
@@ -461,30 +489,30 @@ import {
         spawnEnemyInRoomStage(room, levelData, 1, wx, wz, role, null, name, 1, glbKey, false);
 
       if (levelData.bioma === "moria") {
-        // Nivel 1 (Moria): Enemigos modelos/Orco_Moria.fbx (clonados + Espada_Orco.glb)
-        add1(-4.4, 43.0, "warrior", "Orco de Moria", "orco_moria");
-        add1(4.4, 42.5, "warrior", "Orco de Moria", "orco_moria");
-        add1(0.0, 38.2, "warrior", "Orco de Moria", "orco_moria");
+        // Nivel 1 (Moria): trasgos/orcos de Moria con armas cortas y un arquero de las cavernas
+        const g1 = add1(-4.6, 43.2, "warrior", "Trasgo de Moria", "orco_moria"); g1.arquetipo = null;
+        const g2 = add1(4.6, 42.5, "warrior", "Trasgo de Moria", "orco_moria");  g2.arquetipo = null;
+        const g3 = add1(0.0, 37.8, "archer", "Arquero de Moria", "orco_moria");  g3.arquetipo = "arquero";
       } else if (levelData.bioma === "isengard") {
-        // Nivel 2 (Isengard): Enemigos modelos/Uruk.fbx y modelos/Uruk_Hai.fbx (clonados + Espada_Uruk.glb)
-        add1(-4.6, 43.2, "warrior", "Uruk de Isengard", "uruk");
-        add1(4.6, 42.6, "warrior", "Uruk-hai", "uruk_hai");
-        add1(0.0, 38.4, "warrior", "Uruk de Isengard", "uruk");
+        // Nivel 2 (Isengard): Uruk-hai con su espada ancha característica por defecto (sin lanza)
+        const u1 = add1(-4.8, 43.2, "warrior", "Uruk-hai de Isengard", "uruk_hai"); u1.arquetipo = null;
+        const u2 = add1(4.8, 42.6, "warrior", "Uruk de Isengard", "uruk");          u2.arquetipo = null;
+        const u3 = add1(0.0, 38.2, "warrior", "Uruk-hai de Isengard", "uruk_hai");  u3.arquetipo = null;
       } else if (levelData.bioma === "minas_tirith") {
-        // Nivel 3 (Minas Tirith - Fase 2B): mezcla equilibrada de Escudero, Lancero y Bruto en vanguardia (Sala 1)
+        // Nivel 3 (Minas Tirith): mezcla de asedio (Escudero, Lancero y Bruto)
         const e1 = add1(-5.2, 43.4, "warrior", "Escudero de Asedio", "orco"); e1.arquetipo = "escudero";
         const e2 = add1(5.2, 43.0, "warrior", "Lancero de Asedio", "orco");   e2.arquetipo = "lancero";
         const e3 = add1(0.0, 38.2, "troll", "Bruto de Asedio", "troll");      e3.arquetipo = "bruto";
       } else if (levelData.bioma === "helm") {
-        // Nivel 4 (Abismo de Helm - Fase 7B): Olifantes bien separados para que no se amontonen en pasillos
-        add1(-10.5, 46.5, "mumakil", "Olifante de Guerra", "olifante");
-        add1(10.5, 44.0, "mumakil", "Olifante de Guerra", "olifante");
-        add1(0.0, 36.5, "mumakil", "Olifante de Guerra", "olifante");
+        // Nivel 4 (Abismo de Helm): Uruk-hai con espada ancha + Mûmakil bien separados
+        const h1 = add1(-6.5, 44.5, "warrior", "Uruk-hai de Asalto", "uruk_hai"); h1.arquetipo = null;
+        const h2 = add1(6.5, 43.5, "warrior", "Uruk-hai de Asalto", "uruk");      h2.arquetipo = null;
+        add1(0.0, 36.8, "mumakil", "Olifante de Guerra", "olifante");
       } else {
-        // Nivel 5 (Mordor): Enemigos modelos/Orco.fbx y modelos/Capitan_Orco.fbx (clonados + Espada_Orco.glb)
-        add1(-5.2, 43.6, "warrior", "Orco de Mordor", "orco");
-        add1(5.2, 43.6, "black_guard", "Capitán Orco", "capitan_orco");
-        add1(-1.6, 40.0, "warrior", "Orco de Mordor", "orco");
+        // Nivel 5 (Mordor): mezcla de asedio (Escudero, Lancero, Arquero y Capitán Orco)
+        const d1 = add1(-5.4, 43.6, "warrior", "Escudero de Mordor", "orco");    d1.arquetipo = "escudero";
+        const d2 = add1(5.4, 43.4, "warrior", "Lancero de Mordor", "orco");      d2.arquetipo = "lancero";
+        const d3 = add1(-1.6, 39.2, "archer", "Arquero de Barad-dûr", "orco");   d3.arquetipo = "arquero";
         add1(2.8, 37.6, "black_guard", "Capitán Orco", "capitan_orco");
       }
     }
@@ -497,24 +525,21 @@ import {
         spawnEnemyInRoomStage(room, levelData, 2, wx, wz, role, null, name, campId, glbKey, true);
 
       if (levelData.bioma === "moria") {
-        // Nivel 1 (Moria - Fase 4): patio central + cuello de botella Norte (Escudero + Lancero) + desvío cofre
-        const m1 = add2(-6.0, 17.0, "warrior", "Escudero de Moria", 2, "orco_moria"); m1.arquetipo = "escudero";
-        const m2 = add2(6.5, 15.5, "warrior", "Lancero de Moria", 2, "orco_moria");   m2.arquetipo = "lancero";
-        const m3 = add2(-17.5, 3.0, "warrior", "Guardián del Cofre", 3, "orco_moria"); m3.arquetipo = "escudero";
-        const m4 = add2(0.0, -11.5, "warrior", "Escudero de Moria", 3, "orco_moria"); m4.arquetipo = "escudero";
-        const m5 = add2(1.2, -16.2, "warrior", "Lancero de Moria", 3, "orco_moria");  m5.arquetipo = "lancero";
+        // Nivel 1 (Moria): trasgos con armas cortas, arqueros de las cavernas y Troll/Bruto de las Cavernas
+        const m1 = add2(-6.0, 17.5, "warrior", "Trasgo de Moria", 2, "orco_moria");     m1.arquetipo = null;
+        const m2 = add2(6.5, 15.5, "archer", "Arquero de Moria", 2, "orco_moria");      m2.arquetipo = "arquero";
+        const m3 = add2(-17.5, 3.0, "troll", "Troll de las Cavernas", 3, "troll");      m3.arquetipo = "bruto";
+        const m4 = add2(-1.2, -11.5, "warrior", "Trasgo de Moria", 3, "orco_moria");    m4.arquetipo = null;
+        const m5 = add2(2.2, -16.2, "archer", "Arquero de Moria", 3, "orco_moria");     m5.arquetipo = "arquero";
       } else if (levelData.bioma === "isengard") {
-        // Nivel 2 (Isengard - Fase 4): formación táctica con Escudero al frente + Lancero detrás en el cuello de botella
-        const i1 = add2(-5.5, 17.5, "warrior", "Escudero Uruk", 2, "uruk_hai"); i1.arquetipo = "escudero";
-        const i2 = add2(6.5, 15.0, "warrior", "Lancero Uruk", 2, "uruk");       i2.arquetipo = "lancero";
-        const i3 = add2(-17.5, 3.0, "warrior", "Uruk del Cofre", 3, "uruk_hai"); i3.arquetipo = "escudero";
-        const i4 = add2(-0.8, -11.5, "warrior", "Escudero Uruk", 3, "uruk_hai"); i4.arquetipo = "escudero";
-        const i5 = add2(1.2, -16.5, "warrior", "Lancero Uruk", 3, "uruk");      i5.arquetipo = "lancero";
+        // Nivel 2 (Isengard): Uruk-hai con espada ancha por defecto + 1 piquero y 1 arquero Uruk concretos
+        const i1 = add2(-5.5, 17.5, "warrior", "Uruk-hai de Isengard", 2, "uruk_hai");  i1.arquetipo = null;
+        const i2 = add2(6.5, 15.0, "archer", "Ballestero Uruk", 2, "uruk");             i2.arquetipo = "arquero";
+        const i3 = add2(-17.5, 3.0, "warrior", "Guardián Uruk-hai", 3, "uruk_hai");     i3.arquetipo = null;
+        const i4 = add2(-1.0, -11.5, "warrior", "Uruk-hai de Isengard", 3, "uruk_hai"); i4.arquetipo = null;
+        const i5 = add2(1.4, -16.5, "warrior", "Piquero Uruk", 3, "uruk");              i5.arquetipo = "lancero";
       } else if (levelData.bioma === "minas_tirith") {
-        // Nivel 3 (Minas Tirith - Fase 4):
-        // - Patio de Asedio Este con cobertura contra 2 Arqueros en Terraza Alta Oeste
-        // - Desvío opcional del Cofre en la Terraza Alta custodiado por Bruto
-        // - Cuello de Botella Norte (wz -11..-17): Escudero al frente + Lancero detrás antes de la Puerta de Niebla
+        // Nivel 3 (Minas Tirith): mezcla de asedio completa (Arqueros arriba, Escuderos, Lanceros y Bruto)
         const a1 = add2(-11.5, 4.5, "archer", "Arquero de Asedio", 2, "orco");    a1.arquetipo = "arquero";
         const a2 = add2(-12.5, -3.5, "archer", "Arquero de Asedio", 3, "orco");   a2.arquetipo = "arquero";
         const s1 = add2(11.0, 13.5, "warrior", "Escudero de Asedio", 2, "orco");  s1.arquetipo = "escudero";
@@ -523,17 +548,17 @@ import {
         const s2 = add2(-0.6, -11.2, "warrior", "Escudero del Pórtico", 3, "orco"); s2.arquetipo = "escudero";
         const l2 = add2(0.8, -16.8, "warrior", "Lancero del Pórtico", 3, "orco");   l2.arquetipo = "lancero";
       } else if (levelData.bioma === "helm") {
-        // Nivel 4 (Abismo de Helm - Fase 7B): 4 Olifantes espaciados en patios amplios sin solaparse
-        add2(-12.5, 20.5, "mumakil", "Olifante de Guerra", 2, "olifante");
-        add2(12.5, 16.5, "mumakil", "Olifante de Guerra", 2, "olifante");
-        add2(-12.0, -2.5, "mumakil", "Olifante de Guerra", 3, "olifante");
-        add2(10.5, -14.5, "mumakil", "Olifante de Guerra", 3, "olifante");
+        // Nivel 4 (Abismo de Helm): Uruk-hai con espada ancha + 1 piquero Uruk + 2 Olifantes bien espaciados
+        const h3 = add2(-6.5, 18.0, "warrior", "Uruk-hai de Asalto", 2, "uruk_hai"); h3.arquetipo = null;
+        const h4 = add2(7.0, 15.5, "warrior", "Piquero Uruk-hai", 2, "uruk");        h4.arquetipo = "lancero";
+        add2(-12.5, -2.5, "mumakil", "Olifante de Guerra", 3, "olifante");
+        add2(11.0, -14.0, "mumakil", "Olifante de Guerra", 3, "olifante");
       } else {
-        // Nivel 5 (Mordor): 5 Orco.fbx y Capitan_Orco.fbx clonados
-        add2(-5.0, 18.0, "black_guard", "Capitán Orco", 2, "capitan_orco");
-        add2(5.0, 18.0, "warrior", "Orco de Mordor", 2, "orco");
-        add2(-8.5, 1.5, "black_guard", "Capitán Orco", 3, "capitan_orco");
-        add2(8.5, -4.0, "warrior", "Orco de Mordor", 3, "orco");
+        // Nivel 5 (Mordor): mezcla de asedio completa (Escudero, Lancero, Arquero, Bruto/Troll y Capitán Orco)
+        const m1 = add2(-5.5, 18.0, "warrior", "Escudero de Mordor", 2, "orco");    m1.arquetipo = "escudero";
+        const m2 = add2(5.5, 17.5, "warrior", "Lancero de Mordor", 2, "orco");      m2.arquetipo = "lancero";
+        const m3 = add2(-12.0, 3.0, "archer", "Arquero de Barad-dûr", 3, "orco");   m3.arquetipo = "arquero";
+        const m4 = add2(8.5, -4.0, "troll", "Troll de Asedio", 3, "troll");         m4.arquetipo = "bruto";
         add2(0.0, -15.5, "black_guard", "Capitán Orco", 3, "capitan_orco");
       }
     }
