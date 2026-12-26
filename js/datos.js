@@ -83,11 +83,11 @@
         armaDerecha: "espectro_espada"
       },
 
-      // Nivel 4 (Abismo de Helm): Olifante.glb (estático) + Boss Rey_Brujo.fbx
+      // Nivel 4 (Abismo de Helm): Olifante.glb (estático) — escala moderada para no amontonarse en pasillos
       olifante: {
         ruta: "modelos/Olifante.glb",
         tipo: "glb",
-        alturaBase: 5.8,
+        alturaBase: 4.5,
         escala: 1.0,
         alturaY: 0.0,
         rotacion: { x: 0, y: 0, z: 0 }
@@ -203,18 +203,19 @@
         posicion: { x: 0, y: 0.03, z: 0.02 },
         rotacion: { x: 0, y: 0, z: 0 }
       },
-      // Fase 5: escudo frontal en antebrazo izquierdo, lanza con punta hacia delante en mano derecha
+      // Fase 7A: escudo pegado al antebrazo/mano izquierda con cara frontal apuntando hacia delante (sin flotar ni ir de canto)
       escudo_orco: {
         ruta: "modelos/Escudo_Orco.glb",
         tipo: "glb",
         esArma: true,
         esEscudo: true,
-        largoBase: 0.98,
+        huesoPreferido: "antebrazo_izq",
+        largoBase: 0.92,
         fracAgarre: 0.50,
         escala: 1.0,
         alturaY: 0.0,
-        posicion: { x: -0.06, y: 0.04, z: 0.12 },
-        rotacion: { x: 0, y: 90, z: 0 }
+        posicion: { x: 0.05, y: 0.16, z: 0.09 },
+        rotacion: { x: 8, y: 12, z: -6 }
       },
       lanza_orco: {
         ruta: "modelos/Lanza_Orco.glb",
@@ -370,9 +371,9 @@
         orcHp: 108,
         orcDamage: 19,
         orcSpeed: 145,
-        bossName: "Capitán Uruk-hai (Lurtz)",
-        bossType: "lurtz",
-        bossHp: 510
+        bossName: "Espectro de Orthanc",
+        bossType: "orthanc_specter",
+        bossHp: 540
       },
       {
         id: 3,
@@ -388,9 +389,9 @@
         orcHp: 136,
         orcDamage: 22,
         orcSpeed: 152,
-        bossName: "Espectro de Orthanc",
-        bossType: "orthanc_specter",
-        bossHp: 640
+        bossName: "El Rey Brujo de Angmar",
+        bossType: "witch_king",
+        bossHp: 680
       },
       {
         id: 4,
@@ -406,9 +407,9 @@
         orcHp: 165,
         orcDamage: 26,
         orcSpeed: 162,
-        bossName: "El Rey Brujo de Angmar",
-        bossType: "witch_king",
-        bossHp: 780
+        bossName: "Capitán Uruk-hai (Lurtz)",
+        bossType: "lurtz",
+        bossHp: 760
       },
       {
         id: 5,

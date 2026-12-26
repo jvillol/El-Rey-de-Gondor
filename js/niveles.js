@@ -84,8 +84,30 @@ import {
           crearLlamaYChispas3D(propGroup, tx, getTerrainHeight3D(tx, tz) + 1.85, tz, 0.72);
         }
 
-        // Arco con rejas en la barrera de Sala 1 -> Sala 2
-        put("Arch_bars", 0, 32.0, 0, 1.15);
+        // Fase 7B: sustituye la rejilla primitiva de la barrera Sala 1 -> Sala 2 por Arch_bars medieval con brillo rojizo sutil en barrotes
+        if (state.roomGate1Mesh) {
+          const archBars = clonarProp3D("Arch_bars", { x: 0, y: 0, z: 0, rotY: 0, escala: 1.24 });
+          if (archBars) {
+            archBars.traverse((n) => {
+              if (!n.isMesh || !n.material) return;
+              const tintBar = (m) => {
+                if (!m || !m.emissive) return m;
+                const c = m.clone();
+                c.userData = {};
+                c.emissive.setHex(0x6b1410);
+                c.emissiveIntensity = 0.55;
+                return c;
+              };
+              n.material = Array.isArray(n.material) ? n.material.map(tintBar) : tintBar(n.material);
+            });
+            for (const ch of state.roomGate1Mesh.children) {
+              if (ch.name === "PortcullisFallback") ch.visible = false;
+            }
+            state.roomGate1Mesh.add(archBars);
+          }
+        } else {
+          put("Arch_bars", 0, 32.0, 0, 1.15);
+        }
 
         if (esMinas) {
           // --- NIVEL 3 (MINAS TIRITH): ÉPICA DE GONDOR Y COBERTURA TÁCTICA ---
@@ -336,7 +358,7 @@ import {
       else if (isWraithEnemy) speed = levelData.orcSpeed * 1.16;
       else if (isTroll) speed = levelData.orcSpeed * 0.88;
 
-      const radius = role === "balrog" ? 32 : isMumakil ? 30 : role === "sauron" ? 31 : role === "cave_troll" ? 30 : isTroll ? 25 : (role === "witch_king" || role === "lurtz" || role === "orthanc_specter") ? 23 : (isWraithEnemy || isWarg) ? 21 : (isBlackGuard || isBerserker) ? 19 : 17;
+      const radius = role === "balrog" ? 32 : isMumakil ? 40 : role === "sauron" ? 31 : role === "cave_troll" ? 30 : isTroll ? 25 : (role === "witch_king" || role === "lurtz" || role === "orthanc_specter") ? 23 : (isWraithEnemy || isWarg) ? 21 : (isBlackGuard || isBerserker) ? 19 : 17;
       const damage = role === "sauron" ? Math.round(levelData.orcDamage * 1.72) : role === "balrog" ? Math.round(levelData.orcDamage * 1.56) : role === "cave_troll" ? Math.round(levelData.orcDamage * 1.52) : (role === "witch_king" || role === "lurtz" || role === "orthanc_specter") ? Math.round(levelData.orcDamage * 1.46) : isMumakil ? Math.round(levelData.orcDamage * 1.35) : isTroll ? Math.round(levelData.orcDamage * 1.32) : isBlackGuard ? Math.round(levelData.orcDamage * 1.34) : isBerserker ? Math.round(levelData.orcDamage * 1.30) : (isWarg || isWraithEnemy) ? Math.round(levelData.orcDamage * 1.24) : levelData.orcDamage;
 
       const resolvedGlbKey = glbKey || (
@@ -454,10 +476,10 @@ import {
         const e2 = add1(5.2, 43.0, "warrior", "Lancero de Asedio", "orco");   e2.arquetipo = "lancero";
         const e3 = add1(0.0, 38.2, "troll", "Bruto de Asedio", "troll");      e3.arquetipo = "bruto";
       } else if (levelData.bioma === "helm") {
-        // Nivel 4 (Abismo de Helm): Enemigos modelos/Olifante.glb (estático clonado con .clone() y movimiento de embestida/avance)
-        add1(-6.0, 43.8, "mumakil", "Olifante de Guerra", "olifante");
-        add1(6.0, 43.2, "mumakil", "Olifante de Guerra", "olifante");
-        add1(0.0, 38.0, "mumakil", "Olifante de Guerra", "olifante");
+        // Nivel 4 (Abismo de Helm - Fase 7B): Olifantes bien separados para que no se amontonen en pasillos
+        add1(-10.5, 46.5, "mumakil", "Olifante de Guerra", "olifante");
+        add1(10.5, 44.0, "mumakil", "Olifante de Guerra", "olifante");
+        add1(0.0, 36.5, "mumakil", "Olifante de Guerra", "olifante");
       } else {
         // Nivel 5 (Mordor): Enemigos modelos/Orco.fbx y modelos/Capitan_Orco.fbx (clonados + Espada_Orco.glb)
         add1(-5.2, 43.6, "warrior", "Orco de Mordor", "orco");
@@ -501,11 +523,11 @@ import {
         const s2 = add2(-0.6, -11.2, "warrior", "Escudero del Pórtico", 3, "orco"); s2.arquetipo = "escudero";
         const l2 = add2(0.8, -16.8, "warrior", "Lancero del Pórtico", 3, "orco");   l2.arquetipo = "lancero";
       } else if (levelData.bioma === "helm") {
-        // Nivel 4 (Abismo de Helm): 4 Olifante.glb clonados con .clone() y embestida
-        add2(-6.2, 17.5, "mumakil", "Olifante de Guerra", 2, "olifante");
-        add2(6.2, 16.0, "mumakil", "Olifante de Guerra", 2, "olifante");
-        add2(-8.5, -1.5, "mumakil", "Olifante de Guerra", 3, "olifante");
-        add2(0.0, -15.0, "mumakil", "Olifante de Guerra", 3, "olifante");
+        // Nivel 4 (Abismo de Helm - Fase 7B): 4 Olifantes espaciados en patios amplios sin solaparse
+        add2(-12.5, 20.5, "mumakil", "Olifante de Guerra", 2, "olifante");
+        add2(12.5, 16.5, "mumakil", "Olifante de Guerra", 2, "olifante");
+        add2(-12.0, -2.5, "mumakil", "Olifante de Guerra", 3, "olifante");
+        add2(10.5, -14.5, "mumakil", "Olifante de Guerra", 3, "olifante");
       } else {
         // Nivel 5 (Mordor): 5 Orco.fbx y Capitan_Orco.fbx clonados
         add2(-5.0, 18.0, "black_guard", "Capitán Orco", 2, "capitan_orco");
@@ -656,8 +678,12 @@ import {
       const miTokenCarga = ++state.tokenCargaNivel;
       state.nivelCargandoGPU = true;
 
-      // Carga en paralelo (Promise.all) los modelos y armas de este nivel (usando caché instantánea si ya estaban cargados)
-      const promesaModelos = gestionarModelosBajoDemandaNivel(levelData.id, state.companion ? state.companion.id : null);
+      // Carga en paralelo (Promise.all) los modelos y armas de este nivel (y precarga el jefe real asignado por lore)
+      const { bossGlb } = obtenerConfigBossNivel(levelData);
+      const promesaModelos = Promise.all([
+        gestionarModelosBajoDemandaNivel(levelData.id, state.companion ? state.companion.id : null),
+        asegurarModeloPersonajeCargado(bossGlb)
+      ]);
       const { platforms, obstacles, crates } = createOpenWorldStructures();
 
       const room = {

@@ -28,6 +28,60 @@ import { actualizarVisualPuertaSala3 } from "./biomas.js";
 import { spawnSala2Enemies, setCompanion, advanceToNextLevel, enterRoom } from "./niveles.js";
 import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } from "./controles.js";
 
+// Fase 7A: resolución deslizante limpia (empuje fuera de AABB/círculo en 3 pasadas con margen de radio)
+// para que Aragorn, compañeros y enemigos jamás atraviesen ni se enganchen en columnas, pedestales, barriles, cajas, rocas o vallas.
+function resolverColisionesSolidasConProps(entity, room) {
+  if (!entity || !room) return;
+  resolveObstacles(entity, room);
+  const bCols = room.biomeColliders;
+  if (!bCols || bCols.length === 0) return;
+
+  const r = Math.max(14, (entity.radius || 18) + 2);
+  const ez = entity.z !== undefined ? entity.z : Math.max(WATER_Y - 0.14, getTerrainHeight2D(entity.x, entity.y));
+  for (let pass = 0; pass < 3; pass++) {
+    let pushed = false;
+    for (let i = 0; i < bCols.length; i++) {
+      const c = bCols[i];
+      if (!c) continue;
+      const topY = (c.baseY || 0) + (c.h3D !== undefined ? c.h3D : 6.0);
+      if (ez >= topY - 0.30) continue; // Permite saltar sobre obstáculos bajos
+
+      const minX = Math.min(c.x, c.x + c.w);
+      const maxX = Math.max(c.x, c.x + c.w);
+      const minY = Math.min(c.y, c.y + c.h);
+      const maxY = Math.max(c.y, c.y + c.h);
+
+      const closestX = Math.max(minX, Math.min(entity.x, maxX));
+      const closestY = Math.max(minY, Math.min(entity.y, maxY));
+      const dx = entity.x - closestX;
+      const dy = entity.y - closestY;
+      const distSq = dx * dx + dy * dy;
+
+      if (distSq < r * r) {
+        if (distSq > 1e-6) {
+          const dist = Math.sqrt(distSq);
+          const overlap = r - dist + 0.5;
+          entity.x += (dx / dist) * overlap;
+          entity.y += (dy / dist) * overlap;
+        } else {
+          // Centro dentro del AABB: expulsa por el eje de menor penetración
+          const dLeft = Math.abs(entity.x - minX);
+          const dRight = Math.abs(maxX - entity.x);
+          const dTop = Math.abs(entity.y - minY);
+          const dBot = Math.abs(maxY - entity.y);
+          const m = Math.min(dLeft, dRight, dTop, dBot);
+          if (m === dLeft) entity.x = minX - r - 0.5;
+          else if (m === dRight) entity.x = maxX + r + 0.5;
+          else if (m === dTop) entity.y = minY - r - 0.5;
+          else entity.y = maxY + r + 0.5;
+        }
+        pushed = true;
+      }
+    }
+    if (!pushed) break;
+  }
+}
+
     export function grantXp(amount) {
       aragorn.xp += amount;
       let leveled = false;
@@ -467,9 +521,9 @@ import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } fr
       const subDy = stepTotalY / subSteps;
       for (let s = 0; s < subSteps; s++) {
         aragorn.x = Math.max(minX, Math.min(maxX, aragorn.x + subDx));
-        resolveObstacles(aragorn, room);
+        resolverColisionesSolidasConProps(aragorn, room);
         aragorn.y = Math.max(minY, Math.min(maxY, aragorn.y + subDy));
-        resolveObstacles(aragorn, room);
+        resolverColisionesSolidasConProps(aragorn, room);
       }
 
       const curSpeed = Math.hypot(aragorn.vx, aragorn.vy);
@@ -492,7 +546,7 @@ import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } fr
         aragorn.y = Math.min(aragorn.y, to2DY(-27.6));
       }
 
-      resolveObstacles(aragorn, room);
+      resolverColisionesSolidasConProps(aragorn, room);
 
       // Física vertical 3D sobre terreno ondulado + plataformas/ruinas/puentes
       const rawTerrY = getTerrainHeight2D(aragorn.x, aragorn.y);
@@ -1612,9 +1666,9 @@ import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } fr
         const oMinY = CONFIG.wallThickness + orc.radius, oMaxY = CONFIG.worldHeight - CONFIG.wallThickness - orc.radius;
         for (let s = 0; s < orcSub; s++) {
           orc.x = Math.max(oMinX, Math.min(oMaxX, orc.x + orcStepX / orcSub));
-          resolveObstacles(orc, room);
+          resolverColisionesSolidasConProps(orc, room);
           orc.y = Math.max(oMinY, Math.min(oMaxY, orc.y + orcStepY / orcSub));
-          resolveObstacles(orc, room);
+          resolverColisionesSolidasConProps(orc, room);
         }
         orc.moveSpeedReal = Math.hypot(orc.x - prevOrcX, orc.y - prevOrcY) / Math.max(0.001, dt);
         const damp = Math.max(0, 1 - 9.5 * dt);
@@ -1630,7 +1684,7 @@ import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } fr
           // Mantiene a los enemigos de emboscada dentro de la Sala 2
           orc.y = Math.max(to2DY(-24.4), Math.min(to2DY(30.4), orc.y));
         }
-        resolveObstacles(orc, room);
+        resolverColisionesSolidasConProps(orc, room);
         orc.z = getTerrainHeight2D(orc.x, orc.y);
       }
 

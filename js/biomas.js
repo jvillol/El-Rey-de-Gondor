@@ -19,6 +19,7 @@ import {
   sharedDarkMudTexSet, getRuinStoneSetForLevel, sharedWoodPlankMat,
   sharedLavaFloorTex, sharedLavaBumpTex, addBiomePointLight
 } from "./escena.js";
+import { crearLlamaYChispas3D } from "./render3d.js";
 
 let modeloArbolBase = null;
 let roomTreesGroup = null;
@@ -350,12 +351,12 @@ window.addEventListener("keydown", (e) => {
         metalness: isWetHelm ? 0.14 : 0.06
       });
       const trimMat = new THREE.MeshStandardMaterial({
-        color: isMarble ? 0xa3a5ab : 0xffffff,
+        color: isMarble ? 0xa3a5ab : (bioma === "isengard" ? 0x6b645c : (bioma === "mordor" ? 0x593d36 : 0x8a929e)),
         map: isMarble ? sharedWhiteMarbleTexSet.map : stoneSets.block.map,
         bumpMap: isMarble ? sharedWhiteMarbleTexSet.bumpMap : stoneSets.block.bumpMap,
         bumpScale: isMarble ? 0.065 : 0.075,
         roughnessMap: isMarble ? sharedWhiteMarbleTexSet.roughnessMap : stoneSets.block.roughnessMap,
-        roughness: isWetHelm ? 0.52 : (isMarble ? 0.78 : 0.82),
+        roughness: isWetHelm ? 0.52 : (isMarble ? 0.78 : 0.86),
         metalness: isWetHelm ? 0.16 : 0.08
       });
       const sceneryMat = new THREE.MeshStandardMaterial({
@@ -454,8 +455,8 @@ window.addEventListener("keydown", (e) => {
         addCyl(grupoEscenario, 0.24, 0.36, 1.35, tx, ty + 0.5, tz, wallMat, 8);
         addCyl(grupoEscenario, 0.07, 0.09, 1.5, tx, ty + 1.8, tz, darkIronMat, 7);
         addCyl(grupoEscenario, 0.28, 0.15, 0.3, tx, ty + 2.55, tz, darkIronMat, 8);
-        addCyl(grupoEscenario, 0.04, 0.25, 0.75, tx, ty + 2.95, tz, outerFlameMat, 7);
-        addCyl(grupoEscenario, 0.02, 0.14, 0.52, tx, ty + 2.9, tz, innerFlameMat, 6);
+        // Fase 7B: elimina conos amarillos primitivos y usa llama/chispas 3D realista
+        crearLlamaYChispas3D(grupoEscenario, tx, ty + 2.62, tz, 0.78);
         addBiomePointLight(tx, ty + 3.15, tz, colHex, 5.0, 26, phase);
       };
 
@@ -463,21 +464,23 @@ window.addEventListener("keydown", (e) => {
         const by = getTerrainHeight3D(bx, bz);
         addBox(grupoEscenario, 1.25, 0.95, 1.25, bx, by + 0.35, bz, wallMat);
         addCyl(grupoEscenario, 0.76, 0.44, 0.58, bx, by + 1.08, bz, darkIronMat, 8);
-        addCyl(grupoEscenario, 0.09, 0.58, 1.5, bx, by + 1.95, bz, outerFlameMat, 8);
-        addCyl(grupoEscenario, 0.04, 0.34, 1.08, bx, by + 1.85, bz, innerFlameMat, 7);
+        // Fase 7B: elimina conos amarillos primitivos y usa llama/chispas 3D realista
+        crearLlamaYChispas3D(grupoEscenario, bx, by + 1.32, bz, 1.12);
         addBiomePointLight(bx, by + 2.6, bz, 0xff771f, 6.2, 34, phase);
       };
 
       const buildPortcullisGrate = (width, height) => {
         const pGrp = new THREE.Group();
+        pGrp.name = "PortcullisFallback";
+        const barMat = makeMat(0x231d20, 0.40, 0.78, 0x5c110d, 0.65);
         const barCount = 7;
         for (let b = 0; b < barCount; b++) {
           const bx = -width * 0.44 + (b / (barCount - 1)) * (width * 0.88);
-          addCyl(pGrp, 0.085, 0.085, height, bx, height * 0.5, 0, darkIronMat, 6);
-          addCyl(pGrp, 0.02, 0.13, 0.35, bx, 0.22, 0, darkIronMat, 6);
+          addCyl(pGrp, 0.085, 0.085, height, bx, height * 0.5, 0, barMat, 6);
+          addCyl(pGrp, 0.02, 0.13, 0.35, bx, 0.22, 0, barMat, 6);
         }
         for (const hy of [height * 0.25, height * 0.55, height * 0.85]) {
-          addBox(pGrp, width * 0.94, 0.16, 0.20, 0, hy, 0, darkIronMat);
+          addBox(pGrp, width * 0.94, 0.16, 0.20, 0, hy, 0, barMat);
         }
         return pGrp;
       };
@@ -553,47 +556,16 @@ window.addEventListener("keydown", (e) => {
           buildStandingTorch3D(5.8, 35.0, 2.3);
         }
 
-        // Rastrillo + Niebla Roja/Oscura que sella la Sala 1 mientras queden enemigos vivos
+        // Fase 7B: barrera medieval con barrotes oscuros y brillo rojizo sutil (sustituida por Arch_bars en decorarNivelConProps3D)
         state.roomGate1Mesh = new THREE.Group();
         state.roomGate1Mesh.position.set(0, archY, 32);
         state.roomGate1Mesh.add(buildPortcullisGrate(8.8, archH - 0.3));
 
-        const redFogFront = new THREE.Mesh(
-          new THREE.PlaneGeometry(8.9, archH - 0.2),
-          new THREE.MeshBasicMaterial({
-            color: 0x991b1b,
-            map: sharedFogGateTex,
-            transparent: true,
-            opacity: 0.72,
-            side: THREE.DoubleSide,
-            depthWrite: false
-          })
-        );
-        redFogFront.position.set(0, (archH - 0.2) * 0.5, 0.14);
-        redFogFront.renderOrder = 4;
-        state.roomGate1Mesh.add(redFogFront);
-
-        const redFogGlow = new THREE.Mesh(
-          new THREE.PlaneGeometry(8.9, archH - 0.2),
-          new THREE.MeshBasicMaterial({
-            color: 0xff3b24,
-            map: sharedFogGateTex,
-            transparent: true,
-            opacity: 0.34,
-            blending: THREE.AdditiveBlending,
-            side: THREE.DoubleSide,
-            depthWrite: false
-          })
-        );
-        redFogGlow.position.set(0, (archH - 0.2) * 0.5, -0.14);
-        redFogGlow.renderOrder = 4;
-        state.roomGate1Mesh.add(redFogGlow);
-
         const gate1Sill = new THREE.Mesh(
-          new THREE.BoxGeometry(8.8, 0.14, 0.85),
-          makeMat(0x8c1d18, 0.3, 0.3, 0xd92b1e, 1.8)
+          new THREE.BoxGeometry(8.8, 0.12, 0.75),
+          makeMat(0x4a1614, 0.45, 0.4, 0x8c1d18, 0.75)
         );
-        gate1Sill.position.y = 0.07;
+        gate1Sill.position.y = 0.06;
         state.roomGate1Mesh.add(gate1Sill);
 
         state.roomGate1Mesh.visible = !(room && room.room1Cleared);
@@ -1569,7 +1541,7 @@ window.addEventListener("keydown", (e) => {
         for (let i = 0; i < campBonfire3D.length; i++) {
           const bp = campBonfire3D[i], by = getTerrainHeight3D(bp.x, bp.z);
           addCyl(grupoEscenario, 0.75, 0.48, 0.65, bp.x, by + 0.32, bp.z, obsidianMat, 8);
-          addCyl(grupoEscenario, 0.09, 0.64, 1.9, bp.x, by + 1.25, bp.z, outerFlameMat, 8);
+          crearLlamaYChispas3D(grupoEscenario, bp.x, by + 0.62, bp.z, 1.15);
           addBiomePointLight(bp.x, by + 2.5, bp.z, 0xff5912, 6.4, 34, i * 1.8);
         }
       }

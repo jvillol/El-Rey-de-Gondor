@@ -302,7 +302,22 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
           let offX = -cen.x * factorLargo;
           let offY = -cen.y * factorLargo;
           let offZ = -cen.z * factorLargo;
-          if (maxAxis === "y") {
+          if (cfg.esEscudo) {
+            // Fase 7A: normaliza el escudo centrándolo y orientando su cara plana (eje más delgado) hacia +Z y su alto hacia +Y
+            // Así nunca sale de canto ni atravesando el torso al acoplarse al antebrazo izquierdo.
+            const dims = [
+              { axis: "x", len: tam.x },
+              { axis: "y", len: tam.y },
+              { axis: "z", len: tam.z }
+            ].sort((a, b) => a.len - b.len);
+            const thinAxis = dims[0].axis; // Normal de la cara frontal del escudo
+            const tallAxis = dims[2].axis; // Alto principal del escudo
+            if (thinAxis === "x" && tallAxis === "y") orientGroup.rotation.y = Math.PI / 2;
+            else if (thinAxis === "x" && tallAxis === "z") { orientGroup.rotation.y = Math.PI / 2; orientGroup.rotation.z = Math.PI / 2; }
+            else if (thinAxis === "y" && tallAxis === "z") orientGroup.rotation.x = Math.PI / 2;
+            else if (thinAxis === "y" && tallAxis === "x") { orientGroup.rotation.x = Math.PI / 2; orientGroup.rotation.z = Math.PI / 2; }
+            else if (thinAxis === "z" && tallAxis === "x") orientGroup.rotation.z = Math.PI / 2;
+          } else if (maxAxis === "y") {
             offY = -(caja.min.y + tam.y * fracAgarre) * factorLargo;
           } else if (maxAxis === "z") {
             offZ = -(caja.min.z + tam.z * fracAgarre) * factorLargo;
@@ -336,12 +351,22 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
     }
 
     const _boneWorldScaleTmp = new THREE.Vector3();
+    function buscarHuesoAntebrazoIzq(modeloPersonaje) {
+      let hueso = null;
+      modeloPersonaje.traverse((n) => {
+        if (!hueso && n.isBone && /LeftForeArm|ForeArm_L|L_ForeArm|LowerArm_L/i.test(n.name)) hueso = n;
+      });
+      return hueso;
+    }
     export function acoplarArma(modeloPersonaje, claveArma, mano = "derecha", onAcoplada = null) {
       if (!modeloPersonaje || !claveArma) return null;
       const contenedorArma = new THREE.Group();
       contenedorArma.name = `Arma_${claveArma}_${mano}`;
 
-      const hueso = buscarHuesoMano(modeloPersonaje, mano);
+      const cfgArma = AJUSTES_MODELOS[claveArma];
+      const hueso = (cfgArma && cfgArma.huesoPreferido === "antebrazo_izq")
+        ? (buscarHuesoAntebrazoIzq(modeloPersonaje) || buscarHuesoMano(modeloPersonaje, "izquierda"))
+        : buscarHuesoMano(modeloPersonaje, mano);
       const destino = hueso || modeloPersonaje;
       destino.add(contenedorArma);
 
@@ -584,14 +609,18 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
       }
       if (!gi.impactoActivo || reiniciar) {
         gi.mixer.timeScale = 1;
-        if (gi.stopRunAction) gi.stopRunAction(true);
-        if (gi.accionExtraActiva) gi.accionExtraActiva.setEffectiveWeight(0);
-        gi.mainAction.setEffectiveWeight(0);
-        gi.hitAction.enabled = true;
-        gi.hitAction.reset();
-        gi.hitAction.timeScale = 1.7;
-        gi.hitAction.setEffectiveWeight(1);
-        gi.hitAction.play();
+        if (gi.transicionarAccion) {
+          gi.transicionarAccion(gi.hitAction, 0.08, true, 1.7);
+        } else {
+          if (gi.stopRunAction) gi.stopRunAction(true);
+          if (gi.accionExtraActiva) gi.accionExtraActiva.setEffectiveWeight(0);
+          gi.mainAction.setEffectiveWeight(0);
+          gi.hitAction.enabled = true;
+          gi.hitAction.reset();
+          gi.hitAction.timeScale = 1.7;
+          gi.hitAction.setEffectiveWeight(1);
+          gi.hitAction.play();
+        }
         gi.impactoActivo = true;
       }
       return true;
@@ -600,17 +629,18 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
     export function desactivarImpactoEnemigo(gi) {
       if (!gi || !gi.impactoActivo) return;
       gi.impactoActivo = false;
-      if (gi.hitAction) gi.hitAction.stop();
       if (gi.accionExtraActiva) {
-        gi.accionExtraActiva.enabled = true;
-        gi.accionExtraActiva.setEffectiveWeight(1);
-        gi.accionExtraActiva.play();
+        if (gi.transicionarAccion) gi.transicionarAccion(gi.accionExtraActiva, 0.12, false, gi.accionExtraActiva.timeScale || 1.0);
+        else {
+          if (gi.hitAction) gi.hitAction.fadeOut(0.12);
+          gi.accionExtraActiva.enabled = true;
+          gi.accionExtraActiva.setEffectiveWeight(1);
+          gi.accionExtraActiva.play();
+        }
       } else if (gi.mainAction) {
-        gi.mainAction.enabled = true;
-        gi.mainAction.setEffectiveWeight(1);
-        gi.mainAction.play();
+        if (gi.hitAction) gi.hitAction.fadeOut(0.12);
+        if (gi.resetLocoEstado) gi.resetLocoEstado();
       }
-      if (gi.resetLocoEstado) gi.resetLocoEstado();
     }
 
     // =========================================================================
@@ -701,21 +731,23 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
       }
       gi.mixer.timeScale = 1;
       if (enBucle && gi.accionExtraActiva === act && act.isRunning()) {
-        if (gi.stopRunAction) gi.stopRunAction(false);
-        gi.mainAction.setEffectiveWeight(0);
         act.enabled = true;
         act.setEffectiveWeight(1);
         act.timeScale = escala;
         return { action: act, duracion: act.getClip().duration / Math.max(0.01, escala) };
       }
-      if (gi.stopRunAction) gi.stopRunAction(true);
-      if (gi.accionExtraActiva && gi.accionExtraActiva !== act) gi.accionExtraActiva.stop();
-      gi.mainAction.setEffectiveWeight(0);
-      act.enabled = true;
-      act.reset();
-      act.timeScale = escala;
-      act.setEffectiveWeight(1);
-      act.play();
+      if (gi.transicionarAccion) {
+        gi.transicionarAccion(act, 0.13, true, escala);
+      } else {
+        if (gi.stopRunAction) gi.stopRunAction(true);
+        if (gi.accionExtraActiva && gi.accionExtraActiva !== act) gi.accionExtraActiva.stop();
+        gi.mainAction.setEffectiveWeight(0);
+        act.enabled = true;
+        act.reset();
+        act.timeScale = escala;
+        act.setEffectiveWeight(1);
+        act.play();
+      }
       gi.accionExtraActiva = act;
       return { action: act, duracion: act.getClip().duration / Math.max(0.01, escala) };
     }
@@ -950,13 +982,9 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
 
     export function finalizarClipEnemigo(gi) {
       if (!gi || !gi.accionExtraActiva) return;
-      gi.accionExtraActiva.stop();
+      const prev = gi.accionExtraActiva;
       gi.accionExtraActiva = null;
-      if (gi.mainAction && !gi.impactoActivo) {
-        gi.mainAction.enabled = true;
-        gi.mainAction.setEffectiveWeight(1);
-        gi.mainAction.play();
-      }
+      prev.fadeOut(0.14);
       if (gi.resetLocoEstado) gi.resetLocoEstado();
     }
 
@@ -1346,6 +1374,7 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
 
           let runAction = null;
           let locoEstado = "action";
+          let accionActiva = mainAction;
           const asegurarRunAction = () => {
             if (runAction) return runAction;
             const baseRun = clipsExtraCache.correr;
@@ -1357,13 +1386,39 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
             return runAction;
           };
 
+          // Fase 7A: transición única con crossFadeTo (0.12-0.18s) sin peleas de peso ni poses congeladas
+          const transicionarAccion = (destino, durFade = 0.15, reiniciar = false, vel = 1.0) => {
+            if (!destino) return;
+            const prev = accionActiva;
+            // Apaga cualquier acción residual distinta de prev y destino para evitar conflictos de peso
+            if (runAction && runAction !== destino && runAction !== prev) {
+              runAction.stop();
+              runAction.setEffectiveWeight(0);
+            }
+            if (mainAction && mainAction !== destino && mainAction !== prev) {
+              mainAction.setEffectiveWeight(0);
+            }
+            destino.enabled = true;
+            destino.setEffectiveWeight(1);
+            destino.timeScale = vel;
+            if (reiniciar) destino.reset();
+            destino.play();
+            if (prev && prev !== destino) {
+              prev.crossFadeTo(destino, durFade, false);
+            }
+            accionActiva = destino;
+            if (destino !== runAction && destino !== mainAction) {
+              locoEstado = "external";
+            }
+          };
+
           const stopRunAction = (inmediato = false) => {
             if (runAction) {
               if (inmediato) {
                 runAction.stop();
                 runAction.setEffectiveWeight(0);
               } else {
-                runAction.fadeOut(0.12);
+                runAction.fadeOut(0.14);
               }
             }
             locoEstado = "external";
@@ -1381,25 +1436,13 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
             }
             const rAct = asegurarRunAction();
             if (estado === "run" && rAct) {
-              rAct.enabled = true;
-              rAct.timeScale = vel;
-              rAct.setEffectiveWeight(1);
-              rAct.reset().fadeIn(0.16).play();
-              mainAction.fadeOut(0.16);
+              transicionarAccion(rAct, 0.16, true, vel);
               locoEstado = "run";
             } else if (estado === "idle") {
-              if (rAct) rAct.fadeOut(0.16);
-              mainAction.enabled = true;
-              mainAction.setEffectiveWeight(1);
-              mainAction.timeScale = 0;
-              mainAction.play();
+              transicionarAccion(mainAction, 0.16, false, 0);
               locoEstado = "idle";
             } else {
-              if (rAct) rAct.fadeOut(0.12);
-              mainAction.enabled = true;
-              mainAction.setEffectiveWeight(1);
-              mainAction.timeScale = vel;
-              mainAction.play();
+              transicionarAccion(mainAction, 0.13, false, vel);
               locoEstado = "action";
             }
           };
@@ -1412,6 +1455,7 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
           animPivot.userData._setLocomotion = setLocomotion;
           animPivot.userData._stopRunAction = stopRunAction;
           animPivot.userData._resetLocoEstado = resetLocoEstado;
+          animPivot.userData._transicionarAccion = transicionarAccion;
         }
       }
 
@@ -1426,6 +1470,7 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
         setLocomotion: animPivot.userData._setLocomotion || null,
         stopRunAction: animPivot.userData._stopRunAction || null,
         resetLocoEstado: animPivot.userData._resetLocoEstado || null,
+        transicionarAccion: animPivot.userData._transicionarAccion || null,
         tieneClip,
         clipDuracion,
         hipsRest,

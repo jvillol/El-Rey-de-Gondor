@@ -5,13 +5,49 @@ import {
   to3DX, to3DZ, WATER_Y, getTerrainHeight3D, getTerrainHeight2D,
   scene, camera, camState, ambientLight, hemiLight, dirLight, fillLight, heroLight,
   skyGroup, ambCount, ambPositions, ambPhases, ambGeo, ambParticles,
-  sharedWaterBumpTex, sharedFogGateTex, torchLights, campBonfire3D, aragornMesh
+  sharedWaterBumpTex, sharedFogGateTex, torchLights, campBonfire3D, aragornMesh, grupoEscenario
 } from "./escena.js";
 import { isSprintHeld } from "./controles.js";
 import { activarImpactoEnemigo, desactivarImpactoEnemigo, marcarActivoCompartido, clavarPiesEnSuelo } from "./modelosLoader.js";
 
 const _camDesiredPos = new THREE.Vector3();
 const _camDesiredLook = new THREE.Vector3();
+// Fase 7A: Raycaster anti-clipping de cámara con caché ligera de mallas oclusoras (muros, columnas, props grandes)
+const _camRaycaster = new THREE.Raycaster();
+const _camRayOrigin = new THREE.Vector3();
+const _camRayDir = new THREE.Vector3();
+const _camOccluderBox = new THREE.Box3();
+let _camOccluderMeshes = [];
+let _camOccluderToken = -1;
+let _camOccluderChildCount = -1;
+
+function obtenerMallasOclusorasCamara() {
+  if (!grupoEscenario) return _camOccluderMeshes;
+  const curToken = state.tokenCargaNivel || 0;
+  const curCount = grupoEscenario.children.length;
+  if (_camOccluderToken === curToken && _camOccluderChildCount === curCount) return _camOccluderMeshes;
+
+  _camOccluderToken = curToken;
+  _camOccluderChildCount = curCount;
+  const lista = [];
+  grupoEscenario.updateMatrixWorld(true);
+  grupoEscenario.traverse((n) => {
+    if (!n.isMesh || !n.visible || !n.geometry) return;
+    if (n.material && (n.material.transparent || n.material.isMeshBasicMaterial)) return;
+    let p = n;
+    while (p) {
+      if (p.userData && p.userData.isVisualBackdropOnly) return;
+      p = p.parent;
+    }
+    const gt = n.geometry.type || "";
+    if (gt === "PlaneGeometry" || gt === "RingGeometry") return;
+    _camOccluderBox.setFromObject(n);
+    const h = _camOccluderBox.max.y - _camOccluderBox.min.y;
+    if (h >= 1.75) lista.push(n);
+  });
+  _camOccluderMeshes = lista;
+  return _camOccluderMeshes;
+}
 
 // =========================================================================
 // FASE 3 · TEXTURAS PBR (Color + NormalGL + Roughness), ATMÓSFERA ÉPICA Y FUEGO REAL
@@ -193,13 +229,16 @@ export function aplicarMaterialesPBRAlEscenario(bioma, grupoEsc) {
     const m = n.material;
     const geoType = n.geometry ? n.geometry.type : "";
 
-    // Detecta conos amarillos/naranjas primitivos de braseros/antorchas (Niveles 1, 2, 4, 5) para sustituirlos por llama/chispas 3D
-    if (geoType === "ConeGeometry" && n.geometry !== FLAME_OUTER_GEO && n.geometry !== FLAME_INNER_GEO) {
+    // Fase 7B: detecta cualquier cono o cilindro cónico amarillo/naranja primitivo de braseros/antorchas y lo sustituye por llama/chispas 3D
+    const esCilindroConico = geoType === "CylinderGeometry" && n.geometry.parameters &&
+      (n.geometry.parameters.radiusTop || 0) < (n.geometry.parameters.radiusBottom || 0) * 0.45 &&
+      (n.geometry.parameters.height || 0) <= 2.4;
+    if ((geoType === "ConeGeometry" || esCilindroConico) && n.geometry !== FLAME_OUTER_GEO && n.geometry !== FLAME_INNER_GEO) {
       const col = m.emissive && (m.emissive.r + m.emissive.g + m.emissive.b) > 0.25 ? m.emissive : m.color;
-      if (col && col.r > 0.65 && col.g > 0.30 && col.b < 0.45) {
+      if (col && col.r > 0.65 && col.g > 0.28 && col.b < 0.45) {
         n.getWorldPosition(_wPos);
         const hCono = (n.geometry.parameters && n.geometry.parameters.height) || 0.9;
-        conosLlamaAReemplazar.push({ mesh: n, x: _wPos.x, y: _wPos.y - hCono * 0.42, z: _wPos.z, sc: Math.max(0.65, Math.min(1.25, hCono * 0.95)) });
+        conosLlamaAReemplazar.push({ mesh: n, x: _wPos.x, y: _wPos.y - hCono * 0.42, z: _wPos.z, sc: Math.max(0.65, Math.min(1.25, hCono * 0.85)) });
         return;
       }
     }
@@ -221,12 +260,15 @@ export function aplicarMaterialesPBRAlEscenario(bioma, grupoEsc) {
       n.material = matRoca;
     } else if (geoType === "CylinderGeometry" && n.geometry.parameters && n.geometry.parameters.height >= 2.0) {
       n.material = matColumna;
-    } else if (geoType === "BoxGeometry" && n.geometry.parameters && n.geometry.parameters.height >= 1.1) {
+    } else if (geoType === "BoxGeometry" && n.geometry.parameters && n.geometry.parameters.height >= 0.15) {
+      // Excluye cajas rompibles (roomCrateMeshes) para conservar su textura de madera
+      if (state.roomCrateMeshes && state.roomCrateMeshes.includes(n)) return;
       const gp = n.geometry.parameters;
       const pw = gp.width || 0, ph = gp.height || 0, pd = gp.depth || 0;
-      if (pw >= 0.7 || pd >= 0.7) {
+      if (pw >= 0.6 || pd >= 0.6) {
         const repU = Math.max(1, Math.round(Math.max(pw, pd) / 3.2));
-        const repV = Math.max(1, Math.round(ph / 3.0));
+        const repV = Math.max(1, Math.round(Math.max(ph, 0.8) / 3.0));
+        // Plataformas, escalones y rampas (ej. Nivel 2 Isengard) reciben el material PBR de piedra del bioma
         n.material = obtenerMaterialPBRBioma(bioma, "muros", [repU, repV]);
         // Subdivide realmente los muros exteriores/grandes y aplica salientes/entrantes orgánicos
         if (!n.userData._relieveAplicado && ph >= 2.8 && Math.max(pw, pd) >= 2.2) {
@@ -255,14 +297,14 @@ export function aplicarMaterialesPBRAlEscenario(bioma, grupoEsc) {
   }
 }
 
-// Atmósfera e iluminación épica estilo El Retorno del Rey / Dark Souls (sin costes extra)
+// Fase 7B: atmósfera e iluminación épica con mayor legibilidad en Moria (1), Isengard (2), Helm (4) y Mordor (5)
 export function aplicarAtmosferaEpicaNivel(bioma) {
   const presets = {
-    moria:        { fog: 0x0d1019, dens: 0.0115, bg: 0x0b0e16, sky: 0x4b5d7a, gnd: 0x26211e, hInt: 0.72, dCol: 0xffa657, dInt: 1.35, aInt: 0.42, fCol: 0x5c7399, fInt: 0.40 },
-    isengard:     { fog: 0x2a231e, dens: 0.0085, bg: 0x241e1a, sky: 0x6f7c8c, gnd: 0x3b281c, hInt: 0.85, dCol: 0xffa95c, dInt: 1.65, aInt: 0.48, fCol: 0xd96b27, fInt: 0.50 },
-    minas_tirith: { fog: 0x32333d, dens: 0.0076, bg: 0x2c2f3a, sky: 0x6e85a8, gnd: 0x423a36, hInt: 0.86, dCol: 0xffb870, dInt: 1.78, aInt: 0.46, fCol: 0x8ea3c4, fInt: 0.42 },
-    helm:         { fog: 0x162236, dens: 0.0088, bg: 0x121c2e, sky: 0x5b7da8, gnd: 0x293242, hInt: 0.88, dCol: 0xa8ccf5, dInt: 1.55, aInt: 0.48, fCol: 0x6a93c7, fInt: 0.46 },
-    mordor:       { fog: 0x38120a, dens: 0.0082, bg: 0x2e0e08, sky: 0xa8462c, gnd: 0x4a190e, hInt: 0.88, dCol: 0xff7b38, dInt: 1.90, aInt: 0.50, fCol: 0xff5214, fInt: 0.58 }
+    moria:        { fog: 0x151b2b, dens: 0.0072, bg: 0x121726, sky: 0x7a92bd, gnd: 0x453b34, hInt: 1.32, dCol: 0xffc082, dInt: 1.95, aInt: 0.72, fCol: 0x8aa7d6, fInt: 0.72 },
+    isengard:     { fog: 0x342c26, dens: 0.0062, bg: 0x2c2520, sky: 0x9aa8ba, gnd: 0x574030, hInt: 1.35, dCol: 0xffbf7d, dInt: 2.15, aInt: 0.74, fCol: 0xeb8440, fInt: 0.76 },
+    minas_tirith: { fog: 0x32333d, dens: 0.0072, bg: 0x2c2f3a, sky: 0x768eb3, gnd: 0x463e3a, hInt: 0.94, dCol: 0xffbc78, dInt: 1.85, aInt: 0.52, fCol: 0x94a9cc, fInt: 0.48 },
+    helm:         { fog: 0x1e2f4a, dens: 0.0060, bg: 0x19273d, sky: 0x86aed9, gnd: 0x425066, hInt: 1.38, dCol: 0xc2defc, dInt: 2.10, aInt: 0.76, fCol: 0x8db5e6, fInt: 0.74 },
+    mordor:       { fog: 0x451a10, dens: 0.0060, bg: 0x3b150c, sky: 0xc96547, gnd: 0x6b2a19, hInt: 1.36, dCol: 0xff9857, dInt: 2.30, aInt: 0.74, fCol: 0xff6e30, fInt: 0.80 }
   };
   const p = presets[bioma] || presets.minas_tirith;
   scene.background = new THREE.Color(p.bg);
@@ -275,6 +317,10 @@ export function aplicarAtmosferaEpicaNivel(bioma) {
   ambientLight.intensity = p.aInt;
   fillLight.color.setHex(p.fCol);
   fillLight.intensity = p.fInt;
+  // Sincroniza los valores base para que los relámpagos de Helm no bajen la iluminación
+  state.currentBiomeBaseDirInt = p.dInt;
+  state.currentBiomeBaseAmbInt = p.aInt;
+  state.currentBiomeBaseFogHex = p.fog;
 }
 
 // Pool fijo de 4 PointLight cálidas parpadeantes (0 luces creadas/destruidas en combate -> 60 FPS)
@@ -624,8 +670,27 @@ function aplicarArmaActivaAragorn(u) {
             if (tmin > 0.04 && tmin < bestT) bestT = tmin;
           }
         }
+        // Raycaster corto desde hombro/cabeza de Aragorn hacia la cámara contra muros, columnas y props grandes
+        const rayDist = Math.hypot(dirX, dirY, dirZ);
+        if (rayDist > 0.5) {
+          const oclusoras = obtenerMallasOclusorasCamara();
+          if (oclusoras.length > 0) {
+            _camRayOrigin.set(pivotX, pivotY, pivotZ);
+            _camRayDir.set(dirX / rayDist, dirY / rayDist, dirZ / rayDist);
+            _camRaycaster.set(_camRayOrigin, _camRayDir);
+            _camRaycaster.near = 0.25;
+            _camRaycaster.far = rayDist;
+            const hits = _camRaycaster.intersectObjects(oclusoras, false);
+            if (hits.length > 0) {
+              const distSegura = Math.max(1.55, hits[0].distance - 0.55);
+              const tRay = distSegura / rayDist;
+              if (tRay < bestT) bestT = tRay;
+            }
+          }
+        }
+
         if (bestT < 1.0) {
-          const safeT = Math.max(0.20, bestT - 0.10);
+          const safeT = Math.max(0.22, bestT - 0.04);
           _camDesiredPos.set(pivotX + dirX * safeT, pivotY + dirY * safeT, pivotZ + dirZ * safeT);
         }
       }
@@ -973,7 +1038,9 @@ function aplicarArmaActivaAragorn(u) {
           const orcMoving = orcSpd > 6;
           const isArcherFbx = orc.role === "archer";
           const orcRealSpd = orc.moveSpeedReal !== undefined ? orc.moveSpeedReal : orcSpd;
-          const orcMovingReal = orcRealSpd > 14;
+          // Histéresis suave para evitar micro-tirones entre run e idle cuando el enemigo apenas se mueve
+          orc._animRunning = orc._animRunning ? (orcRealSpd > 8) : (orcRealSpd > 16);
+          const orcMovingReal = orc._animRunning;
           const isTrollFbx = !orc.isBoss && (orc.role === "troll" || orc.role === "brute");
           const accionPrioritaria = Boolean(
             orc.staggerTimer > 0 ||
