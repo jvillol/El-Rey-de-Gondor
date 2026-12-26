@@ -22,7 +22,7 @@ export function obtenerAlturaSuelo(wx, wz, yActual = 0, roomOverride = null) {
   }
 
   const maxStepUp = (yActual !== undefined ? yActual : 0) + 0.85;
-  const seamPad = 0.35; // Margen de solapamiento en uniones entre rampas, escaleras y plataformas (sin grietas al cruzar bordes)
+  const seamPad = 0.42; // Margen de solapamiento en uniones entre rampas, escaleras y plataformas (sin grietas al cruzar bordes)
   for (let i = 0; i < room.walkableSurfaces.length; i++) {
     const s = room.walkableSurfaces[i];
     if (!s) continue;

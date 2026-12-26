@@ -55,13 +55,37 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
         // Zona 1 (Puerta Baja): terraza lateral elevada Oeste (y = 2.4) + escalera lateral (wz 61.5 -> 54.0)
         { type: "platform", minX: -22.5, maxX: -11.5, minZ: 40.0, maxZ: 54.0, y: 2.4 },
         { type: "ramp",     minX: -20.0, maxX: -14.0, minZ: 54.0, maxZ: 61.5, yStart: 2.4, yEnd: 0.0, axis: "z" },
-        // Zona 2 (Escalinata en L): Tramo 1 (-Z, 0 -> 2.2) + Rellano (y = 2.2) + Giro 90° +X (2.2 -> 4.5) + Pasarela (y = 4.5)
+        // Zona 3 (Gran Escalinata en L): Tramo 1 (-Z, 0 -> 2.2) + Rellano (y = 2.2) + Giro 90° +X (2.2 -> 4.5)
         { type: "ramp",     minX: -7.0,  maxX: 7.0,   minZ: 10.0, maxZ: 24.0, yStart: 2.2, yEnd: 0.0, axis: "z" },
         { type: "platform", minX: -10.5, maxX: 9.5,   minZ: -6.0, maxZ: 10.0, y: 2.2 },
         { type: "ramp",     minX: 9.5,   maxX: 23.5,  minZ: -5.0, maxZ: 7.0,  yStart: 2.2, yEnd: 4.5, axis: "x" },
+        // Zona 4 (Galería de los Reyes, y = 4.5) + rampa/descansillo del atajo conectando con la hoguera de Zona 3
         { type: "platform", minX: 23.5,  maxX: 36.5,  minZ: -26.5, maxZ: 9.0, y: 4.5 },
-        // Zona 3 (Plaza Superior del Árbol Blanco, y = 4.5): combate contra El Rey Brujo de Angmar
+        { type: "ramp",     minX: 12.5,  maxX: 19.5,  minZ: -16.0, maxZ: -5.0, yStart: 4.5, yEnd: 2.55, axis: "z" },
+        { type: "platform", minX: 12.5,  maxX: 24.0,  minZ: -24.0, maxZ: -16.0, y: 4.5 },
+        // Zona 5 (Plaza del Árbol Blanco, y = 4.5): combate contra El Rey Brujo de Angmar
         { type: "platform", minX: -12.0, maxX: 38.0,  minZ: -68.0, maxZ: -26.0, y: 4.5 }
+      ];
+    }
+
+    function construirSuperficiesHelm() {
+      return [
+        // Zona 3 (Adarve del Muro): rampa Sur + torreón/adarve Oeste (y = 2.4) + pasarela central (y = 1.6) + rampa Este
+        { type: "ramp",     minX: -19.5, maxX: -13.0, minZ: 20.0, maxZ: 27.5, yStart: 2.4, yEnd: 0.25, axis: "z" },
+        { type: "platform", minX: -21.5, maxX: -11.0, minZ: 4.0,  maxZ: 20.0, y: 2.4 },
+        { type: "platform", minX: -11.0, maxX: 6.0,   minZ: 8.0,  maxZ: 17.0, y: 1.6 },
+        { type: "ramp",     minX: 6.0,   maxX: 12.5,  minZ: 9.0,  maxZ: 16.0, yStart: 1.6, yEnd: 0.25, axis: "x" }
+      ];
+    }
+
+    function construirSuperficiesMordor() {
+      return [
+        // Zona 3 (Puente sobre la Lava): rampa Sur (0.25 -> 1.9) + puente central de obsidiana (y = 1.9)
+        { type: "ramp",     minX: -4.5, maxX: 4.5, minZ: 20.0, maxZ: 27.0, yStart: 1.9, yEnd: 0.25, axis: "z" },
+        { type: "platform", minX: -7.5, maxX: 7.5, minZ: 6.0,  maxZ: 20.0, y: 1.9 },
+        // Zona 4 (Corredor de Barad-dûr): pasadizo ascendente hacia el umbral volcánico (1.9 -> 3.1 -> bajada suave a Arena)
+        { type: "ramp",     minX: -4.2, maxX: 4.2, minZ: -16.0, maxZ: 6.0,  yStart: 3.1, yEnd: 1.9, axis: "z" },
+        { type: "ramp",     minX: -4.2, maxX: 4.2, minZ: -25.0, maxZ: -16.0, yStart: 0.4, yEnd: 3.1, axis: "z" }
       ];
     }
 
@@ -560,22 +584,23 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
         const u3 = add1(-12.5, 42.0, "warrior", "Uruk de la Forja", "uruk_hai");    u3.arquetipo = null;
         const u4 = add1(0.0, 36.5, "archer", "Arquero Uruk-hai", "uruk");           u4.arquetipo = "arquero";
       } else if (levelData.bioma === "minas_tirith") {
-        // Nivel 3 (Minas Tirith · Fase 8A Zona 1 Puerta Baja): patio (y=0) + arquero en terraza lateral elevada (y=2.4)
-        const e1 = add1(-4.8, 43.4, "warrior", "Escudero de Asedio", "orco"); e1.arquetipo = "escudero";
-        const e2 = add1(5.2, 43.0, "warrior", "Lancero de Asedio", "orco");   e2.arquetipo = "lancero";
-        const e3 = add1(0.5, 38.2, "troll", "Bruto de Asedio", "troll");      e3.arquetipo = "bruto";
+        // Nivel 3 (Minas Tirith · 5 Zonas): Zona 1 Puerta Baja + Zona 2 Pasadizo Primera Muralla (alcoba Este) + arquero en terraza y=2.4
+        const e1 = add1(-3.2, 46.5, "warrior", "Escudero de Asedio", "orco");   e1.arquetipo = "escudero";
+        const e2 = add1(3.0, 38.5, "warrior", "Lancero de la Muralla", "orco"); e2.arquetipo = "lancero";
+        const e3 = add1(12.0, 42.0, "warrior", "Emboscador del Pasadizo", "orco"); e3.arquetipo = "escudero";
         const e4 = add1(-16.0, 47.0, "archer", "Arquero de la Terraza", "orco"); e4.arquetipo = "arquero";
       } else if (levelData.bioma === "helm") {
-        // Nivel 4 (Abismo de Helm): Uruk-hai con espada ancha + Mûmakil bien separados
-        const h1 = add1(-6.5, 44.5, "warrior", "Uruk-hai de Asalto", "uruk_hai"); h1.arquetipo = null;
-        const h2 = add1(6.5, 43.5, "warrior", "Uruk-hai de Asalto", "uruk");      h2.arquetipo = null;
-        add1(0.0, 36.8, "mumakil", "Olifante de Guerra", "olifante");
+        // Nivel 4 (Abismo de Helm · 5 Zonas): Zona 1 Calzada + Zona 2 Túnel de la Poterna (desvío Oeste)
+        const h1 = add1(-3.2, 52.0, "warrior", "Uruk-hai de Asalto", "uruk_hai"); h1.arquetipo = null;
+        const h2 = add1(2.8, 41.0, "warrior", "Uruk de la Poterna", "uruk");      h2.arquetipo = null;
+        const h3 = add1(-12.5, 42.0, "warrior", "Emboscador Uruk-hai", "uruk_hai"); h3.arquetipo = null;
+        const h4 = add1(0.0, 36.2, "archer", "Ballestero Uruk-hai", "uruk");      h4.arquetipo = "arquero";
       } else {
-        // Nivel 5 (Mordor): mezcla de asedio (Escudero, Lancero, Arquero y Capitán Orco)
-        const d1 = add1(-5.4, 43.6, "warrior", "Escudero de Mordor", "orco");    d1.arquetipo = "escudero";
-        const d2 = add1(5.4, 43.4, "warrior", "Lancero de Mordor", "orco");      d2.arquetipo = "lancero";
-        const d3 = add1(-1.6, 39.2, "archer", "Arquero de Barad-dûr", "orco");   d3.arquetipo = "arquero";
-        add1(2.8, 37.6, "black_guard", "Capitán Orco", "capitan_orco");
+        // Nivel 5 (Mordor · 5 Zonas): Zona 1 Puerta Negra + Zona 2 Desfiladero de Ceniza (alcoba Este)
+        const d1 = add1(-3.2, 51.5, "warrior", "Escudero de Morannon", "orco");    d1.arquetipo = "escudero";
+        const d2 = add1(2.8, 39.5, "warrior", "Lancero del Desfiladero", "orco");  d2.arquetipo = "lancero";
+        const d3 = add1(12.0, 42.0, "archer", "Arquero de Barad-dûr", "orco");     d3.arquetipo = "arquero";
+        add1(0.0, 36.8, "black_guard", "Capitán de la Puerta Negra", "capitan_orco");
       }
     }
 
@@ -611,18 +636,19 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
         const l2 = add2(31.5, -15.5, "warrior", "Lancero Superior", 3, "orco");   l2.arquetipo = "lancero";
         const b1 = add2(29.5, -21.0, "troll", "Bruto de la Puerta", 3, "troll");  b1.arquetipo = "bruto";
       } else if (levelData.bioma === "helm") {
-        // Nivel 4 (Abismo de Helm): Uruk-hai con espada ancha + 1 piquero Uruk + 2 Olifantes bien espaciados
-        const h3 = add2(-6.5, 18.0, "warrior", "Uruk-hai de Asalto", 2, "uruk_hai"); h3.arquetipo = null;
-        const h4 = add2(7.0, 15.5, "warrior", "Piquero Uruk-hai", 2, "uruk");        h4.arquetipo = "lancero";
-        add2(-12.5, -2.5, "mumakil", "Olifante de Guerra", 3, "olifante");
-        add2(11.0, -14.0, "mumakil", "Olifante de Guerra", 3, "olifante");
+        // Nivel 4 (Abismo de Helm · 5 Zonas): Zona 3 Adarve del Muro (arquero en torreón y=2.4 + Uruk en pasarela) + Zona 4 Cavernas Centelleantes
+        const h3 = add2(-4.5, 13.5, "warrior", "Uruk-hai del Adarve", 2, "uruk_hai"); h3.arquetipo = null;
+        const h4 = add2(4.5, 14.0, "warrior", "Piquero Uruk-hai", 2, "uruk");         h4.arquetipo = "lancero";
+        const h5 = add2(-16.0, 12.0, "archer", "Arquero del Torreón", 2, "uruk");     h5.arquetipo = "arquero";
+        const h6 = add2(11.0, -11.5, "warrior", "Uruk de las Cavernas", 3, "uruk_hai"); h6.arquetipo = null;
+        add2(0.0, -18.5, "troll", "Bruto de Cuernavilla", 3, "troll");
       } else {
-        // Nivel 5 (Mordor): mezcla de asedio completa (Escudero, Lancero, Arquero, Bruto/Troll y Capitán Orco)
-        const m1 = add2(-5.5, 18.0, "warrior", "Escudero de Mordor", 2, "orco");    m1.arquetipo = "escudero";
-        const m2 = add2(5.5, 17.5, "warrior", "Lancero de Mordor", 2, "orco");      m2.arquetipo = "lancero";
-        const m3 = add2(-12.0, 3.0, "archer", "Arquero de Barad-dûr", 3, "orco");   m3.arquetipo = "arquero";
-        const m4 = add2(8.5, -4.0, "troll", "Troll de Asedio", 3, "troll");         m4.arquetipo = "bruto";
-        add2(0.0, -15.5, "black_guard", "Capitán Orco", 3, "capitan_orco");
+        // Nivel 5 (Mordor · 5 Zonas): Zona 3 Puente sobre la Lava (y=1.9, élites/escuderos) + Zona 4 Corredor de Barad-dûr
+        const m1 = add2(-3.5, 16.5, "warrior", "Escudero del Puente", 2, "orco");   m1.arquetipo = "escudero";
+        const m2 = add2(3.5, 15.0, "warrior", "Lancero de Gorgoroth", 2, "orco");   m2.arquetipo = "lancero";
+        const m3 = add2(0.0, 9.5, "black_guard", "Guardia Negro de Barad-dûr", 2, "capitan_orco");
+        const m4 = add2(-1.8, -11.5, "archer", "Arquero de Barad-dûr", 3, "orco");  m4.arquetipo = "arquero";
+        const m5 = add2(1.8, -19.5, "troll", "Troll de Olog-hai", 3, "troll");      m5.arquetipo = "bruto";
       }
     }
 
@@ -780,13 +806,16 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
       const esMinasTirith = levelData.bioma === "minas_tirith";
       const esMoria = levelData.bioma === "moria";
       const esIsengard = levelData.bioma === "isengard";
-      const { platforms, obstacles, crates } = (esMinasTirith || esMoria || esIsengard)
-        ? { platforms: [], obstacles: [], crates: [] }
-        : createOpenWorldStructures();
+      const esHelm = levelData.bioma === "helm";
+      const esMordor = levelData.bioma === "mordor";
+      const { platforms, obstacles, crates } = { platforms: [], obstacles: [], crates: [] };
 
       const walkableSurfaces = esMinasTirith
         ? construirSuperficiesMinasTirith()
-        : (esMoria ? construirSuperficiesMoria() : (esIsengard ? construirSuperficiesIsengard() : []));
+        : (esMoria ? construirSuperficiesMoria()
+          : (esIsengard ? construirSuperficiesIsengard()
+            : (esHelm ? construirSuperficiesHelm()
+              : (esMordor ? construirSuperficiesMordor() : []))));
 
       const room = {
         key: "0,0", gx: 0, gy: 0, type: "openworld",
@@ -794,55 +823,71 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
         doors: { N: false, S: false, E: false, W: false },
         platforms, obstacles, crates, decorations: [],
         walkableSurfaces,
-        // Fase 9C · Barriles de pólvora / pebeteros volcables interactivos en Sala 1 y Sala 2 (1-2 por sala)
+        // Fase 9C + 10A · Barriles de pólvora / pebeteros volcables interactivos en las 5 zonas de todos los niveles
         explosives: [
-          { x: to2DX(esMinasTirith ? 2.5 : -2.5), y: to2DY(41.5), y3D: 0, exploded: false, mesh: null },
-          { x: to2DX(esMinasTirith ? 2.0 : 4.2), y: to2DY(esMinasTirith ? 4.0 : 15.0), y3D: esMinasTirith ? 2.2 : undefined, exploded: false, mesh: null },
-          { x: to2DX(esMinasTirith ? 29.0 : -1.5), y: to2DY(esMinasTirith ? -12.0 : -13.0), y3D: esMinasTirith ? 4.5 : undefined, exploded: false, mesh: null }
+          { x: to2DX(esMinasTirith ? 2.5 : -2.5), y: to2DY(esHelm || esMordor ? 53.0 : 41.5), y3D: 0, exploded: false, mesh: null },
+          { x: to2DX(esMinasTirith ? 2.0 : 4.2), y: to2DY(esMinasTirith ? 4.0 : 15.0), y3D: esMinasTirith ? 2.2 : (esHelm ? 1.6 : (esMordor ? 1.9 : undefined)), exploded: false, mesh: null },
+          { x: to2DX(esMinasTirith ? 29.0 : -1.5), y: to2DY(esMinasTirith ? -12.0 : -13.0), y3D: esMinasTirith ? 4.5 : (esMordor ? 2.8 : undefined), exploded: false, mesh: null }
         ],
-        // Fase 9D · Zonas visitadas (cartel cinematográfico) y atajos desbloqueables estilo Dark Souls
+        // Fase 9D + 10A · Zonas visitadas (cartel cinematográfico) y atajos desbloqueables en los 5 niveles
         visitedZones: {},
         shortcuts: esMoria ? [
           {
-            id: "moria_atajo_galeria",
-            label: "Reja de la Galería",
-            wx: 14.8, wz: -14.0,
-            x: to2DX(14.8), y: to2DY(-14.0),
-            width: 5.4, height: 5.8,
-            unlockSide: "north",
-            opened: false, openProgress: 0,
-            colliderTag: "shortcut_moria_1",
+            id: "moria_atajo_galeria", label: "Reja de la Galería",
+            wx: 14.8, wz: -14.0, x: to2DX(14.8), y: to2DY(-14.0),
+            width: 5.4, height: 5.8, unlockSide: "north",
+            opened: false, openProgress: 0, colliderTag: "shortcut_moria_1",
             gateMesh: null, leverMesh: null
           }
         ] : (esIsengard ? [
           {
-            id: "isengard_atajo_trinchera",
-            label: "Portón de la Trinchera",
-            wx: -14.8, wz: -14.0,
-            x: to2DX(-14.8), y: to2DY(-14.0),
-            width: 5.4, height: 5.6,
-            unlockSide: "north",
-            opened: false, openProgress: 0,
-            colliderTag: "shortcut_isengard_1",
+            id: "isengard_atajo_trinchera", label: "Portón de la Trinchera",
+            wx: -14.8, wz: -14.0, x: to2DX(-14.8), y: to2DY(-14.0),
+            width: 5.4, height: 5.6, unlockSide: "north",
+            opened: false, openProgress: 0, colliderTag: "shortcut_isengard_1",
             gateMesh: null, leverMesh: null
           }
-        ] : []),
+        ] : (esMinasTirith ? [
+          {
+            id: "minas_atajo_galeria", label: "Reja de los Reyes",
+            wx: 16.0, wz: -16.0, y3D: 4.5, x: to2DX(16.0), y: to2DY(-16.0),
+            width: 5.4, height: 5.6, unlockSide: "north",
+            opened: false, openProgress: 0, colliderTag: "shortcut_minas_1",
+            gateMesh: null, leverMesh: null
+          }
+        ] : (esHelm ? [
+          {
+            id: "helm_atajo_cavernas", label: "Reja de las Cavernas",
+            wx: -14.8, wz: -14.0, x: to2DX(-14.8), y: to2DY(-14.0),
+            width: 5.4, height: 5.6, unlockSide: "north",
+            opened: false, openProgress: 0, colliderTag: "shortcut_helm_1",
+            gateMesh: null, leverMesh: null
+          }
+        ] : [
+          {
+            id: "mordor_atajo_barad", label: "Reja de Barad-dûr",
+            wx: 14.8, wz: -14.0, x: to2DX(14.8), y: to2DY(-14.0),
+            width: 5.4, height: 5.8, unlockSide: "north",
+            opened: false, openProgress: 0, colliderTag: "shortcut_mordor_1",
+            gateMesh: null, leverMesh: null
+          }
+        ]))),
         orcs: [], pickups: [],
-        // Progresión por salas cerradas (con 5 zonas conectadas en Moria e Isengard y 3 alturas en Minas Tirith)
+        // Progresión por salas cerradas (5 zonas conectadas en los 5 niveles)
         currentStage: 1,
         room1Cleared: false,
         room2Spawned: false,
         room2Cleared: false,
         shortcutOpened: false,
         bossSpawned: false,
-        // Sala 1: Punto de Gracia inicial al sur (0, 58.5) + Punto de Gracia intermedio + Cofre opcional
+        // Sala 1: Punto de Gracia inicial al sur (0, 58.5) + Hoguera intermedia en Zona 3 + Cofre opcional en alcoba de Zona 2
         shrinePos: { x: to2DX(0), y: to2DY(58.5) },
         shrineUsed: false,
-        midGracePos: { x: to2DX(esMinasTirith ? -5.0 : (esMoria ? 0.0 : 0.0)), y: to2DY(esMinasTirith ? 2.0 : (esMoria ? 13.0 : 12.0)) },
+        midGracePos: { x: to2DX(esMinasTirith ? -5.0 : 0.0), y: to2DY(esMinasTirith ? 2.0 : (esMoria || esMordor ? 13.0 : 12.5)) },
         midGraceActivated: false,
         optionalChestPos: {
-          x: to2DX(esMinasTirith ? -18.5 : (esMoria ? -15.5 : (esIsengard ? 14.0 : -19.0))),
-          y: to2DY(esMinasTirith ? 44.5 : (esMoria ? 43.0 : (esIsengard ? -11.5 : 3.0)))
+          x: to2DX(esMinasTirith ? 15.0 : (esMoria ? -15.5 : (esIsengard ? 14.0 : (esHelm ? -15.5 : 15.5)))),
+          y: to2DY(esMinasTirith ? 42.0 : (esMoria ? 43.0 : (esIsengard ? -11.5 : 42.0)))
         },
         optionalChestOpened: false,
         // Puerta de Niebla del Jefe (en Minas Tirith al final del giro +X en (30, -26, y=4.5))

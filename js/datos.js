@@ -585,19 +585,25 @@
         { id: "orthanc",   nombre: "Torre de Orthanc",            minZ: -999, maxZ: -26 }
       ],
       minas_tirith: [
-        { id: "puerta_baja", nombre: "Puerta Baja de Gondor",          minZ: 32, maxZ: 999 },
-        { id: "escalinata",  nombre: "Escalinata de la Ciudad Blanca", minZ: -26, maxZ: 32 },
-        { id: "ciudadela",   nombre: "Plaza del Árbol Blanco",         minZ: -999, maxZ: -26 }
+        { id: "puerta_baja",     nombre: "Puerta Baja de la Ciudad",       minZ: 50,   maxZ: 999 },
+        { id: "primera_muralla", nombre: "Pasadizo de la Primera Muralla", minZ: 32,   maxZ: 50 },
+        { id: "gran_escalinata", nombre: "Gran Escalinata en L",           minZ: -6,   maxZ: 32 },
+        { id: "galeria_reyes",   nombre: "Galería de los Reyes",           minZ: -26,  maxZ: -6 },
+        { id: "plaza_arbol",     nombre: "Plaza del Árbol Blanco",         minZ: -999, maxZ: -26 }
       ],
       helm: [
-        { id: "calzada",   nombre: "Calzada de Cuernavilla", minZ: 32, maxZ: 999 },
-        { id: "muro",      nombre: "Muro del Bajo",          minZ: -26, maxZ: 32 },
-        { id: "fortaleza", nombre: "Patio de Cuernavilla",   minZ: -999, maxZ: -26 }
+        { id: "calzada_muro",           nombre: "Calzada del Muro del Bajo",           minZ: 50,   maxZ: 999 },
+        { id: "tunel_poterna",          nombre: "Túnel de la Poterna",                 minZ: 32,   maxZ: 50 },
+        { id: "adarve_muro",            nombre: "Adarve del Muro",                     minZ: 2,    maxZ: 32 },
+        { id: "cavernas_centelleantes", nombre: "Pasaje de las Cavernas Centelleantes", minZ: -26, maxZ: 2 },
+        { id: "patio_cuernavilla",      nombre: "Patio de Cuernavilla",                minZ: -999, maxZ: -26 }
       ],
       mordor: [
-        { id: "puerta_negra", nombre: "Llanura de Gorgoroth", minZ: 32, maxZ: 999 },
-        { id: "sendero",      nombre: "Sendero de Ceniza",    minZ: -26, maxZ: 32 },
-        { id: "barad_dur",    nombre: "Umbral de Barad-dûr",  minZ: -999, maxZ: -26 }
+        { id: "puerta_negra",      nombre: "Puerta Negra (Morannon)",   minZ: 50,   maxZ: 999 },
+        { id: "desfiladero_ceniza", nombre: "Desfiladero de Ceniza",    minZ: 32,   maxZ: 50 },
+        { id: "puente_lava",       nombre: "Puente sobre la Lava",      minZ: 2,    maxZ: 32 },
+        { id: "corredor_barad_dur", nombre: "Corredor de Barad-dûr",    minZ: -26,  maxZ: 2 },
+        { id: "monte_destino",     nombre: "Cima del Monte del Destino", minZ: -999, maxZ: -26 }
       ]
     };
 

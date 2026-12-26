@@ -1239,7 +1239,21 @@ window.addEventListener("keydown", (e) => {
         // Barandilla norte de la terraza (deja borde Este abierto para arqueros y salto abajo)
         addStone(11.0, 1.15, 0.8, -17.0, 2.4 + 0.55, 39.8, mtTrimMat);
 
-        // ZONA 2: Escalinata en L de la Ciudad Blanca (y = 0 -> 2.2 -> 4.5)
+        // ZONA 2 (Fase 10A): Pasadizo de la Primera Muralla (piedra blanca con arcos, antorchas, giro en L y alcoba Este con cofre)
+        crearPasadizo3D(grupoEscenario, pushCollider3D, {
+          x1: 0, z1: 34.5, x2: 0, z2: 49.5, ancho: 8.4, alto: 5.8,
+          yBase: 0.0, yFin: 0.0, matMuro: mtMarbleMat, matTecho: mtTrimMat, matViga: mtTrimMat,
+          conTecho: true, conAntorchas: true, abrirLado: { side: 1, fromT: 0.24, toT: 0.72 }
+        });
+        crearPasadizo3D(grupoEscenario, pushCollider3D, {
+          x1: 4.2, z1: 42.0, x2: 17.5, z2: 42.0, ancho: 7.4, alto: 5.4,
+          yBase: 0.0, yFin: 0.0, matMuro: mtMarbleMat, matTecho: mtTrimMat, matViga: mtTrimMat,
+          conTecho: true, conAntorchas: true
+        });
+        addStone(1.4, 5.8, 8.8, 18.0, 2.9, 42.0, mtMarbleMat).userData.sinRelieveOrganico = true;
+        pushCollider3D(17.2, 37.6, 19.0, 46.4, 6.2);
+
+        // ZONA 3: Gran Escalinata en L de la Ciudad Blanca (y = 0 -> 2.2 -> 4.5)
         // Tramo 1: gran escalinata ancha hacia -Z (wz 24 -> 10, y 0 -> 2.2)
         buildStoneStaircase({ minX: -7.0, maxX: 7.0, minZ: 10.0, maxZ: 24.0, yStart: 2.2, yEnd: 0.0, axis: "z", steps: 12 });
         pushCollider3D(-8.0, 10.0, -7.1, 24.0, 3.8);
@@ -1252,14 +1266,22 @@ window.addEventListener("keydown", (e) => {
         addStone(20.4, 1.35, 0.9, -0.5, 2.2 + 0.65, -6.2, mtTrimMat);
         pushCollider3D(-10.8, -6.7, 9.8, -5.7, 4.2);
 
-        // Tramo 2: GIRO 90° hacia la derecha (+X, wx 9.5 -> 23.5, y 2.2 -> 4.5)
-        buildStoneStaircase({ minX: 9.5, maxX: 23.5, minZ: -5.0, maxZ: 7.0, yStart: 2.2, yEnd: 4.5, axis: "x", steps: 12 });
-        pushCollider3D(9.5, -5.9, 23.5, -5.1, 5.8);
+        // Tramo 2: GIRO 90° hacia la derecha (+X, wx 9.5 -> 23.5, y 2.2 -> 4.5; deja hueco Norte en wx 12.5..19.5 para la rampa del atajo)
+        buildStoneStaircase({ minX: 9.5, maxX: 23.5, minZ: -5.0, maxZ: 7.0, yStart: 2.2, yEnd: 4.5, axis: "x", steps: 12, wallSides: [1] });
         pushCollider3D(9.5, 7.1, 23.5, 7.9, 5.8);
 
-        // Pasarela Superior (y = 4.5, wx ∈ [23.5, 36.5], wz ∈ [-26.5, 9.0]) conduciendo a la Plaza Superior
+        // ZONA 4 (Fase 10A): Galería de los Reyes (pasarela superior techada y=4.5 + rampa/descansillo del atajo hacia la hoguera de Zona 3)
         addStone(13.0, 4.8, 35.5, 30.0, 4.5 - 2.4, -8.75, mtMarbleMat);
         addStone(13.4, 0.28, 35.8, 30.0, 4.5 - 0.14, -8.75, mtTrimMat);
+        crearPasadizo3D(grupoEscenario, pushCollider3D, {
+          x1: 30.0, z1: -24.0, x2: 30.0, z2: -6.0, ancho: 9.2, alto: 5.8,
+          yBase: 4.5, yFin: 4.5, matMuro: mtMarbleMat, matTecho: mtTrimMat, matViga: mtTrimMat,
+          conTecho: true, conAntorchas: true, abrirLado: { side: -1, fromT: 0.05, toT: 0.48 }
+        });
+        // Rampa y descansillo del atajo conectando Galería de los Reyes (y=4.5) con el rellano de la hoguera (y=2.2)
+        buildStoneStaircase({ minX: 12.5, maxX: 19.5, minZ: -16.0, maxZ: -5.0, yStart: 4.5, yEnd: 2.55, axis: "z", steps: 10 });
+        addStone(11.5, 4.8, 8.0, 18.25, 4.5 - 2.4, -20.0, mtMarbleMat);
+        addStone(11.8, 0.28, 8.3, 18.25, 4.5 - 0.14, -20.0, mtTrimMat);
         // Parapeto Sur de la pasarela (borde Oeste abierto para poder saltar al nivel inferior)
         addStone(13.4, 1.35, 0.9, 30.0, 4.5 + 0.65, 9.1, mtTrimMat);
         pushCollider3D(23.3, 8.6, 36.8, 9.6, 6.2);
@@ -1586,6 +1608,55 @@ window.addEventListener("keydown", (e) => {
           buildStandingTorch3D(tx, tz, tx + tz, 0xff9e44);
         }
 
+        // FASE 10A · ABISMO DE HELM (5 ZONAS CON VERTICALIDAD, TÚNEL DE LA POTERNA, ADARVE ELEVADO Y ATAJO)
+        // Zona 2: Túnel de la Poterna (roca húmeda + vigas de madera + desvío lateral Oeste con cofre)
+        crearPasadizo3D(grupoEscenario, pushCollider3D, {
+          x1: 0, z1: 34.5, x2: 0, z2: 49.5, ancho: 8.2, alto: 5.4,
+          yBase: 0.25, yFin: 0.25, matMuro: wallMat, matTecho: darkCliffMat, matViga: woodPlankMat,
+          conTecho: true, conAntorchas: true, abrirLado: { side: -1, fromT: 0.25, toT: 0.72 }
+        });
+        crearPasadizo3D(grupoEscenario, pushCollider3D, {
+          x1: -17.5, z1: 42.0, x2: -4.1, z2: 42.0, ancho: 7.4, alto: 5.0,
+          yBase: 0.25, yFin: 0.25, matMuro: wallMat, matTecho: darkCliffMat, matViga: woodPlankMat,
+          conTecho: true, conAntorchas: true
+        });
+        addBox(grupoEscenario, 1.4, 5.6, 8.8, -18.0, 2.8, 42.0, darkCliffMat).userData.sinRelieveOrganico = true;
+        pushCollider3D(-19.0, 37.6, -17.2, 46.4, 6.0);
+
+        // Zona 3: Adarve del Muro (torreón/adarve Oeste y=2.4 + pasarela central y=1.6 con rampas Sur y Este)
+        addBox(grupoEscenario, 10.5, 2.6, 16.0, -16.25, 2.4 - 1.3, 12.0, wallMat).userData.sinRelieveOrganico = true;
+        addBox(grupoEscenario, 17.0, 1.8, 9.0, -2.5, 1.6 - 0.9, 12.5, trimMat).userData.sinRelieveOrganico = true;
+        for (let st = 0; st < 8; st++) {
+          const sy = 0.25 + (2.15 * (st + 0.5)) / 8;
+          const sz = 27.5 - (st + 0.5) * (7.5 / 8);
+          addBox(grupoEscenario, 6.5, sy + 0.2, 1.0, -16.25, sy * 0.5, sz, trimMat).userData.sinRelieveOrganico = true;
+        }
+        for (let st = 0; st < 7; st++) {
+          const sy = 1.6 - (1.35 * (st + 0.5)) / 7;
+          const sx = 6.0 + (st + 0.5) * (6.5 / 7);
+          addBox(grupoEscenario, 1.0, sy + 0.2, 7.0, sx, sy * 0.5, 12.5, trimMat).userData.sinRelieveOrganico = true;
+        }
+
+        // Zona 4: Pasaje de las Cavernas Centelleantes (corredor en L + mamparos de cierre dejando el atajo Oeste en wx = -14.8, wz = -14)
+        crearPasadizo3D(grupoEscenario, pushCollider3D, {
+          x1: 0, z1: -24.0, x2: 0, z2: 1.5, ancho: 7.8, alto: 5.4,
+          yBase: 0.25, yFin: 0.25, matMuro: wallMat, matTecho: darkCliffMat, matViga: woodPlankMat,
+          conTecho: true, conAntorchas: true, abrirLado: { side: 1, fromT: 0.26, toT: 0.68 }
+        });
+        crearPasadizo3D(grupoEscenario, pushCollider3D, {
+          x1: 3.9, z1: -11.5, x2: 16.5, z2: -11.5, ancho: 7.2, alto: 5.0,
+          yBase: 0.25, yFin: 0.25, matMuro: wallMat, matTecho: darkCliffMat, matViga: woodPlankMat,
+          conTecho: true, conAntorchas: true
+        });
+        addBox(grupoEscenario, 1.4, 5.4, 8.8, 17.0, 2.7, -11.5, darkCliffMat).userData.sinRelieveOrganico = true;
+        pushCollider3D(16.2, -16.0, 18.0, -7.0, 6.0);
+        addBox(grupoEscenario, 9.2, 6.6, 2.2, 22.1, 3.0, -14.0, wallMat).userData.sinRelieveOrganico = true;
+        pushCollider3D(17.5, -15.3, 26.8, -12.7, 8.0);
+        addBox(grupoEscenario, 9.2, 6.6, 2.2, -22.1, 3.0, -14.0, wallMat).userData.sinRelieveOrganico = true;
+        pushCollider3D(-26.8, -15.3, -17.5, -12.7, 8.0);
+        addBox(grupoEscenario, 7.5, 6.6, 2.2, -8.35, 3.0, -14.0, wallMat).userData.sinRelieveOrganico = true;
+        pushCollider3D(-12.1, -15.3, -4.5, -12.7, 8.0);
+
         const rainDrops = 420;
         const rainPos = new Float32Array(rainDrops * 6);
         for (let i = 0; i < rainDrops; i++) {
@@ -1696,6 +1767,42 @@ window.addEventListener("keydown", (e) => {
           crearLlamaYChispas3D(grupoEscenario, bp.x, by + 0.62, bp.z, 1.15);
           addBiomePointLight(bp.x, by + 2.5, bp.z, 0xff5912, 6.4, 34, i * 1.8);
         }
+
+        // FASE 10A · MORDOR (5 ZONAS VOLCÁNICAS: DESFILADERO, PUENTE SOBRE LA LAVA, CORREDOR DE BARAD-DÛR Y ATAJO)
+        // Zona 2: Desfiladero de Ceniza (basalto/obsidiana + braseros + alcoba lateral Este con cofre)
+        crearPasadizo3D(grupoEscenario, pushCollider3D, {
+          x1: 0, z1: 34.5, x2: 0, z2: 49.5, ancho: 8.4, alto: 5.8,
+          yBase: 0.25, yFin: 0.25, matMuro: wallMat, matTecho: obsidianMat, matViga: darkIronMat,
+          conTecho: true, conAntorchas: true, abrirLado: { side: 1, fromT: 0.24, toT: 0.72 }
+        });
+        crearPasadizo3D(grupoEscenario, pushCollider3D, {
+          x1: 4.2, z1: 42.0, x2: 17.5, z2: 42.0, ancho: 7.4, alto: 5.2,
+          yBase: 0.25, yFin: 0.25, matMuro: wallMat, matTecho: obsidianMat, matViga: darkIronMat,
+          conTecho: true, conAntorchas: true
+        });
+        addBox(grupoEscenario, 1.4, 5.6, 8.8, 18.0, 2.8, 42.0, obsidianMat).userData.sinRelieveOrganico = true;
+        pushCollider3D(17.2, 37.6, 19.0, 46.4, 6.0);
+
+        // Zona 3: Puente sobre la Lava (plataforma elevada de obsidiana y=1.9 + rampa Sur)
+        addBox(grupoEscenario, 15.0, 2.2, 14.0, 0.0, 1.9 - 1.1, 13.0, obsidianMat).userData.sinRelieveOrganico = true;
+        for (let st = 0; st < 8; st++) {
+          const sy = 0.25 + (1.65 * (st + 0.5)) / 8;
+          const sz = 27.0 - (st + 0.5) * (7.0 / 8);
+          addBox(grupoEscenario, 9.0, sy + 0.2, 0.95, 0.0, sy * 0.5, sz, wallMat).userData.sinRelieveOrganico = true;
+        }
+
+        // Zona 4: Corredor de Barad-dûr (pasadizo ascendente oscuro + mamparos volcánicos con atajo Este en wx = 14.8, wz = -14)
+        crearPasadizo3D(grupoEscenario, pushCollider3D, {
+          x1: 0, z1: -24.0, x2: 0, z2: 2.0, ancho: 8.0, alto: 6.0,
+          yBase: 1.9, yFin: 2.4, matMuro: wallMat, matTecho: obsidianMat, matViga: darkIronMat,
+          conTecho: true, conAntorchas: true
+        });
+        addBox(grupoEscenario, 21.8, 7.0, 2.2, -15.7, 3.2, -14.0, obsidianMat).userData.sinRelieveOrganico = true;
+        pushCollider3D(-26.8, -15.3, -4.6, -12.7, 8.0);
+        addBox(grupoEscenario, 7.5, 7.0, 2.2, 8.35, 3.2, -14.0, obsidianMat).userData.sinRelieveOrganico = true;
+        pushCollider3D(4.5, -15.3, 12.1, -12.7, 8.0);
+        addBox(grupoEscenario, 9.2, 7.0, 2.2, 22.1, 3.2, -14.0, obsidianMat).userData.sinRelieveOrganico = true;
+        pushCollider3D(17.5, -15.3, 26.8, -12.7, 8.0);
       }
 
       // PLATAFORMAS, RUINAS, PEÑASCOS Y ATALAYAS ESCALABLES CON CIMIENTOS PROFUNDOS
@@ -1780,7 +1887,7 @@ window.addEventListener("keydown", (e) => {
       if (room && room.shortcuts && room.shortcuts.length > 0) {
         const leverGlowMat = makeMat(0xffc966, 0.25, 0.65, 0xff9e2c, 1.4);
         for (const sc of room.shortcuts) {
-          const sy = getTerrainHeight3D(sc.wx, sc.wz);
+          const sy = sc.y3D !== undefined ? sc.y3D : getTerrainHeight3D(sc.wx, sc.wz);
           const scGrp = new THREE.Group();
           scGrp.position.set(sc.wx, sy, sc.wz);
           // Pilares y dintel del arco del atajo
