@@ -494,10 +494,10 @@ import {
         const g2 = add1(4.6, 42.5, "warrior", "Trasgo de Moria", "orco_moria");  g2.arquetipo = null;
         const g3 = add1(0.0, 37.8, "archer", "Arquero de Moria", "orco_moria");  g3.arquetipo = "arquero";
       } else if (levelData.bioma === "isengard") {
-        // Nivel 2 (Isengard): Uruk-hai con su espada ancha característica por defecto (sin lanza)
+        // Nivel 2 (Isengard): mayoría de Uruk-hai con espada ancha + Uruk-hai con arco (cero piqueros/lanzas)
         const u1 = add1(-4.8, 43.2, "warrior", "Uruk-hai de Isengard", "uruk_hai"); u1.arquetipo = null;
         const u2 = add1(4.8, 42.6, "warrior", "Uruk de Isengard", "uruk");          u2.arquetipo = null;
-        const u3 = add1(0.0, 38.2, "warrior", "Uruk-hai de Isengard", "uruk_hai");  u3.arquetipo = null;
+        const u3 = add1(0.0, 38.0, "archer", "Arquero Uruk-hai", "uruk");           u3.arquetipo = "arquero";
       } else if (levelData.bioma === "minas_tirith") {
         // Nivel 3 (Minas Tirith): mezcla de asedio (Escudero, Lancero y Bruto)
         const e1 = add1(-5.2, 43.4, "warrior", "Escudero de Asedio", "orco"); e1.arquetipo = "escudero";
@@ -532,12 +532,12 @@ import {
         const m4 = add2(-1.2, -11.5, "warrior", "Trasgo de Moria", 3, "orco_moria");    m4.arquetipo = null;
         const m5 = add2(2.2, -16.2, "archer", "Arquero de Moria", 3, "orco_moria");     m5.arquetipo = "arquero";
       } else if (levelData.bioma === "isengard") {
-        // Nivel 2 (Isengard): Uruk-hai con espada ancha por defecto + 1 piquero y 1 arquero Uruk concretos
+        // Nivel 2 (Isengard): mayoría de Uruk-hai de espada + Uruk-hai de arco (sin arquetipo lanza)
         const i1 = add2(-5.5, 17.5, "warrior", "Uruk-hai de Isengard", 2, "uruk_hai");  i1.arquetipo = null;
-        const i2 = add2(6.5, 15.0, "archer", "Ballestero Uruk", 2, "uruk");             i2.arquetipo = "arquero";
+        const i2 = add2(6.5, 15.0, "archer", "Arquero Uruk-hai", 2, "uruk");            i2.arquetipo = "arquero";
         const i3 = add2(-17.5, 3.0, "warrior", "Guardián Uruk-hai", 3, "uruk_hai");     i3.arquetipo = null;
         const i4 = add2(-1.0, -11.5, "warrior", "Uruk-hai de Isengard", 3, "uruk_hai"); i4.arquetipo = null;
-        const i5 = add2(1.4, -16.5, "warrior", "Piquero Uruk", 3, "uruk");              i5.arquetipo = "lancero";
+        const i5 = add2(2.4, -16.5, "archer", "Arquero Uruk-hai", 3, "uruk");           i5.arquetipo = "arquero";
       } else if (levelData.bioma === "minas_tirith") {
         // Nivel 3 (Minas Tirith): mezcla de asedio completa (Arqueros arriba, Escuderos, Lanceros y Bruto)
         const a1 = add2(-11.5, 4.5, "archer", "Arquero de Asedio", 2, "orco");    a1.arquetipo = "arquero";

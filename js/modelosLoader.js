@@ -654,15 +654,22 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
       if (gi.arquetipoEquipado) return true;
       gi.arquetipoEquipado = true;
       const arq = ARQUETIPOS[orc.arquetipo];
+      const ocultarEspadasOriginales = () => {
+        if (gi.armaDerechaObj) gi.armaDerechaObj.visible = false;
+        gi.clon.traverse((n) => {
+          if (n.name && /^Arma_espada/i.test(n.name)) n.visible = false;
+        });
+      };
+
       if (!arq) {
-        // Sin arquetipo especial (ej. Uruk-hai con espada ancha o trasgo de Moria): garantiza su espada original visible
+        // Cuerpo a cuerpo sin arquetipo de arco ni lanza: mantiene visible únicamente su espada original
         if (gi.armaDerechaObj) gi.armaDerechaObj.visible = true;
         return true;
       }
 
-      if (orc.arquetipo === "arquero") {
-        // Asegura arco en mano izquierda y oculta espada derecha; reutiliza clips Arquero_Idle/Tensar/Disparo
-        if (gi.armaDerechaObj) gi.armaDerechaObj.visible = false;
+      if (orc.arquetipo === "arquero" || orc.role === "archer") {
+        // Arquero: oculta cualquier espada original para llevar únicamente el arco en mano izquierda
+        ocultarEspadasOriginales();
         if (!gi.armaIzquierdaObj) {
           gi.armaIzquierdaObj = acoplarArma(gi.clon, "arco", "izquierda");
         }
@@ -681,8 +688,8 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
         gi.armaEscudoObj = acoplarArma(gi.clon, arq.armaIzquierda, "izquierda");
       }
       if (arq.armaDerecha) {
-        // La lanza sustituye a la espada original del modelo (que queda oculta)
-        if (gi.armaDerechaObj) gi.armaDerechaObj.visible = false;
+        // Lancero: oculta cualquier espada original antes de acoplar la lanza
+        ocultarEspadasOriginales();
         gi.armaLanzaMats = [];
         gi.armaLanzaObj = acoplarArma(gi.clon, arq.armaDerecha, "derecha", (contenedor) => {
           // Materiales propios de ESTA lanza para poder hacer el destello de aviso sin afectar a otros lanceros
