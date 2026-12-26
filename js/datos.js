@@ -604,11 +604,15 @@
         { id: "puerta_primer_circulo", nombre: "Puerta del Primer Círculo",              bounds: { minX: -26, maxX: 26,  minZ: 58,  maxZ: 90,  minY: -1,   maxY: 20 } }
       ],
       helm: [
-        { id: "calzada_muro",           nombre: "Calzada del Muro del Bajo",           minZ: 50,   maxZ: 999 },
-        { id: "tunel_poterna",          nombre: "Túnel de la Poterna",                 minZ: 32,   maxZ: 50 },
-        { id: "adarve_muro",            nombre: "Adarve del Muro",                     minZ: 2,    maxZ: 32 },
-        { id: "cavernas_centelleantes", nombre: "Pasaje de las Cavernas Centelleantes", minZ: -26, maxZ: 2 },
-        { id: "patio_cuernavilla",      nombre: "Patio de Cuernavilla",                minZ: -999, maxZ: -26 }
+        // Fase 22C · Frente Horizontal Oeste↔Este + Repliegue Escalonado del Abismo de Helm (8 zonas con detección 3D)
+        { id: "plaza_cuernavilla",      nombre: "Plaza del Cuerno de Cuernavilla",          bounds: { minX: -26, maxX: 26,  minZ: -76, maxZ: -26, minY: 2.2, maxY: 20 } },
+        { id: "rampa_baluarte",         nombre: "Rampa y Baluarte de Cuernavilla",          bounds: { minX: -14, maxX: 14,  minZ: -26, maxZ: 16,  minY: -1,  maxY: 20 } },
+        { id: "cavernas_aglarond",      nombre: "Cavernas Centelleantes de Aglarond",       bounds: { minX: -48, maxX: -14, minZ: 18,  maxZ: 48,  minY: -1,  maxY: 20 } },
+        { id: "brecha_alcantarilla",    nombre: "La Brecha y la Alcantarilla",              bounds: { minX: 40,  maxX: 74,  minZ: 24,  maxZ: 54,  minY: -1,  maxY: 2.0 } },
+        { id: "adarve_sector_brecha",   nombre: "Adarve del Muro del Bajo: Sector Brecha",  bounds: { minX: 16,  maxX: 58,  minZ: 54,  maxZ: 78,  minY: 1.2, maxY: 20 } },
+        { id: "adarve_tramo_oeste",     nombre: "Adarve del Muro del Bajo: Tramo Oeste",    bounds: { minX: -32, maxX: 16,  minZ: 60,  maxZ: 78,  minY: 1.2, maxY: 20 } },
+        { id: "calzada_puerta_helm",    nombre: "Calzada de la Puerta de Cuernavilla",      bounds: { minX: -74, maxX: -32, minZ: 54,  maxZ: 84,  minY: -1,  maxY: 20 } },
+        { id: "patio_interior_abismo",  nombre: "Patio Interior del Abismo",                bounds: { minX: -14, maxX: 40,  minZ: 16,  maxZ: 56,  minY: -1,  maxY: 2.0 } }
       ],
       mordor: [
         { id: "puerta_negra",      nombre: "Puerta Negra (Morannon)",   minZ: 50,   maxZ: 999 },
@@ -624,7 +628,7 @@
       const zonas = ZONAS_NIVEL[bioma];
       if (!zonas || zonas.length === 0) return { id: "zona", nombre: "Tierra Media", esJefe: false };
       if (room && room.fogGateCrossed) {
-        const zBoss = zonas.find((z) => z.id === "plaza_ciudadela" || z.id === "abismo_udun" || z.id === "anillo_orthanc" || z.id === "camara" || z.id === "orthanc" || z.id === "patio_cuernavilla" || z.id === "monte_destino") || zonas[zonas.length - 1];
+        const zBoss = zonas.find((z) => z.id === "plaza_ciudadela" || z.id === "abismo_udun" || z.id === "anillo_orthanc" || z.id === "plaza_cuernavilla" || z.id === "camara" || z.id === "orthanc" || z.id === "patio_cuernavilla" || z.id === "monte_destino") || zonas[zonas.length - 1];
         return { id: zBoss.id, nombre: zBoss.nombre, esJefe: true };
       }
       for (let i = 0; i < zonas.length; i++) {

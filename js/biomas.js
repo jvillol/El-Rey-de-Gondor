@@ -23,7 +23,7 @@ import { crearLlamaYChispas3D } from "./render3d.js";
 import {
   crearTexturaNieblaDarkSouls, obtenerMaterialSilleriaGondor, obtenerMaterialPiedraMoria,
   obtenerMaterialPiedraIsengard, obtenerMaterialMaderaIsengard, obtenerMaterialBarroIsengard,
-  aplicarUVMundoCaja, crearMaterialAguaFuente
+  obtenerMaterialPiedraHelm, aplicarUVMundoCaja, crearMaterialAguaFuente
 } from "./materialesPBR.js";
 
 let modeloArbolBase = null;
@@ -376,17 +376,11 @@ window.addEventListener("keydown", (e) => {
           colors[i * 3] = tmpC.r; colors[i * 3 + 1] = tmpC.g; colors[i * 3 + 2] = tmpC.b;
         }
       } else if (bioma === "helm") {
-        const cWetDark = new THREE.Color(0x28303b);
-        const cWetSlate = new THREE.Color(0x434f61);
-        const cCauseway = new THREE.Color(0x566478);
+        // Fase 22C · Suelo base plano bajo la fortaleza de Helm (y = -0.35, sin bultos heredados ni calzada deformada)
+        const cWetDark = new THREE.Color(0x212936);
         for (let i = 0; i < posArr.count; i++) {
-          const vx = posArr.getX(i), vz = posArr.getZ(i);
-          const vy = getTerrainHeight3D(vx, vz);
-          posArr.setY(i, vy);
-          const n = (Math.sin(vx * 0.11 + vz * 0.09) + 1) * 0.5;
-          tmpC.copy(cWetDark).lerp(cWetSlate, 0.35 + n * 0.55);
-          if (Math.abs(vx) < 5.6) tmpC.lerp(cCauseway, (1 - Math.abs(vx) / 5.6) * 0.6);
-          colors[i * 3] = tmpC.r; colors[i * 3 + 1] = tmpC.g; colors[i * 3 + 2] = tmpC.b;
+          posArr.setY(i, -0.35);
+          colors[i * 3] = cWetDark.r; colors[i * 3 + 1] = cWetDark.g; colors[i * 3 + 2] = cWetDark.b;
         }
       } else {
         const cObsidian = new THREE.Color(0x140d0c);
@@ -485,8 +479,8 @@ window.addEventListener("keydown", (e) => {
         return Math.sin(z * 0.05) * 2.4 * pinch1 * pinch2;
       };
 
-      // Calzada central (solo en Abismo de Helm; Minas Tirith usa sus losas urbanas PBR y Isengard su suelo continuo)
-      if (bioma === "helm") {
+      // Calzada central legacy desactivada (los 4 biomas reconstruidos usan sus propias losas PBR)
+      if (false) {
         const roadLen = 142;
         const roadGeo = new THREE.PlaneGeometry(6.2, roadLen, 16, 160);
         roadGeo.rotateX(-Math.PI / 2);
@@ -558,12 +552,14 @@ window.addEventListener("keydown", (e) => {
         const esPiedraMoria = bioma === "moria" && mat !== woodPlankMat && mat !== darkIronMat && mat !== obsidianMat;
         const esPiedraMT = bioma === "minas_tirith" && mat !== woodPlankMat;
         const esPiedraIse = bioma === "isengard" && mat !== woodPlankMat && mat !== darkIronMat;
+        const esPiedraHelm = bioma === "helm" && mat !== woodPlankMat && mat !== darkIronMat;
         const useMat = esPiedraMT
           ? obtenerMaterialSilleriaGondor(mat === trimMat)
           : (esPiedraMoria ? obtenerMaterialPiedraMoria(mat === trimMat)
-            : (esPiedraIse ? obtenerMaterialPiedraIsengard(mat === trimMat) : mat));
+            : (esPiedraIse ? obtenerMaterialPiedraIsengard(mat === trimMat)
+              : (esPiedraHelm ? obtenerMaterialPiedraHelm(mat === trimMat) : mat)));
         const m = addBox(parent, w, h, d, x, y, z, useMat);
-        if (esPiedraMT || esPiedraMoria || esPiedraIse) aplicarUVMundoCaja(m, 4.0);
+        if (esPiedraMT || esPiedraMoria || esPiedraIse || esPiedraHelm) aplicarUVMundoCaja(m, 4.0);
         else if (mat === woodPlankMat || mat === darkIronMat) m.userData.skipPBR = true;
         m.castShadow = false;
         m.receiveShadow = true;
@@ -635,9 +631,10 @@ window.addEventListener("keydown", (e) => {
       const isMoria = bioma === "moria";
       const isMT = bioma === "minas_tirith";
       const isIsengard = bioma === "isengard";
+      const isHelm = bioma === "helm";
 
-      // 1-3. Cierres exteriores legacy (se omiten en Minas Tirith, Moria e Isengard: reconstruidos desde cero con crearMuroSolido)
-      if (!isMT && !isMoria && !isIsengard) {
+      // 1-3. Cierres exteriores legacy (se omiten en los biomas reconstruidos desde cero)
+      if (!isMT && !isMoria && !isIsengard && !isHelm) {
       pushCollider3D(-32, 72.5, 32, 82, 16);
       pushCollider3D(-36, 32.5, -24.0, 74, 16);
       pushCollider3D(24.0, 32.5, 36, 74, 16);
@@ -724,15 +721,15 @@ window.addEventListener("keydown", (e) => {
           }
         }
       }
-      } // fin !isMT && !isMoria && !isIsengard
-      if (isMT || isMoria || isIsengard) {
+      } // fin !isMT && !isMoria && !isIsengard && !isHelm
+      if (isMT || isMoria || isIsengard || isHelm) {
         state.roomGate1Mesh = new THREE.Group();
         state.roomGate1Mesh.visible = false;
       }
 
-      // 4. BARRERA DEL JEFE (wz = -26, centrada en x=0 en TODOS los niveles: y=4.5 en Minas Tirith, y=2.5 en Moria, y=0 en Isengard)
+      // 4. BARRERA DEL JEFE (wz = -26, centrada en x=0: y=4.5 en Minas Tirith, y=2.5 en Moria, y=3.5 en Helm, y=0 en Isengard)
       const fogGateCX = 0.0;
-      const fogGateBaseY = bioma === "minas_tirith" ? 4.5 : (bioma === "moria" ? 2.5 : (bioma === "isengard" ? 0.0 : getTerrainHeight3D(0, -26)));
+      const fogGateBaseY = bioma === "minas_tirith" ? 4.5 : (bioma === "helm" ? 3.5 : (bioma === "moria" ? 2.5 : (bioma === "isengard" ? 0.0 : getTerrainHeight3D(0, -26))));
       pushCollider3D(-78, -27.7, fogGateCX - 4.2, -24.3, 17);
       pushCollider3D(fogGateCX + 4.2, -27.7, 78, -24.3, 17);
       if (!room || !room.bossDefeated) {
@@ -823,8 +820,8 @@ window.addEventListener("keydown", (e) => {
         const isMinasTirith = bioma === "minas_tirith";
         const arenaCX = 0, arenaCZ = -51.5, arenaR = 24.2;
 
-        if (isMinasTirith || isIsengard) {
-          // Fase 17A + 22B · Minas Tirith e Isengard construyen sus propias arenas cerradas en sus bloques dedicados
+        if (isMinasTirith || isIsengard || isHelm) {
+          // Fase 17A + 22B + 22C · Minas Tirith, Isengard y Abismo de Helm construyen sus propias arenas cerradas
         } else {
           const segs = 20;
           for (let s = 0; s < segs; s++) {
@@ -861,8 +858,8 @@ window.addEventListener("keydown", (e) => {
       // Estrado rúnico central de la Arena del Jefe (centrado en x=0 en todos los niveles)
       {
         const bmx = 0;
-        const bmz = bioma === "moria" ? -48.0 : (bioma === "minas_tirith" ? -49.0 : -51.5);
-        const bmy = bioma === "minas_tirith" ? 4.5 : (bioma === "moria" ? 2.5 : getTerrainHeight3D(bmx, bmz));
+        const bmz = bioma === "moria" ? -48.0 : (bioma === "minas_tirith" || bioma === "helm" ? -50.0 : -51.5);
+        const bmy = bioma === "minas_tirith" ? 4.5 : (bioma === "helm" ? 3.5 : (bioma === "moria" ? 2.5 : (bioma === "isengard" ? 0.0 : getTerrainHeight3D(bmx, bmz))));
         state.roomBossMarkerMesh = new THREE.Group();
         state.roomBossMarkerMesh.position.set(bmx, bmy, bmz);
 
@@ -1562,105 +1559,214 @@ window.addEventListener("keydown", (e) => {
           crearLlamaYChispas3D(grupoEscenario, bx, 4.5 + 1.24, bz, 0.95);
         }
       } else if (bioma === "helm") {
-        // --- NIVEL 4: ABISMO DE HELM (Noche de tormenta, lluvia ligera, relámpagos y murallas grises con UV equilibrado) ---
-        if (wallMat.map) { wallMat.map.repeat.set(2, 2); }
-        if (trimMat.map) { trimMat.map.repeat.set(2, 2); }
-        const hornburg = new THREE.Group();
-        hornburg.position.set(0, 0, -114);
-        addBox(hornburg, 68, 22, 10, 0, 11, 0, wallMat);
-        for (let m = -30; m <= 30; m += 5) {
-          addBox(hornburg, 2.6, 3.2, 3.0, m, 23.4, 3.8, trimMat);
+        // =====================================================================
+        // FASE 22C · BORRÓN Y CUENTA NUEVA — ABISMO DE HELM (8 ZONAS, FRENTE HORIZONTAL OESTE↔ESTE + REPLIEGUE)
+        // Piedra caliza oscura húmeda de Rohan (UV mundo 4m), madera mojada PBR, noche de tormenta y lluvia:
+        //   1) Calzada de la Puerta de Cuernavilla (34m x 26m, y=0, extremo Oeste)
+        //   2) Adarve del Muro del Bajo: Tramo Oeste (46m x 14m, y=2.5)
+        //   3) Adarve del Muro del Bajo: Sector de la Brecha (40m x 14m, y=2.5, 2 bajadas macizas)
+        //   4) La Brecha y la Alcantarilla (Ala baja opcional, 32m x 28m, y=0, Berserker + Cofre Grande)
+        //   5) Patio Interior del Abismo (54m x 38m, y=0, gran patio central)
+        //   6) Cavernas Centelleantes de Aglarond (32m x 26m, y=0, techo 16m, cristales + Hoguera segura)
+        //   7) Rampa y Baluarte de Cuernavilla (16m ancho, y=0->1.75->3.5, descansillo 24m x 18m)
+        //   8) Plaza del Cuerno de Cuernavilla (48m x 48m, y=3.5, Arena de Lurtz + Torre de Cuernavilla)
+        // =====================================================================
+        const helmStoneMat = obtenerMaterialPiedraHelm(false);
+        const helmTrimMat = obtenerMaterialPiedraHelm(true);
+        const helmWoodMat = obtenerMaterialMaderaIsengard();
+        const rohanGreenMat = makeMat(0x1f4d2e, 0.76, 0.06);
+        const rohanGoldMat = makeMat(0xd4a948, 0.45, 0.35);
+        const crystalBlueMat = new THREE.MeshStandardMaterial({
+          color: 0x8cc9f5, emissive: 0x3b82c4, emissiveIntensity: 0.72, roughness: 0.22, metalness: 0.25, flatShading: true
+        });
+        const crystalAmberMat = new THREE.MeshStandardMaterial({
+          color: 0xf0be75, emissive: 0xb87228, emissiveIntensity: 0.65, roughness: 0.24, metalness: 0.22, flatShading: true
+        });
+        const culvertWaterMat = new THREE.MeshStandardMaterial({
+          color: 0x162938, roughness: 0.16, metalness: 0.25, transparent: true, opacity: 0.76, envMapIntensity: 1.3
+        });
+        const addHelm = (w, h, d, x, y, z, mat = helmStoneMat, tile = 4.0) => {
+          const m = addBox(grupoEscenario, w, h, d, x, y, z, mat);
+          if (mat === helmStoneMat || mat === helmTrimMat || mat === helmWoodMat) aplicarUVMundoCaja(m, tile);
+          else m.userData.skipPBR = true;
+          m.castShadow = false;
+          m.receiveShadow = true;
+          m.frustumCulled = false;
+          return m;
+        };
+        const addRohanBanner = (x, y, z, rotY = 0) => {
+          const grp = new THREE.Group();
+          grp.position.set(x, y, z);
+          grp.rotation.y = rotY;
+          addBox(grp, 1.3, 3.1, 0.08, 0, 0, 0, rohanGreenMat).userData.skipPBR = true;
+          addBox(grp, 0.62, 1.5, 0.10, 0, 0.1, 0.01, rohanGoldMat).userData.skipPBR = true;
+          addBox(grp, 1.5, 0.14, 0.14, 0, 1.6, 0, darkIronMat).userData.skipPBR = true;
+          grupoEscenario.add(grp);
+        };
+
+        // --- ZONA 1: CALZADA DE LA PUERTA DE CUERNAVILLA (34m x 26m: wx ∈ [-72, -38], wz ∈ [56, 82], y = 0) ---
+        addHelm(34.0, 0.40, 26.0, -55.0, -0.20, 69.0, helmStoneMat);
+        // Gran puerta de madera reforzada a la espalda (muro Oeste wx = -72.9)
+        crearMuroSolido(grupoEscenario, 1.8, 7.5, 27.6, -72.9, 3.75, 69.0, helmStoneMat, { h3D: 16 });
+        addHelm(0.45, 5.4, 8.2, -71.8, 2.7, 69.0, helmWoodMat, 3.0);
+        addHelm(0.55, 0.4, 8.4, -71.7, 1.8, 69.0, darkIronMat);
+        addHelm(0.55, 0.4, 8.4, -71.7, 3.8, 69.0, darkIronMat);
+        crearMuroSolido(grupoEscenario, 35.6, 4.6, 1.8, -55.0, 2.3, 82.9, helmStoneMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 35.6, 4.6, 1.8, -55.0, 2.3, 55.1, helmStoneMat, { h3D: 16 });
+        // Muro Este parcial dejando paso de 14m (wz ∈ [62, 76]) hacia la rampa del Adarve
+        crearMuroSolido(grupoEscenario, 1.8, 4.8, 6.6, -38.0, 2.4, 58.7, helmTrimMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 1.8, 4.8, 6.6, -38.0, 2.4, 79.3, helmTrimMat, { h3D: 16 });
+        addRohanBanner(-62.0, 3.2, 56.1, 0);
+        addRohanBanner(-46.0, 3.2, 56.1, 0);
+        crearMuroSolido(grupoEscenario, 3.6, 1.4, 1.6, -48.0, 0.7, 77.5, helmWoodMat, { h3D: 1.8 });
+
+        // Rampa ancha sólida 14m Oeste->Este (wx ∈ [-38, -30], wz ∈ [62, 76], y = 0 -> 2.5)
+        for (let i = 0; i < 10; i++) {
+          const t = (i + 0.5) / 10;
+          const sy = 2.5 * t;
+          const hBlock = Math.max(0.5, sy + 0.5);
+          const sx = -38.0 + (i + 0.5) * 0.8;
+          addHelm(0.88, hBlock, 14.0, sx, sy - hBlock * 0.5, 69.0, i % 2 === 0 ? helmStoneMat : helmTrimMat);
         }
-        addCyl(hornburg, 5.2, 6.4, 48, 0, 24, -4, wallMat, 12);
-        addCyl(hornburg, 6.0, 5.4, 4.2, 0, 49, -4, trimMat, 12);
+        crearMuroSolido(grupoEscenario, 8.8, 5.4, 1.5, -34.0, 2.5, 61.25, helmStoneMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 8.8, 5.4, 1.5, -34.0, 2.5, 76.75, helmStoneMat, { h3D: 16 });
+
+        // --- ZONAS 2 Y 3: ADARVE DEL MURO DEL BAJO (TRAMO OESTE + SECTOR BRECHA: 86m x 14m, wx ∈ [-30, 56], wz ∈ [62, 76], y = 2.5) ---
+        addHelm(86.0, 3.0, 14.0, 13.0, 2.5 - 1.5, 69.0, helmStoneMat);
+        // Muralla almenada exterior mirando al valle tormentoso (wz = 76.8)
+        crearMuroSolido(grupoEscenario, 88.0, 2.8, 1.6, 13.0, 2.5 + 1.4, 76.8, helmStoneMat, { h3D: 16 });
+        for (let mx = -28; mx <= 54; mx += 4.5) addHelm(1.8, 1.1, 1.7, mx, 2.5 + 3.2, 76.8, helmTrimMat);
+        crearMuroSolido(grupoEscenario, 1.6, 4.2, 15.6, 56.8, 2.5 + 2.1, 69.0, helmStoneMat, { h3D: 16 });
+        // Parapeto interior (wz = 61.2) con DOS aberturas amplias de 12m para bajadas: wx ∈ [18, 30] (Patio) y wx ∈ [42, 54] (Brecha)
+        crearMuroSolido(grupoEscenario, 48.0, 2.8, 1.5, -6.0, 2.5 + 1.4, 61.25, helmStoneMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 12.0, 2.8, 1.5, 36.0, 2.5 + 1.4, 61.25, helmStoneMat, { h3D: 16 });
+        // Escalas de asedio Uruk y antorchas lejanas del ejército de Isengard fuera del muro Sur (decorado sin estorbar cámara)
+        for (const lx of [-18, 4, 24, 44]) {
+          const lad = new THREE.Group();
+          lad.position.set(lx, 0, 78.8);
+          lad.rotation.x = -0.22;
+          addBox(lad, 0.16, 7.2, 0.16, -0.55, 3.4, 0, helmWoodMat).userData.skipPBR = true;
+          addBox(lad, 0.16, 7.2, 0.16, 0.55, 3.4, 0, helmWoodMat).userData.skipPBR = true;
+          grupoEscenario.add(lad);
+          const farTorch = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.45, 0.45), lavaGlowMat);
+          farTorch.position.set(lx + 4, 1.2, 92 + (Math.abs(lx) % 7));
+          farTorch.userData.skipPBR = true;
+          grupoEscenario.add(farTorch);
+        }
+
+        // Dos bajadas macizas desde el Adarve (wz 62 -> 54, y = 2.5 -> 0)
+        for (const [rxMin, rxMax] of [[18.0, 30.0], [42.0, 54.0]]) {
+          const rxC = (rxMin + rxMax) * 0.5;
+          for (let i = 0; i < 10; i++) {
+            const t = (i + 0.5) / 10;
+            const sy = 2.5 * t; // y=0 en z=54 -> y=2.5 en z=62
+            const hBlock = Math.max(0.5, sy + 0.5);
+            const sz = 54.0 + (i + 0.5) * 0.8;
+            addHelm(12.0, hBlock, 0.88, rxC, sy - hBlock * 0.5, sz, i % 2 === 0 ? helmStoneMat : helmTrimMat);
+          }
+          crearMuroSolido(grupoEscenario, 1.4, 5.2, 8.6, rxMin - 0.7, 2.4, 58.0, helmStoneMat, { h3D: 16 });
+          crearMuroSolido(grupoEscenario, 1.4, 5.2, 8.6, rxMax + 0.7, 2.4, 58.0, helmStoneMat, { h3D: 16 });
+        }
+
+        // --- ZONA 4: LA BRECHA Y LA ALCANTARILLA (Ala baja opcional: 32m x 28m, wx ∈ [40, 72], wz ∈ [26, 54], y = 0) ---
+        addHelm(32.0, 0.40, 28.0, 56.0, -0.20, 40.0, helmTrimMat);
+        // Charco de drenaje/alcantarilla en el centro de la Brecha (visual reflectante sin hundimiento)
+        const culvert = new THREE.Mesh(new THREE.PlaneGeometry(14, 12), culvertWaterMat);
+        culvert.rotation.x = -Math.PI / 2;
+        culvert.position.set(56.0, 0.03, 40.0);
+        culvert.userData.skipPBR = true;
+        grupoEscenario.add(culvert);
+        crearMuroSolido(grupoEscenario, 33.6, 5.0, 1.6, 56.0, 2.5, 25.2, helmStoneMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 1.6, 5.0, 29.6, 72.8, 2.5, 40.0, helmStoneMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 18.6, 5.0, 1.6, 63.3, 2.5, 54.8, helmStoneMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 1.6, 5.0, 8.6, 40.0, 2.5, 29.5, helmStoneMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 1.6, 5.0, 6.6, 40.0, 2.5, 51.3, helmStoneMat, { h3D: 16 });
+
+        // --- ZONA 5: PATIO INTERIOR DEL ABISMO (54m x 38m: wx ∈ [-14, 40], wz ∈ [16, 54], y = 0) ---
+        addHelm(54.0, 0.40, 38.0, 13.0, -0.20, 35.0, helmStoneMat);
+        // Cierres del Patio dejando: escalinata Adarve (wx 18..30, z=54), paso Brecha (x=40, z 34..48), arco Cavernas (x=-14, z 26..40) y Rampa Cuernavilla (wx -8..8, z=16)
+        crearMuroSolido(grupoEscenario, 32.4, 5.2, 1.6, 2.0, 2.6, 54.8, helmStoneMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 10.6, 5.2, 1.6, 35.3, 2.6, 54.8, helmStoneMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 1.6, 5.2, 11.4, 40.8, 2.6, 20.9, helmStoneMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 1.6, 5.2, 10.6, -14.8, 2.6, 20.5, helmStoneMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 1.6, 5.2, 14.6, -14.8, 2.6, 47.3, helmStoneMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 6.8, 5.2, 1.6, -11.4, 2.6, 15.2, helmStoneMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 32.8, 5.2, 1.6, 24.4, 2.6, 15.2, helmStoneMat, { h3D: 16 });
+        // Barricadas espaciadas de madera reforzada en el Patio Interior
+        for (const [bx, bz] of [[4.0, 38.0], [22.0, 42.0]]) {
+          crearMuroSolido(grupoEscenario, 3.8, 1.35, 1.4, bx, 0.68, bz, helmWoodMat, { h3D: 1.8 });
+        }
+
+        // --- ZONA 6: CAVERNAS CENTELLEANTES DE AGLAROND (32m x 26m: wx ∈ [-46, -14], wz ∈ [20, 46], y = 0, techo 16m) ---
+        addHelm(32.0, 0.40, 26.0, -30.0, -0.20, 33.0, helmTrimMat);
+        // Techo abovedado alto a y = 16m + muros rocosos cerrados (refugio subterráneo con Hoguera segura)
+        addHelm(34.0, 1.2, 28.0, -30.0, 16.4, 33.0, helmStoneMat);
+        crearMuroSolido(grupoEscenario, 33.6, 16.0, 1.8, -30.0, 8.0, 19.1, helmStoneMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 33.6, 16.0, 1.8, -30.0, 8.0, 46.9, helmStoneMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 1.8, 16.0, 28.0, -46.9, 8.0, 33.0, helmStoneMat, { h3D: 16 });
+        // Pilares naturales + vetas de cristales azul-ámbar suaves en las Cavernas Centelleantes
+        for (const [cx, cz, idx] of [[-24.0, 25.0, 0], [-24.0, 41.0, 1], [-38.0, 24.5, 2], [-38.0, 41.5, 3]]) {
+          crearMuroSolido(grupoEscenario, 2.2, 16.0, 2.2, cx, 8.0, cz, helmTrimMat, { h3D: 16 });
+          const cMat = idx % 2 === 0 ? crystalBlueMat : crystalAmberMat;
+          for (let k = 0; k < 3; k++) {
+            const sh = addLowPolyIco(grupoEscenario, 0.42, cx + (k - 1) * 0.7, 1.2 + k * 0.35, cz + (idx % 2 === 0 ? 1.3 : -1.3), cMat, idx * 17 + k, 0, 0.18, 0.55, 2.1, 0.55);
+            sh.userData.skipPBR = true;
+          }
+        }
+
+        // --- ZONA 7: RAMPA Y BALUARTE DE CUERNAVILLA (16m ancho, subida maciza y=0->1.75->3.5, descansillo 24m x 18m) ---
+        for (let i = 0; i < 12; i++) {
+          const t = (i + 0.5) / 12;
+          const sy = 1.75 * (1 - t); // y=1.75 en z=4 -> y=0 en z=16
+          const hBlock = Math.max(0.5, sy + 0.5);
+          const sz = 4.0 + (i + 0.5) * 1.0;
+          addHelm(16.0, hBlock, 1.08, 0.0, sy - hBlock * 0.5, sz, i % 2 === 0 ? helmStoneMat : helmTrimMat);
+        }
+        crearMuroSolido(grupoEscenario, 1.5, 5.2, 12.6, -8.75, 2.2, 10.0, helmStoneMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 1.5, 5.2, 12.6, 8.75, 2.2, 10.0, helmStoneMat, { h3D: 16 });
+        // Descansillo intermedio 24m x 18m (wx ∈ [-12, 12], wz ∈ [-14, 4], y = 1.75)
+        addHelm(24.0, 2.2, 18.0, 0.0, 1.75 - 1.1, -5.0, helmStoneMat);
+        crearMuroSolido(grupoEscenario, 1.5, 3.2, 18.8, -12.75, 1.75 + 1.6, -5.0, helmStoneMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 1.5, 3.2, 18.8, 12.75, 1.75 + 1.6, -5.0, helmStoneMat, { h3D: 16 });
+        for (const side of [-1, 1]) {
+          crearMuroSolido(grupoEscenario, 4.4, 3.2, 1.4, side * 10.2, 1.75 + 1.6, 4.0, helmTrimMat, { h3D: 16 });
+          crearMuroSolido(grupoEscenario, 4.4, 3.2, 1.4, side * 10.2, 1.75 + 1.6, -14.0, helmTrimMat, { h3D: 16 });
+          addRohanBanner(side * 11.8, 1.75 + 2.4, -5.0, side > 0 ? -Math.PI / 2 : Math.PI / 2);
+        }
+        // Tramo superior macizo (wx ∈ [-8, 8], wz ∈ [-26, -14], y = 1.75 -> 3.5)
+        for (let i = 0; i < 12; i++) {
+          const t = (i + 0.5) / 12;
+          const sy = 3.5 - 1.75 * t; // y=3.5 en z=-26 -> y=1.75 en z=-14
+          const hBlock = Math.max(0.5, sy + 0.5);
+          const sz = -26.0 + (i + 0.5) * 1.0;
+          addHelm(16.0, hBlock, 1.08, 0.0, sy - hBlock * 0.5, sz, i % 2 === 0 ? helmStoneMat : helmTrimMat);
+        }
+        crearMuroSolido(grupoEscenario, 1.5, 6.8, 12.6, -8.75, 3.2, -20.0, helmStoneMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 1.5, 6.8, 12.6, 8.75, 3.2, -20.0, helmStoneMat, { h3D: 16 });
+
+        // --- ZONA 8: PLAZA DEL CUERNO DE CUERNAVILLA (48m x 48m: wx ∈ [-24, 24], wz ∈ [-74, -26], y = 3.5, Arena de Lurtz) ---
+        addHelm(48.0, 3.8, 48.0, 0.0, 3.5 - 1.9, -50.0, helmStoneMat);
+        crearMuroSolido(grupoEscenario, 49.6, 3.6, 1.6, 0.0, 3.5 + 1.8, -74.8, helmStoneMat, { h3D: 18 });
+        crearMuroSolido(grupoEscenario, 1.6, 3.6, 49.6, -24.8, 3.5 + 1.8, -50.0, helmStoneMat, { h3D: 18 });
+        crearMuroSolido(grupoEscenario, 1.6, 3.6, 49.6, 24.8, 3.5 + 1.8, -50.0, helmStoneMat, { h3D: 18 });
+        crearMuroSolido(grupoEscenario, 19.6, 3.8, 1.6, -15.2, 3.5 + 1.9, -26.0, helmStoneMat, { h3D: 18 });
+        crearMuroSolido(grupoEscenario, 19.6, 3.8, 1.6, 15.2, 3.5 + 1.9, -26.0, helmStoneMat, { h3D: 18 });
+        for (const side of [-1, 1]) {
+          for (let cz = -70; cz <= -32; cz += 9.5) {
+            addHelm(1.6, 6.4, 1.6, side * 22.8, 3.5 + 3.2, cz, helmTrimMat);
+          }
+          addRohanBanner(side * 12.0, 3.5 + 2.6, -73.8, 0);
+        }
+
+        // Imponente Torre de Cuernavilla elevándose fuera del perímetro Norte (decorado lejano sin estorbar la cámara)
+        const hornburg = new THREE.Group();
+        hornburg.position.set(0, 3.5, -100);
+        addHelm(44, 18, 9, 0, 9, 0, helmStoneMat);
+        addCyl(hornburg, 5.4, 6.8, 46, 0, 23, -3, helmStoneMat, 12);
+        addCyl(hornburg, 6.2, 5.6, 4.2, 0, 47, -3, helmTrimMat, 12);
         grupoEscenario.add(hornburg);
 
-        for (const side of [-1, 1]) {
-          for (let z = -20; z <= 68; z += 6.5) {
-            const wy = getTerrainHeight3D(side * 26, z);
-            addBox(grupoEscenario, 1.8, 1.9, 2.4, side * (z > 33 ? 23.8 : 27.0), wy + 6.4, z, trimMat);
-          }
-          for (const lz of [18, -4, -17]) {
-            const lx = side * 24.6;
-            const ly = getTerrainHeight3D(lx, lz);
-            const ladder = new THREE.Group();
-            ladder.position.set(lx, ly, lz);
-            ladder.rotation.z = side * 0.24;
-            addCyl(ladder, 0.09, 0.11, 8.8, 0, 4.2, -0.45, woodPlankMat, 6);
-            addCyl(ladder, 0.09, 0.11, 8.8, 0, 4.2, 0.45, woodPlankMat, 6);
-            for (let r = 1; r <= 8; r++) {
-              addBox(ladder, 0.12, 0.10, 0.96, 0, r * 0.98, 0, woodPlankMat);
-            }
-            grupoEscenario.add(ladder);
-          }
-        }
-
-        // Fase 14A · Almenas solo en patios abiertos (sin bloque blanco sobre la Reja de las Cavernas ni el paso al Patio de Cuernavilla)
-        for (const [wx, wz, rotY] of [
-          [-13.0, 51.0, 0.1], [13.0, 51.0, -0.1],
-          [-13.5, 21.0, 0.18], [13.5, 19.0, -0.18],
-          [14.0, 2.0, -0.05]
-        ]) {
-          if (overlapsStructure3D(wx, wz, 0.9)) continue;
-          const wy = getTerrainHeight3D(wx, wz);
-          const batt = new THREE.Group();
-          batt.position.set(wx, wy, wz);
-          batt.rotation.y = rotY;
-          addBox(batt, 5.2, 2.1, 1.1, 0, 0.9, 0, wallMat);
-          addBox(batt, 1.5, 0.9, 1.2, -1.7, 2.35, 0, trimMat);
-          addBox(batt, 1.5, 0.9, 1.2, 1.7, 2.35, 0, trimMat);
-          grupoEscenario.add(batt);
-          pushCollider3D(wx - 2.6, wz - 0.75, wx + 2.6, wz + 0.75, 2.6);
-        }
-
-        for (const [tx, tz] of [[-6.5, 62], [6.5, 62], [-6.0, 20], [6.0, 12], [-6.0, -4], [6.0, -15]]) {
-          buildStandingTorch3D(tx, tz, tx + tz, 0xff9e44);
-        }
-
-        // FASE 10A · ABISMO DE HELM (5 ZONAS CON VERTICALIDAD, TÚNEL DE LA POTERNA, ADARVE ELEVADO Y ATAJO)
-        // Zona 2: Túnel de la Poterna (roca húmeda + vigas de madera + desvío lateral Oeste con cofre)
-        crearPasadizo3D(grupoEscenario, pushCollider3D, {
-          x1: 0, z1: 34.5, x2: 0, z2: 49.5, ancho: 8.2, alto: 5.4,
-          yBase: 0.25, yFin: 0.25, matMuro: wallMat, matTecho: darkCliffMat, matViga: woodPlankMat,
-          conTecho: true, conAntorchas: true, abrirLado: { side: -1, fromT: 0.25, toT: 0.72 }
-        });
-        crearPasadizo3D(grupoEscenario, pushCollider3D, {
-          x1: -17.5, z1: 42.0, x2: -4.1, z2: 42.0, ancho: 7.4, alto: 5.0,
-          yBase: 0.25, yFin: 0.25, matMuro: wallMat, matTecho: darkCliffMat, matViga: woodPlankMat,
-          conTecho: true, conAntorchas: true
-        });
-        addBox(grupoEscenario, 1.4, 5.6, 8.8, -18.0, 2.8, 42.0, darkCliffMat).userData.sinRelieveOrganico = true;
-        pushCollider3D(-19.0, 37.6, -17.2, 46.4, 6.0);
-
-        // Zona 3: Adarve del Muro (torreón/adarve Oeste y=2.4 + pasarela central y=1.6 con rampas Sur y Este)
-        addBox(grupoEscenario, 10.5, 2.6, 16.0, -16.25, 2.4 - 1.3, 12.0, wallMat).userData.sinRelieveOrganico = true;
-        addBox(grupoEscenario, 17.0, 1.8, 9.0, -2.5, 1.6 - 0.9, 12.5, trimMat).userData.sinRelieveOrganico = true;
-        for (let st = 0; st < 8; st++) {
-          const sy = 0.25 + (2.15 * (st + 0.5)) / 8;
-          const sz = 27.5 - (st + 0.5) * (7.5 / 8);
-          addBox(grupoEscenario, 6.5, sy + 0.2, 1.0, -16.25, sy * 0.5, sz, trimMat).userData.sinRelieveOrganico = true;
-        }
-        for (let st = 0; st < 7; st++) {
-          const sy = 1.6 - (1.35 * (st + 0.5)) / 7;
-          const sx = 6.0 + (st + 0.5) * (6.5 / 7);
-          addBox(grupoEscenario, 1.0, sy + 0.2, 7.0, sx, sy * 0.5, 12.5, trimMat).userData.sinRelieveOrganico = true;
-        }
-
-        // Zona 4: Pasaje de las Cavernas Centelleantes (corredor en L + mamparos de cierre dejando el atajo Oeste en wx = -14.8, wz = -14)
-        crearPasadizo3D(grupoEscenario, pushCollider3D, {
-          x1: 0, z1: -24.0, x2: 0, z2: 1.5, ancho: 7.8, alto: 5.4,
-          yBase: 0.25, yFin: 0.25, matMuro: wallMat, matTecho: darkCliffMat, matViga: woodPlankMat,
-          conTecho: true, conAntorchas: true, abrirLado: { side: 1, fromT: 0.26, toT: 0.68 }
-        });
-        crearPasadizo3D(grupoEscenario, pushCollider3D, {
-          x1: 3.9, z1: -11.5, x2: 16.5, z2: -11.5, ancho: 7.2, alto: 5.0,
-          yBase: 0.25, yFin: 0.25, matMuro: wallMat, matTecho: darkCliffMat, matViga: woodPlankMat,
-          conTecho: true, conAntorchas: true
-        });
-        addBox(grupoEscenario, 1.4, 5.4, 8.8, 17.0, 2.7, -11.5, darkCliffMat).userData.sinRelieveOrganico = true;
-        pushCollider3D(16.2, -16.0, 18.0, -7.0, 6.0);
-        // Fase 17A · Purgados los mamparos y reja de atajo de Helm en wz = -14: paso limpio y abierto hacia Cuernavilla
-
+        // Lluvia nocturna diagonal de tormenta
         const rainDrops = 420;
         const rainPos = new Float32Array(rainDrops * 6);
         for (let i = 0; i < rainDrops; i++) {

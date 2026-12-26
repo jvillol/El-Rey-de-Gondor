@@ -644,6 +644,29 @@ export function obtenerMaterialBarroIsengard() {
   return mat;
 }
 
+// Fase 22C · Materiales PBR compartidos del Abismo de Helm (piedra caliza oscura húmeda de Rohan + madera mojada)
+let _helmStoneMat = null;
+let _helmTrimMat = null;
+export function obtenerMaterialPiedraHelm(esTrim = false) {
+  if (esTrim && _helmTrimMat) return _helmTrimMat;
+  if (!esTrim && _helmStoneMat) return _helmStoneMat;
+  const { map, bumpMap, roughnessMap } = obtenerTexturasPiedraProcedural("helm", 1, 1);
+  const mat = new THREE.MeshStandardMaterial({
+    color: esTrim ? 0x8f9db3 : 0x707e94,
+    map,
+    bumpMap,
+    bumpScale: 0.25,
+    roughnessMap,
+    roughness: 0.62,
+    metalness: 0.14,
+    envMapIntensity: 1.05
+  });
+  marcarActivoCompartido(mat);
+  if (esTrim) _helmTrimMat = mat;
+  else _helmStoneMat = mat;
+  return mat;
+}
+
 // Calcula UVs por cara de cualquier BoxGeometry en escala real (tileSize = 4m) para que muros largos, escaleras y suelos nunca se estiren
 export function aplicarUVMundoCaja(mesh, tileSize = 4.0) {
   if (!mesh || !mesh.geometry) return mesh;
@@ -1011,9 +1034,9 @@ export function aplicarMaterialesPBRAlEscenario(bioma, grupoEsc) {
     if (geoType === "PlaneGeometry") {
       n.frustumCulled = false;
       if (m.vertexColors) {
-        // Suelo principal subdividido: en Minas Tirith, Moria e Isengard permanece 100% plano (sin montículos)
+        // Suelo principal subdividido: en Minas Tirith, Moria, Isengard y Helm permanece 100% plano (sin montículos)
         n.material = matSuelo;
-        if (bioma !== "minas_tirith" && bioma !== "moria" && bioma !== "isengard" && !n.userData._relieveAplicado) {
+        if (bioma !== "minas_tirith" && bioma !== "moria" && bioma !== "isengard" && bioma !== "helm" && !n.userData._relieveAplicado) {
           n.userData._relieveAplicado = true;
           aplicarRelieveOrganicoMalla(n, 0.05, 0.34, "suelo", true);
         }
