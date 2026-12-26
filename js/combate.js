@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { CONFIG, NIVELES, LEVELS, ARQUETIPOS, COMBATE_SOULS, obtenerArquetipo, obtenerRangoPerfecto } from "./datos.js";
+import { CONFIG, NIVELES, LEVELS, ARQUETIPOS, COMBATE_SOULS, obtenerArquetipo, obtenerRangoPerfecto, ZONAS_NIVEL, CARTEL_JEFE_DERROTADO } from "./datos.js";
 import {
   disposeObjeto3D, iniciarMuerteEnemigo, liberarInstanciaAnimada,
   equiparArquetipoEnemigo, establecerActivacionEnemigo, establecerDestelloArma,
@@ -25,9 +25,9 @@ import {
   spawnBossDeathAshAndLight, spawnBossExpandingShockwave, spawnBossAoE, createProjectileMesh
 } from "./pools.js";
 import { actualizarVisualPuertaSala3 } from "./biomas.js";
-import { spawnSala2Enemies, setCompanion, advanceToNextLevel, enterRoom } from "./niveles.js";
+import { spawnSala2Enemies, setCompanion, advanceToNextLevel, enterRoom, revivirEnemigosMenoresNivel } from "./niveles.js";
 import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } from "./controles.js";
-import { resolverColisionesSolidasConProps, obtenerAlturaSuelo2D } from "./colisiones.js";
+import { resolverColisionesSolidasConProps, obtenerAlturaSuelo2D, desactivarColisionAtajo } from "./colisiones.js";
 import { activarZoomRemate } from "./camara.js";
 import { activarEstelaAnduril, dispararChispasMetalicas3D } from "./render3d.js";
 import {
@@ -92,6 +92,91 @@ export function detonarExplosivo(room, idx) {
   if (Math.hypot(aragorn.x - exp.x, aragorn.y - exp.y) < 35) {
     damageAragorn(14, null);
   }
+}
+
+// Fase 9D · Hoguera con riesgo/recompensa (100% vida/estamina/frascos, checkpoint, banner cálido + revive enemigos menores)
+export function descansarEnHoguera(room = getCurrentRoom()) {
+  if (!room || room.fogGateCrossed) return false;
+  const nearMid = Boolean(room.midGracePos && Math.hypot(aragorn.x - room.midGracePos.x, aragorn.y - room.midGracePos.y) < 105);
+  const nearStart = Boolean(room.shrinePos && Math.hypot(aragorn.x - room.shrinePos.x, aragorn.y - room.shrinePos.y) < 98);
+  if (!nearMid && !nearStart) return false;
+
+  const pos = nearMid ? room.midGracePos : room.shrinePos;
+  const primeraVez = nearMid ? !room.midGraceActivated : !room.shrineUsed;
+  if (nearMid) {
+    room.midGraceActivated = true;
+    if (room.midGraceRingMesh && room.midGraceRingMesh.material) {
+      room.midGraceRingMesh.material.color.setHex(0x80ffdb);
+      room.midGraceRingMesh.material.opacity = 0.88;
+    }
+  } else {
+    room.shrineUsed = true;
+  }
+
+  // Recompensa: recarga al 100% vida, estamina, frascos de Athelas/Miruvor y compañero
+  aragorn.hp = aragorn.maxHp;
+  aragorn.stamina = aragorn.maxStamina;
+  aragorn.flasks = aragorn.maxFlasks;
+  aragorn.arrows = Math.max(aragorn.arrows, CONFIG.startingArrows);
+  if (state.companion) state.companion.hp = state.companion.maxHp;
+  state.checkpoint = { levelIndex: state.currentLevelIndex, x: pos.x, y: pos.y };
+
+  // Riesgo Dark Souls: revive enemigos menores de salas no-jefe respetando jefes caídos y atajos abiertos
+  const revividos = revivirEnemigosMenoresNivel(room);
+
+  const gy = obtenerAlturaSuelo2D(pos.x, pos.y, aragorn.z, room);
+  spawnWaterOrAirRing(pos.x, pos.y, gy + 0.14, 0xffc857, 4.2);
+  spawnParticles(pos.x, pos.y, 28, ["#ffd966", "#ff9e2c", "#fff3bf", "#ffffff"]);
+  state.bonfireBannerText = primeraVez ? "HOGUERA ENCENDIDA" : "DESCANSANDO EN LA HOGUERA";
+  state.bonfireBannerSub = revividos > 0
+    ? "Vida, estamina y frascos restaurados · Los enemigos menores han regresado"
+    : "Punto de reaparición guardado · Vida, estamina y frascos al 100%";
+  state.bonfireBannerMax = 3.0;
+  state.bonfireBannerTimer = 3.0;
+  state.bonfireFlashTimer = 0.75;
+  addFloatingText(aragorn.x, aragorn.y, primeraVez ? "✦ HOGUERA ENCENDIDA ✦" : "✦ Vida y Frascos al 100% ✦", "#ffd966", 16);
+  return true;
+}
+
+// Fase 9D · Interacción con atajos desbloqueables (room.shortcuts) al pulsar E
+export function intentarInteractuarAtajo(room = getCurrentRoom()) {
+  if (!room || !room.shortcuts || room.shortcuts.length === 0) return false;
+  const hz = to3DZ(aragorn.y);
+  for (const sc of room.shortcuts) {
+    if (sc.opened) continue;
+    if (Math.hypot(aragorn.x - sc.x, aragorn.y - sc.y) > 102) continue;
+    const enLadoDesbloqueable = sc.unlockSide === "south" ? (hz > sc.wz) : (hz < sc.wz);
+    if (!enLadoDesbloqueable) {
+      addFloatingText(aragorn.x, aragorn.y, "No se abre desde este lado", "#ffd166", 15);
+      showBanner("No se abre desde este lado", "Busca la palanca rodeando los pasadizos", 2.2);
+      return true;
+    }
+    sc.opened = true;
+    sc.openProgress = 0.01;
+    desactivarColisionAtajo(room, sc.colliderTag);
+    if (sc.leverMesh) sc.leverMesh.rotation.x = -0.65;
+    const gy = obtenerAlturaSuelo2D(sc.x, sc.y, aragorn.z, room);
+    spawnWaterOrAirRing(sc.x, sc.y, gy + 0.15, 0x63e6be, 3.4);
+    spawnParticles(sc.x, sc.y, 20, ["#63e6be", "#ffd966", "#ffffff"]);
+    triggerShake(5);
+    addFloatingText(sc.x, sc.y, "¡ATAJO DESBLOQUEADO!", "#63e6be", 16);
+    showBanner("ATAJO DESBLOQUEADO", `${sc.label || "Reja"} abierta de forma permanente`, 2.6);
+    return true;
+  }
+  return false;
+}
+
+// Captura tecla E antes que controles.js únicamente para hogueras (riesgo/recompensa) y atajos
+if (typeof window !== "undefined" && !window.__reyGondorFase9DListener) {
+  window.__reyGondorFase9DListener = true;
+  window.addEventListener("keydown", (e) => {
+    if (e.code !== "KeyE" || e.repeat || state.gameState !== "playing") return;
+    const room = getCurrentRoom();
+    if (!room) return;
+    if (intentarInteractuarAtajo(room) || descansarEnHoguera(room)) {
+      e.stopImmediatePropagation();
+    }
+  }, true);
 }
 
     export function grantXp(amount) {
@@ -241,8 +326,9 @@ export function detonarExplosivo(room, idx) {
         if (orc.isBoss) {
           spawnBossDeathAshAndLight(orc.x, orc.y);
           playSoulsVictoryChord();
-          state.victoryBannerText = "ENEMIGO ABATIDO";
-          state.victoryBannerTimer = 4.4;
+          state.victoryBannerText = CARTEL_JEFE_DERROTADO[orc.role] || `${(orc.name || "JEFE").toUpperCase()} DERROTADO`;
+          state.victoryBannerMax = 3.5;
+          state.victoryBannerTimer = 3.5;
           triggerShake(11);
         } else {
           spawnParticles(orc.x, orc.y, 14, ["#6e7f59", "#3d423a", "#a34839"]);
@@ -474,6 +560,39 @@ export function detonarExplosivo(room, idx) {
       if (aragorn.dashCooldownTimer > 0) aragorn.dashCooldownTimer = Math.max(0, aragorn.dashCooldownTimer - dt);
       if (aragorn.isChargingBow) aragorn.bowCharge = Math.min(getBowMaxCharge(), aragorn.bowCharge + dt);
       if (state.victoryBannerTimer > 0) state.victoryBannerTimer = Math.max(0, state.victoryBannerTimer - dt);
+      if (state.zoneBannerTimer > 0) state.zoneBannerTimer = Math.max(0, state.zoneBannerTimer - dt);
+      if (state.bonfireBannerTimer > 0) state.bonfireBannerTimer = Math.max(0, state.bonfireBannerTimer - dt);
+      if (state.bonfireFlashTimer > 0) state.bonfireFlashTimer = Math.max(0, state.bonfireFlashTimer - dt);
+
+      // Fase 9D · Cartel cinematográfico al entrar por primera vez a una zona con nombre + animación de rejas de atajo abiertas
+      if (room && state.gameState === "playing" && !state.nivelCargandoGPU) {
+        const zonas = ZONAS_NIVEL[state.activeBiomeType];
+        if (zonas) {
+          const wzNow = to3DZ(aragorn.y);
+          for (let zi = 0; zi < zonas.length; zi++) {
+            const z = zonas[zi];
+            if (wzNow > z.minZ && wzNow <= z.maxZ) {
+              if (!room.visitedZones) room.visitedZones = {};
+              if (!room.visitedZones[z.id]) {
+                room.visitedZones[z.id] = true;
+                state.zoneBannerText = z.nombre;
+                state.zoneBannerMax = 2.8;
+                state.zoneBannerTimer = 2.8;
+              }
+              break;
+            }
+          }
+        }
+        if (room.shortcuts) {
+          for (const sc of room.shortcuts) {
+            if (sc.opened && sc.gateMesh && sc.openProgress < 1) {
+              sc.openProgress = Math.min(1, sc.openProgress + dt * 1.15);
+              const ease = 1 - Math.pow(1 - sc.openProgress, 2);
+              sc.gateMesh.position.y = (sc.baseGateY || 0) + ease * (sc.height - 0.8);
+            }
+          }
+        }
+      }
       if (room && room.portalDelay > 0) room.portalDelay = Math.max(0, room.portalDelay - dt);
       if (state.finalVictoryTimer > 0) {
         state.finalVictoryTimer = Math.max(0, state.finalVictoryTimer - dt);

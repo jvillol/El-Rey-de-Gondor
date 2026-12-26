@@ -800,6 +800,33 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
           { x: to2DX(esMinasTirith ? 2.0 : 4.2), y: to2DY(esMinasTirith ? 4.0 : 15.0), y3D: esMinasTirith ? 2.2 : undefined, exploded: false, mesh: null },
           { x: to2DX(esMinasTirith ? 29.0 : -1.5), y: to2DY(esMinasTirith ? -12.0 : -13.0), y3D: esMinasTirith ? 4.5 : undefined, exploded: false, mesh: null }
         ],
+        // Fase 9D · Zonas visitadas (cartel cinematográfico) y atajos desbloqueables estilo Dark Souls
+        visitedZones: {},
+        shortcuts: esMoria ? [
+          {
+            id: "moria_atajo_galeria",
+            label: "Reja de la Galería",
+            wx: 14.8, wz: -14.0,
+            x: to2DX(14.8), y: to2DY(-14.0),
+            width: 5.4, height: 5.8,
+            unlockSide: "north",
+            opened: false, openProgress: 0,
+            colliderTag: "shortcut_moria_1",
+            gateMesh: null, leverMesh: null
+          }
+        ] : (esIsengard ? [
+          {
+            id: "isengard_atajo_trinchera",
+            label: "Portón de la Trinchera",
+            wx: -14.8, wz: -14.0,
+            x: to2DX(-14.8), y: to2DY(-14.0),
+            width: 5.4, height: 5.6,
+            unlockSide: "north",
+            opened: false, openProgress: 0,
+            colliderTag: "shortcut_isengard_1",
+            gateMesh: null, leverMesh: null
+          }
+        ] : []),
         orcs: [], pickups: [],
         // Progresión por salas cerradas (con 5 zonas conectadas en Moria e Isengard y 3 alturas en Minas Tirith)
         currentStage: 1,
@@ -996,7 +1023,7 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
       aragorn.swordTimer = 0;
       aragorn.x = cp.x;
       aragorn.y = cp.y;
-      const cpH = Math.max(WATER_Y - 0.16, getTerrainHeight2D(cp.x, cp.y));
+      const cpH = obtenerAlturaSuelo(to3DX(cp.x), to3DZ(cp.y), 6.0, room);
       aragorn.z = cpH;
       aragorn.groundZ = cpH;
       aragorn.vz = 0;
@@ -1034,6 +1061,41 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
       }
       state.roomTransitionAlpha = 0.65;
       showBanner("RENACIDO EN LA GRACIA", "Reapareces en tu último Punto de Gracia con Vida y Athelas al máximo", 2.8);
+    }
+
+    // Fase 9D · Riesgo Dark Souls al descansar en hoguera: revive enemigos menores de salas no-jefe
+    // manteniendo intactos los jefes ya caídos y los atajos ya desbloqueados.
+    export function revivirEnemigosMenoresNivel(room = getCurrentRoom()) {
+      if (!room) return 0;
+      const levelData = getCurrentLevel();
+      const yaEstabaSala2 = Boolean(room.room2Spawned);
+
+      // Elimina los enemigos menores restantes (no-jefe) para reponer limpiamente las patrullas completas
+      for (let i = room.orcs.length - 1; i >= 0; i--) {
+        const o = room.orcs[i];
+        if (!o.isBoss && o.roomStage !== 3) {
+          if (state.lockedTarget === o) state.lockedTarget = null;
+          if (o.mesh) {
+            entityGroup.remove(o.mesh);
+            disposeObjeto3D(o.mesh);
+          }
+          room.orcs.splice(i, 1);
+        }
+      }
+
+      const antes = room.orcs.length;
+      spawnSala1Enemies(room, levelData);
+      for (const o of room.orcs) {
+        if (!o.mesh && !o.isBoss) {
+          resolveObstacles(o, room);
+          instanciarEnemigo3D(o);
+        }
+      }
+      if (yaEstabaSala2) {
+        room.room2Spawned = false;
+        spawnSala2Enemies(room, levelData);
+      }
+      return Math.max(0, room.orcs.length - antes);
     }
 
     export function resetGame() {

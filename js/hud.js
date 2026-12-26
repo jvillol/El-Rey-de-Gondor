@@ -70,10 +70,20 @@ import {
         ctx.stroke();
       }
 
-      // Punto de Gracia en Zona 1
+      // Punto de Gracia en Zona 1 + Hoguera intermedia + Atajos desbloqueables
       if (room.shrinePos) {
         ctx.fillStyle = "#ffe066";
         ctx.beginPath(); ctx.arc(mx(room.shrinePos.x), my(room.shrinePos.y), 4.2, 0, Math.PI * 2); ctx.fill();
+      }
+      if (room.midGracePos) {
+        ctx.fillStyle = room.midGraceActivated ? "#80ffdb" : "#ff9e2c";
+        ctx.beginPath(); ctx.arc(mx(room.midGracePos.x), my(room.midGracePos.y), 4.0, 0, Math.PI * 2); ctx.fill();
+      }
+      if (room.shortcuts) {
+        for (const sc of room.shortcuts) {
+          ctx.fillStyle = sc.opened ? "#63e6be" : "#ff922b";
+          ctx.fillRect(mx(sc.x) - 3.5, my(sc.y) - 2, 7, 4);
+        }
       }
       // Marcador central de la Arena del Jefe en Zona 3
       if (room.bossMarkerPos && room.orcs.every((o) => !o.isBoss)) {
@@ -558,13 +568,28 @@ import {
         ctx.restore();
       }
 
-      // AVISOS CONTEXTUALES DISCRETOS ESTILO DARK SOULS (Puerta de Niebla, Barreras selladas, Punto de Gracia y Nueva Gracia de Victoria)
+      // AVISOS CONTEXTUALES DISCRETOS ESTILO DARK SOULS (Puerta de Niebla, Atajos, Barreras selladas, Punto de Gracia y Nueva Gracia de Victoria)
       if (state.gameState === "playing") {
         let promptText = null;
+        let nearShortcutPrompt = null;
+        if (room.shortcuts && room.shortcuts.length > 0) {
+          const hzP = to3DZ(aragorn.y);
+          for (const sc of room.shortcuts) {
+            if (!sc.opened && Math.hypot(aragorn.x - sc.x, aragorn.y - sc.y) <= 102) {
+              const canUnlock = sc.unlockSide === "south" ? (hzP > sc.wz) : (hzP < sc.wz);
+              nearShortcutPrompt = canUnlock
+                ? `Tirar de la palanca · Abrir atajo (${sc.label || "Reja"}) [E]`
+                : `Examinar ${sc.label || "reja"} [E]`;
+              break;
+            }
+          }
+        }
         if (room.portalActive && room.portalDelay <= 0 && Math.hypot(aragorn.x - room.portalPos.x, aragorn.y - room.portalPos.y) < 92) {
           promptText = state.currentLevelIndex + 1 < NIVELES.length
             ? "Tocar la Gracia y avanzar al siguiente nivel [E / Botón A]"
             : "Tocar la Gracia de la Victoria [E / Botón A]";
+        } else if (nearShortcutPrompt) {
+          promptText = nearShortcutPrompt;
         } else if (isNearFogGate(room)) {
           promptText = "Atravesar la niebla [E / Botón A]";
         } else if (isNearLockedRoom1Gate(room)) {
@@ -574,7 +599,7 @@ import {
           const rem2 = room.orcs.filter((o) => o.roomStage === 2 && o.hp > 0).length;
           promptText = `Puerta de Niebla sellada · Despeja la Sala 2 (${rem2})`;
         } else if (isNearGrace(room)) {
-          promptText = "Descansar en la Gracia [E / Botón A / Y]";
+          promptText = "Descansar en la Hoguera (revive enemigos menores) [E]";
         }
         if (promptText) {
           ctx.save();
@@ -781,11 +806,88 @@ import {
         state.bossUiLastBossRef = null;
       }
 
-      // VICTORIA ESTILO SOULS: gran cartel central elegante con letras doradas ("ENEMIGO ABATIDO")
+      // FASE 9D · Destello cálido de hoguera + Banner cinematográfico ("HOGUERA ENCENDIDA" / "DESCANSANDO EN LA HOGUERA")
+      if (state.bonfireFlashTimer > 0) {
+        const fAlpha = Math.min(0.38, (state.bonfireFlashTimer / 0.75) * 0.38);
+        ctx.save();
+        const radG = ctx.createRadialGradient(CONFIG.width / 2, CONFIG.height / 2, CONFIG.height * 0.15, CONFIG.width / 2, CONFIG.height / 2, CONFIG.width * 0.65);
+        radG.addColorStop(0, `rgba(255, 210, 110, ${fAlpha * 0.35})`);
+        radG.addColorStop(1, `rgba(255, 130, 35, ${fAlpha})`);
+        ctx.fillStyle = radG;
+        ctx.fillRect(0, 0, CONFIG.width, CONFIG.height);
+        ctx.restore();
+      }
+      if (state.bonfireBannerTimer > 0) {
+        const maxB = state.bonfireBannerMax || 3.0;
+        const fadeIn = Math.min(1, Math.max(0, (maxB - state.bonfireBannerTimer) * 2.8));
+        const fadeOut = Math.min(1, Math.max(0, state.bonfireBannerTimer * 1.4));
+        const alpha = Math.min(fadeIn, fadeOut);
+        const cy = CONFIG.height * 0.38;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        const bandG = ctx.createLinearGradient(0, cy - 48, 0, cy + 48);
+        bandG.addColorStop(0, "rgba(0, 0, 0, 0)");
+        bandG.addColorStop(0.25, "rgba(18, 10, 4, 0.78)");
+        bandG.addColorStop(0.75, "rgba(18, 10, 4, 0.78)");
+        bandG.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.fillStyle = bandG;
+        ctx.fillRect(0, cy - 48, CONFIG.width, 96);
+
+        const lineG = ctx.createLinearGradient(CONFIG.width * 0.22, 0, CONFIG.width * 0.78, 0);
+        lineG.addColorStop(0, "rgba(255, 195, 90, 0)");
+        lineG.addColorStop(0.5, "rgba(255, 205, 105, 0.75)");
+        lineG.addColorStop(1, "rgba(255, 195, 90, 0)");
+        ctx.fillStyle = lineG;
+        ctx.fillRect(CONFIG.width * 0.22, cy - 26, CONFIG.width * 0.56, 1.2);
+        ctx.fillRect(CONFIG.width * 0.22, cy + 28, CONFIG.width * 0.56, 1.2);
+
+        ctx.textAlign = "center";
+        ctx.font = "600 32px Georgia, 'Times New Roman', serif";
+        ctx.shadowColor = "rgba(255, 145, 35, 0.85)";
+        ctx.shadowBlur = 18;
+        ctx.fillStyle = "#ffe29a";
+        ctx.fillText((state.bonfireBannerText || "HOGUERA ENCENDIDA").split("").join(" "), CONFIG.width / 2, cy + 7);
+        ctx.shadowBlur = 0;
+        if (state.bonfireBannerSub) {
+          ctx.font = "500 12.5px Georgia, 'Segoe UI', serif";
+          ctx.fillStyle = "#e8d8bc";
+          ctx.fillText(state.bonfireBannerSub, CONFIG.width / 2, cy + 23);
+        }
+        ctx.restore();
+      }
+
+      // FASE 9D · Cartel cinematográfico de entrada a zona (centrado arriba-medio, tipografía serif + línea fina, ~2.8s)
+      if (state.zoneBannerTimer > 0 && !(state.victoryBannerTimer > 0) && !(state.bonfireBannerTimer > 0)) {
+        const maxZ = state.zoneBannerMax || 2.8;
+        const fadeIn = Math.min(1, Math.max(0, (maxZ - state.zoneBannerTimer) * 2.2));
+        const fadeOut = Math.min(1, Math.max(0, state.zoneBannerTimer * 1.45));
+        const alpha = Math.min(fadeIn, fadeOut);
+        const zy = CONFIG.height * 0.21;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.textAlign = "center";
+        ctx.font = "600 28px Georgia, 'Times New Roman', serif";
+        const zTxt = state.zoneBannerText || "";
+        const zW = Math.min(CONFIG.width * 0.62, Math.max(260, ctx.measureText(zTxt).width + 90));
+        ctx.shadowColor = "rgba(0, 0, 0, 0.92)";
+        ctx.shadowBlur = 12;
+        ctx.fillStyle = "#f2e6cc";
+        ctx.fillText(zTxt, CONFIG.width / 2, zy);
+        ctx.shadowBlur = 0;
+        const zLine = ctx.createLinearGradient(CONFIG.width / 2 - zW / 2, 0, CONFIG.width / 2 + zW / 2, 0);
+        zLine.addColorStop(0, "rgba(226, 207, 162, 0)");
+        zLine.addColorStop(0.5, "rgba(226, 207, 162, 0.78)");
+        zLine.addColorStop(1, "rgba(226, 207, 162, 0)");
+        ctx.fillStyle = zLine;
+        ctx.fillRect(CONFIG.width / 2 - zW / 2, zy + 10, zW, 1.3);
+        ctx.restore();
+      }
+
+      // VICTORIA ESTILO SOULS: gran cartel central elegante con letras doradas ("BALROG DERROTADO", etc. durante 3.5s)
       if (state.victoryBannerTimer > 0) {
-        const maxDur = 4.4;
+        const maxDur = state.victoryBannerMax || 3.5;
         const fadeIn = Math.min(1, Math.max(0, (maxDur - state.victoryBannerTimer) * 2.4));
-        const fadeOut = Math.min(1, Math.max(0, state.victoryBannerTimer * 1.15));
+        const fadeOut = Math.min(1, Math.max(0, state.victoryBannerTimer * 1.25));
         const alpha = Math.min(fadeIn, fadeOut);
         const cy = CONFIG.height * 0.40;
         const bandH = 114;
@@ -804,22 +906,24 @@ import {
         ctx.fillRect(0, cy - bandH / 2, CONFIG.width, bandH);
 
         // Líneas doradas ornamentales horizontales estilo Dark Souls / Elden Ring
-        const lineGrad = ctx.createLinearGradient(CONFIG.width * 0.18, 0, CONFIG.width * 0.82, 0);
+        const lineGrad = ctx.createLinearGradient(CONFIG.width * 0.14, 0, CONFIG.width * 0.86, 0);
         lineGrad.addColorStop(0, "rgba(232, 199, 102, 0)");
         lineGrad.addColorStop(0.5, "rgba(242, 210, 120, 0.68)");
         lineGrad.addColorStop(1, "rgba(232, 199, 102, 0)");
         ctx.fillStyle = lineGrad;
-        ctx.fillRect(CONFIG.width * 0.18, cy - 34, CONFIG.width * 0.64, 1.2);
-        ctx.fillRect(CONFIG.width * 0.18, cy + 32, CONFIG.width * 0.64, 1.2);
+        ctx.fillRect(CONFIG.width * 0.14, cy - 34, CONFIG.width * 0.72, 1.2);
+        ctx.fillRect(CONFIG.width * 0.14, cy + 32, CONFIG.width * 0.72, 1.2);
 
-        // Tipografía serif dorada grande con resplandor cálido
-        const displayStr = (state.victoryBannerText || "ENEMIGO ABATIDO").split("").join(" ");
+        // Tipografía serif dorada grande con resplandor cálido (autoajustada al ancho para nombres largos de Jefe)
+        const rawTitle = state.victoryBannerText || "ENEMIGO ABATIDO";
+        const displayStr = rawTitle.length > 22 ? rawTitle : rawTitle.split("").join(" ");
+        const fontSize = rawTitle.length > 24 ? 34 : 42;
         ctx.textAlign = "center";
-        ctx.font = "600 44px Georgia, 'Times New Roman', serif";
+        ctx.font = `600 ${fontSize}px Georgia, 'Times New Roman', serif`;
         ctx.shadowColor = "rgba(255, 196, 77, 0.78)";
         ctx.shadowBlur = 22;
         ctx.fillStyle = "rgba(255, 215, 115, 0.35)";
-        ctx.fillText(displayStr, CONFIG.width / 2, cy + 14);
+        ctx.fillText(displayStr, CONFIG.width / 2, cy + 13);
 
         ctx.shadowBlur = 10;
         const goldGrad = ctx.createLinearGradient(0, cy - 22, 0, cy + 20);
@@ -827,7 +931,7 @@ import {
         goldGrad.addColorStop(0.5, "#e7c160");
         goldGrad.addColorStop(1, "#b3872e");
         ctx.fillStyle = goldGrad;
-        ctx.fillText(displayStr, CONFIG.width / 2, cy + 14);
+        ctx.fillText(displayStr, CONFIG.width / 2, cy + 13);
         ctx.restore();
       }
 

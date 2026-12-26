@@ -568,6 +568,48 @@
       }
     };
 
+    // Fase 9D · Carteles cinematográficos de zona (Dark Souls) y títulos de derrota de Jefes
+    export const ZONAS_NIVEL = {
+      moria: [
+        { id: "vestibulo", nombre: "Vestíbulo de las Puertas", minZ: 51, maxZ: 999 },
+        { id: "pasadizo",  nombre: "Pasadizo de las Minas",    minZ: 32, maxZ: 51 },
+        { id: "pilares",   nombre: "Sala de los Pilares",      minZ: 2,  maxZ: 32 },
+        { id: "galeria",   nombre: "Galería de los Enanos",    minZ: -26, maxZ: 2 },
+        { id: "camara",    nombre: "Cámara de Mazarbul",       minZ: -999, maxZ: -26 }
+      ],
+      isengard: [
+        { id: "anillo",    nombre: "Anillo Exterior de Isengard", minZ: 50, maxZ: 999 },
+        { id: "forjas",    nombre: "Pasadizo de las Forjas",      minZ: 32, maxZ: 50 },
+        { id: "foso",      nombre: "Foso de Guerra",              minZ: 2,  maxZ: 32 },
+        { id: "trinchera", nombre: "Trinchera de Orthanc",        minZ: -26, maxZ: 2 },
+        { id: "orthanc",   nombre: "Torre de Orthanc",            minZ: -999, maxZ: -26 }
+      ],
+      minas_tirith: [
+        { id: "puerta_baja", nombre: "Puerta Baja de Gondor",          minZ: 32, maxZ: 999 },
+        { id: "escalinata",  nombre: "Escalinata de la Ciudad Blanca", minZ: -26, maxZ: 32 },
+        { id: "ciudadela",   nombre: "Plaza del Árbol Blanco",         minZ: -999, maxZ: -26 }
+      ],
+      helm: [
+        { id: "calzada",   nombre: "Calzada de Cuernavilla", minZ: 32, maxZ: 999 },
+        { id: "muro",      nombre: "Muro del Bajo",          minZ: -26, maxZ: 32 },
+        { id: "fortaleza", nombre: "Patio de Cuernavilla",   minZ: -999, maxZ: -26 }
+      ],
+      mordor: [
+        { id: "puerta_negra", nombre: "Llanura de Gorgoroth", minZ: 32, maxZ: 999 },
+        { id: "sendero",      nombre: "Sendero de Ceniza",    minZ: -26, maxZ: 32 },
+        { id: "barad_dur",    nombre: "Umbral de Barad-dûr",  minZ: -999, maxZ: -26 }
+      ]
+    };
+
+    export const CARTEL_JEFE_DERROTADO = {
+      balrog:          "BALROG DERROTADO",
+      cave_troll:      "TROLL DE LAS CAVERNAS DERROTADO",
+      orthanc_specter: "ESPECTRO DE ORTHANC DERROTADO",
+      witch_king:      "REY BRUJO DERROTADO",
+      lurtz:           "LURTZ DERROTADO",
+      sauron:          "SAURON DERROTADO"
+    };
+
     // Reparte arquetipos según facción/nivel: Uruk-hai (Isengard/Helm) y trasgos de Moria conservan su espada por defecto;
     // Minas Tirith y Mordor usan mezcla completa de asedio (escudero, lancero, normal).
     let _contadorGuerreros = 0;

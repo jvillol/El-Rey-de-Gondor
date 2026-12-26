@@ -1029,6 +1029,13 @@ window.addEventListener("keydown", (e) => {
           yBase: 0.65, yFin: 1.60, matMuro: moriaBaseMat, matTecho: darkCliffMat, matViga: moriaPillarMat,
           conTecho: true, conAntorchas: true
         });
+        // Fase 9D · Muros de cierre lateral a la altura de wz = -14 dejando únicamente el vano del atajo Este (wx = 14.8)
+        addBox(grupoEscenario, 21.8, 7.0, 2.2, -15.7, 3.2, -14.0, moriaBaseMat).userData.sinRelieveOrganico = true;
+        pushCollider3D(-26.8, -15.3, -4.6, -12.7, 8.0);
+        addBox(grupoEscenario, 7.5, 7.0, 2.2, 8.35, 3.2, -14.0, moriaBaseMat).userData.sinRelieveOrganico = true;
+        pushCollider3D(4.5, -15.3, 12.1, -12.7, 8.0);
+        addBox(grupoEscenario, 9.2, 7.0, 2.2, 22.1, 3.2, -14.0, moriaBaseMat).userData.sinRelieveOrganico = true;
+        pushCollider3D(17.5, -15.3, 26.8, -12.7, 8.0);
 
         let cs = 4421;
         const crand = () => { cs = (cs * 9301 + 49297) % 233280; return cs / 233280; };
@@ -1132,6 +1139,13 @@ window.addEventListener("keydown", (e) => {
         });
         addBox(grupoEscenario, 1.4, 5.4, 8.8, 17.0, 2.7, -11.5, obsidianMat).userData.sinRelieveOrganico = true;
         pushCollider3D(16.2, -16.0, 18.0, -7.0, 6.0);
+        // Fase 9D · Mamparos laterales en wz = -14 dejando el vano del atajo Oeste (wx = -14.8) entre Trinchera y Foso de Guerra
+        addBox(grupoEscenario, 9.2, 6.6, 2.2, 22.1, 3.0, -14.0, obsidianMat).userData.sinRelieveOrganico = true;
+        pushCollider3D(17.5, -15.3, 26.8, -12.7, 8.0);
+        addBox(grupoEscenario, 9.2, 6.6, 2.2, -22.1, 3.0, -14.0, obsidianMat).userData.sinRelieveOrganico = true;
+        pushCollider3D(-26.8, -15.3, -17.5, -12.7, 8.0);
+        addBox(grupoEscenario, 7.5, 6.6, 2.2, -8.35, 3.0, -14.0, obsidianMat).userData.sinRelieveOrganico = true;
+        pushCollider3D(-12.1, -15.3, -4.5, -12.7, 8.0);
       } else if (bioma === "minas_tirith") {
         // --- NIVEL 3: MINAS TIRITH (Paso 1: Diorama visual GLB de fondo + respaldo geométrico temporal) ---
         // Respaldo geométrico ligero visible mientras descarga modelos/Minas_Tirith.glb (o si fallase)
@@ -1759,6 +1773,51 @@ window.addEventListener("keydown", (e) => {
           crearLlamaYChispas3D(grp, 0, 1.24, 0, 0.55);
           ex.mesh = grp;
           grupoEscenario.add(grp);
+        }
+      }
+
+      // Fase 9D · Atajos desbloqueables estilo Dark Souls (reja metálica + marco de piedra + palanca en el lado desbloqueable)
+      if (room && room.shortcuts && room.shortcuts.length > 0) {
+        const leverGlowMat = makeMat(0xffc966, 0.25, 0.65, 0xff9e2c, 1.4);
+        for (const sc of room.shortcuts) {
+          const sy = getTerrainHeight3D(sc.wx, sc.wz);
+          const scGrp = new THREE.Group();
+          scGrp.position.set(sc.wx, sy, sc.wz);
+          // Pilares y dintel del arco del atajo
+          const halfW = sc.width * 0.5;
+          addBox(scGrp, 1.1, sc.height + 0.8, 2.4, -halfW - 0.35, (sc.height + 0.8) * 0.5, 0, trimMat);
+          addBox(scGrp, 1.1, sc.height + 0.8, 2.4, halfW + 0.35, (sc.height + 0.8) * 0.5, 0, trimMat);
+          addBox(scGrp, sc.width + 2.2, 1.1, 2.5, 0, sc.height + 0.55, 0, wallMat);
+
+          // Reja levadiza (se eleva suavemente al desbloquear el atajo)
+          const gate = buildPortcullisGrate(sc.width, sc.height);
+          gate.position.y = sc.opened ? sc.height - 0.8 : 0;
+          scGrp.add(gate);
+          sc.gateMesh = gate;
+          sc.baseGateY = 0;
+
+          // Pedestal y palanca interactiva colocada en el lado desbloqueable ("north" => -Z)
+          const leverSideZ = sc.unlockSide === "south" ? 1.75 : -1.75;
+          const leverX = halfW - 0.45;
+          addBox(scGrp, 0.72, 1.1, 0.72, leverX, 0.55, leverSideZ, trimMat);
+          const leverPivot = new THREE.Group();
+          leverPivot.position.set(leverX, 1.1, leverSideZ);
+          addCyl(leverPivot, 0.05, 0.06, 1.05, 0, 0.52, 0, darkIronMat, 6);
+          const handle = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), leverGlowMat);
+          handle.position.y = 1.04;
+          leverPivot.add(handle);
+          leverPivot.rotation.x = sc.opened ? -0.65 : 0.45;
+          scGrp.add(leverPivot);
+          sc.leverMesh = leverPivot;
+
+          grupoEscenario.add(scGrp);
+          if (!sc.opened) {
+            pushCollider3D(sc.wx - halfW, sc.wz - 0.9, sc.wx + halfW, sc.wz + 0.9, sc.height + 2.0, {
+              isShortcut: true,
+              shortcutTag: sc.colliderTag,
+              disabled: false
+            });
+          }
         }
       }
 

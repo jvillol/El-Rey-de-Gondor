@@ -91,7 +91,7 @@ export function resolverColisionesSolidasConProps(entity, room) {
     if (bCols) {
       for (let i = 0; i < bCols.length; i++) {
         const c = bCols[i];
-        if (!c) continue;
+        if (!c || c.disabled) continue;
         const topY = (c.baseY || 0) + (c.h3D !== undefined ? c.h3D : 6.0);
         if (ez >= topY - 0.30) continue; // Permite saltar sobre obstáculos bajos
         if (resolverCaja(Math.min(c.x, c.x + c.w), Math.max(c.x, c.x + c.w), Math.min(c.y, c.y + c.h), Math.max(c.y, c.y + c.h))) {
@@ -120,6 +120,18 @@ export function resolverColisionesSolidasConProps(entity, room) {
   if (entity.z !== undefined && entity.z < minFloorZ) {
     entity.z = minFloorZ;
     if (entity.vz && entity.vz < 0) entity.vz = 0;
+  }
+}
+
+// Fase 9D · Desactiva y elimina permanentemente el colisionador sólido de un atajo al abrirlo
+export function desactivarColisionAtajo(room, shortcutTag) {
+  if (!room || !room.biomeColliders || !shortcutTag) return;
+  for (let i = room.biomeColliders.length - 1; i >= 0; i--) {
+    const c = room.biomeColliders[i];
+    if (c && c.shortcutTag === shortcutTag) {
+      c.disabled = true;
+      room.biomeColliders.splice(i, 1);
+    }
   }
 }
 
