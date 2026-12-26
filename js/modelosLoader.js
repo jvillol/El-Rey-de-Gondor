@@ -567,7 +567,7 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
       morir: "modelos/Morir.fbx",           // Muerte de Aragorn
       morirOrco: "modelos/Morir_Orco.fbx",   // Muerte de orcos / enemigos
       golpe: "modelos/Golpe.fbx",            // Reacción de impacto de enemigos
-      arcoIdle: { ruta: "modelos/Arquero_Idle.fbx", alt: "modelos/Arquero_Guardia.fbx" },
+      arcoIdle: "modelos/Arquero_Guardia.fbx",
       arcoTensar: "modelos/Arquero_Tensar.fbx",
       arcoDisparo: "modelos/Arquero_Disparo.fbx",
       escudo: "modelos/Escudo.fbx",                // Guardia del Escudero (Fase 2A)
