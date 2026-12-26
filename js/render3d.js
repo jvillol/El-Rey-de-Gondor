@@ -15,6 +15,7 @@ import {
   activeFireEmitters, limpiarFuegosActivos, crearLlamaYChispas3D, actualizarFuegosActivos
 } from "./materialesPBR.js";
 import { obtenerMallasOclusorasCamara, actualizarCamara3D } from "./camara.js";
+import { obtenerAlturaSuelo2D } from "./colisiones.js";
 
 // Re-exporta los helpers extraídos a materialesPBR.js y camara.js para mantener compatibilidad total con otros módulos
 export {
@@ -318,10 +319,12 @@ function aplicarArmaActivaAragorn(u) {
         aplicarArmaActivaAragorn(u);
       }
 
-      // Acompañante 3D sobre terreno continuo (con soporte completo para legolas.glb, faramir.glb, gimli.glb y gandalf.glb)
+      // Acompañante 3D sobre terreno continuo y superficies navegables (escaleras/plataformas)
       if (state.companion && state.companionMesh) {
         const cu = state.companionMesh.userData;
-        const cy = Math.max(WATER_Y - 0.14, getTerrainHeight2D(state.companion.x, state.companion.y));
+        const cy = state.companion.z !== undefined
+          ? state.companion.z
+          : obtenerAlturaSuelo2D(state.companion.x, state.companion.y, 0);
         state.companionMesh.position.set(to3DX(state.companion.x), cy, to3DZ(state.companion.y));
         const compSpd = Math.hypot(state.companion.vx, state.companion.vy);
         const compMoving = compSpd > 8;
@@ -377,7 +380,9 @@ function aplicarArmaActivaAragorn(u) {
         const enSalaActiva = (orc.roomStage || heroStageActiva) === heroStageActiva;
         orc.mesh.visible = orc.hp > 0 && enSalaActiva;
         if (!orc.mesh.visible) continue;
-        const oy = Math.max(WATER_Y - 0.14, getTerrainHeight2D(orc.x, orc.y));
+        const oy = orc.z !== undefined
+          ? orc.z
+          : obtenerAlturaSuelo2D(orc.x, orc.y, 0);
         orc.mesh.position.set(to3DX(orc.x), oy + (orc.bossJumpZ || 0), to3DZ(orc.y));
         if (orc.isBoss && orc.bossState === "attack" && (orc.bossAttackType === "heavy_slash" || orc.bossAttackType === "rush_charge")) {
           // Fija la orientación 3D del jefe hacia el ángulo exacto del tajo o embestida

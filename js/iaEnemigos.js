@@ -18,7 +18,7 @@ import {
 } from "./pools.js";
 import { actualizarVisualPuertaSala3 } from "./biomas.js";
 import { spawnSala2Enemies } from "./niveles.js";
-import { resolveObstacles, resolverColisionesSolidasConProps, acotarEnemigoASala } from "./colisiones.js";
+import { resolveObstacles, resolverColisionesSolidasConProps, acotarEnemigoASala, obtenerAlturaSuelo2D } from "./colisiones.js";
 import { damageOrc, damageAragorn, damageCompanion, spawnEnemyShot } from "./combate.js";
 
 // =========================================================================
@@ -161,7 +161,8 @@ export function updateCompanion(dt) {
 
   state.companion.x = Math.max(CONFIG.wallThickness + state.companion.radius, Math.min(CONFIG.worldWidth - CONFIG.wallThickness - state.companion.radius, state.companion.x));
   state.companion.y = Math.max(CONFIG.wallThickness + state.companion.radius, Math.min(CONFIG.worldHeight - CONFIG.wallThickness - state.companion.radius, state.companion.y));
-  resolveObstacles(state.companion, room);
+  resolverColisionesSolidasConProps(state.companion, room);
+  state.companion.z = obtenerAlturaSuelo2D(state.companion.x, state.companion.y, state.companion.z || 0, room);
 }
 
 // =========================================================================
@@ -925,7 +926,7 @@ export function updateOrcs(dt) {
     orc.knockbackVx *= damp; orc.knockbackVy *= damp;
     acotarEnemigoASala(orc);
     resolverColisionesSolidasConProps(orc, room);
-    orc.z = getTerrainHeight2D(orc.x, orc.y);
+    orc.z = obtenerAlturaSuelo2D(orc.x, orc.y, orc.z || 0, room);
   }
 
   // 1. DESBLOQUEO DE SALA 1 -> SALA 2

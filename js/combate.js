@@ -27,7 +27,7 @@ import {
 import { actualizarVisualPuertaSala3 } from "./biomas.js";
 import { spawnSala2Enemies, setCompanion, advanceToNextLevel, enterRoom } from "./niveles.js";
 import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } from "./controles.js";
-import { resolverColisionesSolidasConProps } from "./colisiones.js";
+import { resolverColisionesSolidasConProps, obtenerAlturaSuelo2D } from "./colisiones.js";
 import {
   updateCompanion, updateOrcs, terminarAccionArquetipo,
   pickNextBossAttack, startBossTelegraphedAttack, updateEldenBossAI
@@ -505,9 +505,9 @@ export {
 
       resolverColisionesSolidasConProps(aragorn, room);
 
-      // Física vertical 3D sobre terreno ondulado + plataformas/ruinas/puentes
+      // Física vertical 3D sobre terreno continuo + motor de alturas navegables (walkableSurfaces: rampas y plataformas)
       const rawTerrY = getTerrainHeight2D(aragorn.x, aragorn.y);
-      let supportZ = Math.max(WATER_Y - 0.16, rawTerrY);
+      let supportZ = obtenerAlturaSuelo2D(aragorn.x, aragorn.y, aragorn.z, room);
       const walkableSurfaces = (room.platforms || []).concat(room.crates, room.obstacles);
       for (const surf of walkableSurfaces) {
         const sh = surf.h3D !== undefined ? surf.h3D : 2.1;
@@ -524,7 +524,7 @@ export {
       aragorn.groundZ = supportZ;
 
       if (aragorn.grounded && aragorn.vz <= 0) {
-        if (aragorn.z <= supportZ + 0.44) {
+        if (aragorn.z <= supportZ + 0.85) {
           aragorn.z = supportZ;
           aragorn.vz = 0;
           aragorn.jumpsLeft = 1;

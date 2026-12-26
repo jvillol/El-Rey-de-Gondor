@@ -28,6 +28,25 @@ import {
   crearLlamaYChispas3D, limpiarFuegosActivos,
   crearRocaPBR, crearFranjaCaminoGravilla
 } from "./render3d.js";
+import { obtenerAlturaSuelo } from "./colisiones.js";
+
+    // =========================================================================
+    // FASE 8A · SUPERFICIES CAMINABLES DE MINAS TIRITH (giros en L y desniveles reales)
+    // =========================================================================
+    function construirSuperficiesMinasTirith() {
+      return [
+        // Zona 1 (Puerta Baja): terraza lateral elevada Oeste (y = 2.4) + escalera lateral (wz 61.5 -> 54.0)
+        { type: "platform", minX: -22.5, maxX: -11.5, minZ: 40.0, maxZ: 54.0, y: 2.4 },
+        { type: "ramp",     minX: -20.0, maxX: -14.0, minZ: 54.0, maxZ: 61.5, yStart: 2.4, yEnd: 0.0, axis: "z" },
+        // Zona 2 (Escalinata en L): Tramo 1 (-Z, 0 -> 2.2) + Rellano (y = 2.2) + Giro 90° +X (2.2 -> 4.5) + Pasarela (y = 4.5)
+        { type: "ramp",     minX: -7.0,  maxX: 7.0,   minZ: 10.0, maxZ: 24.0, yStart: 2.2, yEnd: 0.0, axis: "z" },
+        { type: "platform", minX: -10.5, maxX: 9.5,   minZ: -6.0, maxZ: 10.0, y: 2.2 },
+        { type: "ramp",     minX: 9.5,   maxX: 23.5,  minZ: -5.0, maxZ: 7.0,  yStart: 2.2, yEnd: 4.5, axis: "x" },
+        { type: "platform", minX: 23.5,  maxX: 36.5,  minZ: -26.5, maxZ: 9.0, y: 4.5 },
+        // Zona 3 (Plaza Superior del Árbol Blanco, y = 4.5): combate contra El Rey Brujo de Angmar
+        { type: "platform", minX: -12.0, maxX: 38.0,  minZ: -68.0, maxZ: -26.0, y: 4.5 }
+      ];
+    }
 
     // =========================================================================
     // FASE 3 · DECORACIÓN MODULAR 3D POR NIVEL (PROPS FBX + LLAMAS REALES + COLISIONES SIMPLES)
@@ -46,9 +65,11 @@ import {
         const propGroup = new THREE.Group();
         propGroup.name = "PropsModulares3D";
 
+        const getPropY = (wx, wz) => obtenerAlturaSuelo(wx, wz, 6.0, room);
+
         const addArchPillarColliders = (wx, wz, rotY = 0, escala = 1.0) => {
           if (!room || !room.biomeColliders) return;
-          const wy = getTerrainHeight3D(wx, wz);
+          const wy = getPropY(wx, wz);
           const halfSpan = 3.25 * escala; // Deja libre el vano central (~4.4m) y bloquea ambos pilares laterales
           const pRadX = 1.05 * escala;
           const pRadZ = 1.15 * escala;
@@ -63,7 +84,7 @@ import {
         };
 
         const put = (nombre, wx, wz, rotY = 0, escala = 1.0, { yOff = 0, colRad = 0, colH = 3.5 } = {}) => {
-          const wy = getTerrainHeight3D(wx, wz) + yOff;
+          const wy = getPropY(wx, wz) + yOff;
           const m = clonarProp3D(nombre, { x: wx, y: wy, z: wz, rotY, escala });
           if (m) propGroup.add(m);
           if (nombre === "Arch" || nombre === "Arch_bars") {
@@ -78,11 +99,11 @@ import {
 
         // Hoguera real en el punto de Gracia inicial + Hoguera/Checkpoint intermedio a mitad del nivel
         put("Woodfire", 0, 58.5, 0, 1.05);
-        crearLlamaYChispas3D(propGroup, 0, getTerrainHeight3D(0, 58.5) + 0.25, 58.5, 1.05);
+        crearLlamaYChispas3D(propGroup, 0, getPropY(0, 58.5) + 0.25, 58.5, 1.05);
 
         if (room && room.midGracePos) {
           const mgx = to3DX(room.midGracePos.x), mgz = to3DZ(room.midGracePos.y);
-          const mgy = getTerrainHeight3D(mgx, mgz);
+          const mgy = getPropY(mgx, mgz);
           put("Woodfire", mgx, mgz, 0.3, 1.12);
           crearLlamaYChispas3D(propGroup, mgx, mgy + 0.26, mgz, 1.12);
           const cpRing = new THREE.Mesh(
@@ -97,9 +118,12 @@ import {
         }
 
         // Antorchas reales con llamas/chispas flanqueando las entradas de Sala 2 y Puerta de Niebla
-        for (const [tx, tz] of [[-5.8, 35.0], [5.8, 35.0], [-5.4, -22.8], [5.4, -22.8]]) {
+        const torchPairs = esMinas
+          ? [[-5.8, 35.0], [5.8, 35.0], [25.0, -23.0], [35.0, -23.0]]
+          : [[-5.8, 35.0], [5.8, 35.0], [-5.4, -22.8], [5.4, -22.8]];
+        for (const [tx, tz] of torchPairs) {
           put("Torch", tx, tz, 0, 1.0);
-          crearLlamaYChispas3D(propGroup, tx, getTerrainHeight3D(tx, tz) + 1.85, tz, 0.72);
+          crearLlamaYChispas3D(propGroup, tx, getPropY(tx, tz) + 1.85, tz, 0.72);
         }
 
         // Fase 7B: sustituye la rejilla primitiva de la barrera Sala 1 -> Sala 2 por Arch_bars medieval con brillo rojizo sutil en barrotes
@@ -146,64 +170,54 @@ import {
         }
 
         if (esMinas) {
-          // --- NIVEL 3 (MINAS TIRITH): ÉPICA DE GONDOR Y COBERTURA TÁCTICA ---
-          // Arcos monumentales en calzada principal, Rampa Sur y entrada de Arena del Jefe
-          put("Arch", 0, 47.5, 0, 1.25);
-          put("Arch", -15.2, 21.5, 0, 1.35);
-          put("Arch_bars", 0, -26.0, 0, 1.20);
+          // --- NIVEL 3 (MINAS TIRITH · FASE 8A): GIROS EN L, DESNIVELES REALES Y PLAZA SUPERIOR ---
+          // Arcos monumentales en Zona 1 (calzada baja), Zona 2 (pasarela superior) y entrada a Plaza Superior (30, -26)
+          put("Arch", 0, 48.0, 0, 1.25);
+          put("Arch", 30.0, -13.0, 0, 1.20);
+          put("Arch_bars", 30.0, -26.0, 0, 1.20);
 
-          // Estatuas ecuestres de Gondor sobre pedestales nobles (Sala 1 y pórtico de Arena del Jefe)
-          for (const [sx, sz, ry] of [[-11.5, 60.0, 0.35], [11.5, 60.0, -0.35], [-10.5, -31.5, 0.45], [10.5, -31.5, -0.45]]) {
+          // Estatuas ecuestres de Gondor sobre pedestales nobles (Puerta Baja y Plaza Superior del Árbol Blanco)
+          for (const [sx, sz, ry] of [[-10.5, 60.5, 0.35], [10.5, 60.5, -0.35], [4.0, -32.0, 0.4], [22.0, -32.0, -0.4]]) {
             put("Pedestal", sx, sz, ry, 1.15, { colRad: 1.35, colH: 5.5 });
             put("Statue_Horse", sx, sz, ry, 0.85, { yOff: 1.55 });
           }
 
-          // Columnas clásicas reforzando la plaza y la Terraza Alta
+          // Columnas clásicas en Puerta Baja, Rellano Central (y=2.2) y Plaza Superior (y=4.5)
           for (const [cx, cz, tipo] of [
-            [-9.5, 47.5, "Column"], [9.5, 47.5, "Column"],
-            [-21.5, 14.0, "Column2"], [-21.5, -6.0, "Column2"],
-            [21.5, 14.0, "Column"], [21.5, -6.0, "Column"]
+            [-9.5, 48.0, "Column"], [9.5, 48.0, "Column"],
+            [-8.5, 8.2, "Column2"], [8.0, 8.2, "Column2"],
+            [25.2, -3.5, "Column"], [35.0, -3.5, "Column"],
+            [2.0, -40.0, "Column2"], [24.0, -40.0, "Column2"],
+            [2.0, -54.0, "Column2"], [24.0, -54.0, "Column2"]
           ]) {
             put(tipo, cx, cz, 0, 1.1, { colRad: 0.95, colH: 5.8 });
           }
 
-          // Estandartes de Gondor y espadas ceremoniales montadas en muros
-          for (const [bx, bz, ry] of [[-6.4, 54.0, 0.15], [6.4, 54.0, -0.15], [-6.2, -67.5, 0.2], [6.2, -67.5, -0.2]]) {
+          // Estandartes de Gondor en Puerta Baja y flanqueando el Árbol Blanco
+          for (const [bx, bz, ry] of [[-6.4, 54.0, 0.15], [6.4, 54.0, -0.15], [7.0, -61.5, 0.2], [19.0, -61.5, -0.2]]) {
             put("Banner", bx, bz, ry, 1.15);
           }
-          for (const [wx, wz, ry] of [[-23.2, 52.0, Math.PI / 2], [23.2, 52.0, -Math.PI / 2], [-25.2, 4.0, Math.PI / 2], [25.2, 4.0, -Math.PI / 2]]) {
-            put("Banner_wall", wx, wz, ry, 1.1, { yOff: 2.4 });
-            put("Sword_WallMount", wx, wz + 3.5, ry, 1.0, { yOff: 2.2 });
-          }
 
-          // Focos de fuego con Woodfire + llamas/chispas en Terraza Alta, Patio Este y Arena del Jefe
-          for (const [fx, fz, sc] of [[-16.0, 2.5, 0.95], [12.0, 12.0, 0.95], [-9.5, -51.5, 1.0], [9.5, -51.5, 1.0]]) {
+          // Focos de fuego con Woodfire + llamas/chispas en Terraza Lateral, Rellano, Pasarela y Plaza Superior
+          for (const [fx, fz, sc] of [[-14.5, 44.0, 0.9], [5.5, -2.5, 0.95], [30.0, -5.0, 0.95], [3.5, -47.0, 1.0], [22.5, -47.0, 1.0]]) {
             put("Woodfire", fx, fz, 0, sc);
-            crearLlamaYChispas3D(propGroup, fx, getTerrainHeight3D(fx, fz) + 0.25, fz, sc);
+            crearLlamaYChispas3D(propGroup, fx, getPropY(fx, fz) + 0.25, fz, sc);
           }
 
-          // --- FASE 4 · 2 TRAMOS TÁCTICOS NUEVOS ANTES DE LA PUERTA DE NIEBLA EN MINAS TIRITH ---
-          // Tramo A: Patio de Asedio Este (cobertura real con columnas, barriles y vallas contra los Arqueros de arriba)
-          for (const [bx, bz] of [[6.8, 17.8], [16.2, 8.0], [11.5, 1.5], [-17.5, 10.6], [16.4, -12.2]]) {
+          // Barricadas en Puerta Baja (y=0) y coberturas en el Rellano Central (y=2.2)
+          for (const [bx, bz] of [[-5.5, 51.5], [6.5, 45.5], [12.5, 49.0], [1.5, 5.5], [27.5, -18.0]]) {
             put("Barrel", bx, bz, 0.4, 1.05, { colRad: 0.7, colH: 1.5 });
             put("Crate", bx + 1.25, bz - 0.5, 0.2, 1.05, { colRad: 0.75, colH: 1.5 });
           }
 
-          // Tramo B: Cuello de Botella / Pasillo Norte antes de la Puerta de Niebla (Escudero al frente + Lancero detrás)
-          for (const side of [-1, 1]) {
-            put("Wall_Modular", side * 8.2, -11.0, Math.PI / 2, 1.1, { colRad: 1.35, colH: 4.5 });
-            put("Decorative_Wall", side * 8.2, -16.8, Math.PI / 2, 1.1, { colRad: 1.35, colH: 4.5 });
-          }
-          put("Arch", 0, -13.8, 0, 1.18);
-
-          // Desvío opcional lateral (rincón con cofre de recompensa custodiado en la Terraza Alta Oeste)
-          put("Chest", -19.5, 3.0, Math.PI / 2, 1.2, { colRad: 0.75, colH: 1.2 });
-          put("Pedestal", -21.2, 3.0, Math.PI / 2, 0.85);
-          for (const [fx, fz, ry] of [[18.5, 16.5, 0.3], [18.5, -3.5, -0.25], [-20.5, 45.0, 0.2], [20.5, 45.0, -0.2]]) {
+          // Cofre opcional en la Terraza Lateral Elevada (y = 2.4) de Zona 1
+          put("Chest", -18.5, 44.5, Math.PI / 2, 1.2, { colRad: 0.75, colH: 1.2 });
+          put("Pedestal", -20.2, 44.5, Math.PI / 2, 0.85);
+          for (const [fx, fz, ry] of [[15.5, 44.5, -0.25], [-8.5, 56.0, 0.2], [10.5, 56.0, -0.2]]) {
             put("Fence_Straight_Modular", fx, fz, ry, 1.05, { colRad: 1.1, colH: 1.9 });
             put("Spikes", fx + (fx > 0 ? -1.4 : 1.4), fz + 1.1, ry, 0.95);
           }
-          for (const [kx, kz, ry] of [[3.5, 19.0, 0.5], [-14.0, 14.0, -0.7], [14.0, -14.5, 1.2], [-4.5, -45.0, 0.8], [5.2, -57.5, -1.1]]) {
+          for (const [kx, kz, ry] of [[3.5, 46.0, 0.5], [-4.0, 5.0, -0.7], [28.0, -9.0, 1.2], [8.5, -45.0, 0.8], [17.5, -55.0, -1.1]]) {
             put("Skull", kx, kz, ry, 1.1);
           }
         } else {
@@ -467,7 +481,7 @@ import {
         orc.mesh,
         orc.role === "mumakil" ? 2.2 : (orc.role === "balrog" || orc.role === "sauron") ? 1.65 : (orc.role === "troll" || orc.role === "brute" || orc.role === "cave_troll") ? 1.45 : orc.isBoss ? 1.25 : 0.82
       );
-      const oy = Math.max(WATER_Y - 0.14, getTerrainHeight2D(orc.x, orc.y));
+      const oy = orc.z !== undefined ? orc.z : obtenerAlturaSuelo(to3DX(orc.x), to3DZ(orc.y), 6.0);
       orc.mesh.position.set(to3DX(orc.x), oy, to3DZ(orc.y));
       entityGroup.add(orc.mesh);
     }
@@ -492,9 +506,9 @@ import {
     export function spawnEnemyInRoomStage(room, levelData, stageNum, wx, wz, role, hp = null, name = null, campId = 1, glbKey = null, spawnMeshNow = false) {
       const o = createOrcEntity(to2DX(wx), to2DY(wz), levelData, role, hp, name, campId, glbKey);
       o.roomStage = stageNum;
-      o.z = getTerrainHeight3D(wx, wz);
+      o.z = obtenerAlturaSuelo(wx, wz, 6.0, room);
       resolveObstacles(o, room);
-      o.z = getTerrainHeight2D(o.x, o.y);
+      o.z = obtenerAlturaSuelo(to3DX(o.x), to3DZ(o.y), o.z, room);
       room.orcs.push(o);
       if (spawnMeshNow) {
         instanciarEnemigo3D(o);
@@ -518,10 +532,11 @@ import {
         const u2 = add1(4.8, 42.6, "warrior", "Uruk de Isengard", "uruk");          u2.arquetipo = null;
         const u3 = add1(0.0, 38.0, "archer", "Arquero Uruk-hai", "uruk");           u3.arquetipo = "arquero";
       } else if (levelData.bioma === "minas_tirith") {
-        // Nivel 3 (Minas Tirith): mezcla de asedio (Escudero, Lancero y Bruto)
-        const e1 = add1(-5.2, 43.4, "warrior", "Escudero de Asedio", "orco"); e1.arquetipo = "escudero";
+        // Nivel 3 (Minas Tirith · Fase 8A Zona 1 Puerta Baja): patio (y=0) + arquero en terraza lateral elevada (y=2.4)
+        const e1 = add1(-4.8, 43.4, "warrior", "Escudero de Asedio", "orco"); e1.arquetipo = "escudero";
         const e2 = add1(5.2, 43.0, "warrior", "Lancero de Asedio", "orco");   e2.arquetipo = "lancero";
-        const e3 = add1(0.0, 38.2, "troll", "Bruto de Asedio", "troll");      e3.arquetipo = "bruto";
+        const e3 = add1(0.5, 38.2, "troll", "Bruto de Asedio", "troll");      e3.arquetipo = "bruto";
+        const e4 = add1(-16.0, 47.0, "archer", "Arquero de la Terraza", "orco"); e4.arquetipo = "arquero";
       } else if (levelData.bioma === "helm") {
         // Nivel 4 (Abismo de Helm): Uruk-hai con espada ancha + Mûmakil bien separados
         const h1 = add1(-6.5, 44.5, "warrior", "Uruk-hai de Asalto", "uruk_hai"); h1.arquetipo = null;
@@ -558,14 +573,15 @@ import {
         const i4 = add2(-1.0, -11.5, "warrior", "Uruk-hai de Isengard", 3, "uruk_hai"); i4.arquetipo = null;
         const i5 = add2(2.4, -16.5, "archer", "Arquero Uruk-hai", 3, "uruk");           i5.arquetipo = "arquero";
       } else if (levelData.bioma === "minas_tirith") {
-        // Nivel 3 (Minas Tirith): mezcla de asedio completa (Arqueros arriba, Escuderos, Lanceros y Bruto)
-        const a1 = add2(-11.5, 4.5, "archer", "Arquero de Asedio", 2, "orco");    a1.arquetipo = "arquero";
-        const a2 = add2(-12.5, -3.5, "archer", "Arquero de Asedio", 3, "orco");   a2.arquetipo = "arquero";
-        const s1 = add2(11.0, 13.5, "warrior", "Escudero de Asedio", 2, "orco");  s1.arquetipo = "escudero";
-        const l1 = add2(13.0, 5.0, "warrior", "Lancero de Asedio", 2, "orco");    l1.arquetipo = "lancero";
-        const b1 = add2(-18.2, 2.5, "troll", "Bruto del Cofre", 3, "troll");      b1.arquetipo = "bruto";
-        const s2 = add2(-0.6, -11.2, "warrior", "Escudero del Pórtico", 3, "orco"); s2.arquetipo = "escudero";
-        const l2 = add2(0.8, -16.8, "warrior", "Lancero del Pórtico", 3, "orco");   l2.arquetipo = "lancero";
+        // Nivel 3 (Minas Tirith · Fase 8A Zona 2 Escalinata en L):
+        // - Rellano Central (y=2.2): Escudero, Lancero y Arquero
+        // - Pasarela Superior tras giro 90° en +X (y=4.5): Escudero, Lancero y Bruto antes de la Plaza Superior
+        const s1 = add2(-3.5, 3.5, "warrior", "Escudero del Rellano", 2, "orco"); s1.arquetipo = "escudero";
+        const l1 = add2(4.5, 1.5, "warrior", "Lancero del Rellano", 2, "orco");   l1.arquetipo = "lancero";
+        const a1 = add2(-6.5, -2.5, "archer", "Arquero de la Ciudadela", 2, "orco"); a1.arquetipo = "arquero";
+        const s2 = add2(28.0, -8.5, "warrior", "Escudero Superior", 3, "orco");   s2.arquetipo = "escudero";
+        const l2 = add2(31.5, -15.5, "warrior", "Lancero Superior", 3, "orco");   l2.arquetipo = "lancero";
+        const b1 = add2(29.5, -21.0, "troll", "Bruto de la Puerta", 3, "troll");  b1.arquetipo = "bruto";
       } else if (levelData.bioma === "helm") {
         // Nivel 4 (Abismo de Helm): Uruk-hai con espada ancha + 1 piquero Uruk + 2 Olifantes bien espaciados
         const h3 = add2(-6.5, 18.0, "warrior", "Uruk-hai de Asalto", 2, "uruk_hai"); h3.arquetipo = null;
@@ -595,8 +611,11 @@ import {
       if (!room || room.bossSpawned) return null;
       if (room.prewarmedBoss && room.prewarmedBoss.mesh) return room.prewarmedBoss;
       const { bossRole, bossGlb } = obtenerConfigBossNivel(levelData);
-      const boss = createOrcEntity(to2DX(0), to2DY(-51.5), levelData, bossRole, levelData.bossHp, levelData.bossName, 99, bossGlb);
+      const bx = room.bossMarkerPos ? room.bossMarkerPos.x : to2DX(0);
+      const by = room.bossMarkerPos ? room.bossMarkerPos.y : to2DY(-51.5);
+      const boss = createOrcEntity(bx, by, levelData, bossRole, levelData.bossHp, levelData.bossName, 99, bossGlb);
       boss.roomStage = 3;
+      boss.z = obtenerAlturaSuelo(to3DX(bx), to3DZ(by), 6.0, room);
       resolveObstacles(boss, room);
       instanciarEnemigo3D(boss);
       if (boss.mesh) boss.mesh.visible = false;
@@ -617,7 +636,9 @@ import {
         return boss;
       }
       const { bossRole, bossGlb } = obtenerConfigBossNivel(levelData);
-      const boss = spawnEnemyInRoomStage(room, levelData, 3, 0, -51.5, bossRole, levelData.bossHp, levelData.bossName, 99, bossGlb, true);
+      const bwx = room.bossMarkerPos ? to3DX(room.bossMarkerPos.x) : 0;
+      const bwz = room.bossMarkerPos ? to3DZ(room.bossMarkerPos.y) : -51.5;
+      const boss = spawnEnemyInRoomStage(room, levelData, 3, bwx, bwz, bossRole, levelData.bossHp, levelData.bossName, 99, bossGlb, true);
       boss.aggroed = true;
       return boss;
     }
@@ -728,13 +749,17 @@ import {
         gestionarModelosBajoDemandaNivel(levelData.id, state.companion ? state.companion.id : null),
         asegurarModeloPersonajeCargado(bossGlb)
       ]);
-      const { platforms, obstacles, crates } = createOpenWorldStructures();
+      const esMinasTirith = levelData.bioma === "minas_tirith";
+      const { platforms, obstacles, crates } = esMinasTirith
+        ? { platforms: [], obstacles: [], crates: [] }
+        : createOpenWorldStructures();
 
       const room = {
         key: "0,0", gx: 0, gy: 0, type: "openworld",
         visited: true, cleared: false,
         doors: { N: false, S: false, E: false, W: false },
         platforms, obstacles, crates, decorations: [],
+        walkableSurfaces: esMinasTirith ? construirSuperficiesMinasTirith() : [],
         orcs: [], pickups: [],
         // Progresión por 3 salas cerradas: Sala 1 (Vanguardia) -> Sala 2 (Emboscada) -> Sala 3 (Arena del Jefe)
         currentStage: 1,
@@ -743,26 +768,26 @@ import {
         room2Cleared: false,
         shortcutOpened: false,
         bossSpawned: false,
-        // Sala 1: Punto de Gracia inicial al sur (0, 58.5) + Punto de Gracia intermedio a mitad de Sala 2 + Cofre opcional
+        // Sala 1: Punto de Gracia inicial al sur (0, 58.5) + Punto de Gracia intermedio + Cofre opcional
         shrinePos: { x: to2DX(0), y: to2DY(58.5) },
         shrineUsed: false,
-        midGracePos: { x: to2DX(levelData.bioma === "minas_tirith" ? -1.5 : 0.0), y: to2DY(levelData.bioma === "minas_tirith" ? 4.5 : 2.0) },
+        midGracePos: { x: to2DX(esMinasTirith ? -5.0 : 0.0), y: to2DY(esMinasTirith ? 2.0 : 2.0) },
         midGraceActivated: false,
-        optionalChestPos: { x: to2DX(levelData.bioma === "minas_tirith" ? -19.5 : -19.0), y: to2DY(3.0) },
+        optionalChestPos: { x: to2DX(esMinasTirith ? -18.5 : -19.0), y: to2DY(esMinasTirith ? 44.5 : 3.0) },
         optionalChestOpened: false,
-        // Puerta de Niebla del Jefe en (0, -26) separando Sala 2 y Sala 3 (sellada hasta despejar la Sala 2)
-        fogGatePos: { x: to2DX(0), y: to2DY(-26.0) },
+        // Puerta de Niebla del Jefe (en Minas Tirith al final del giro +X en (30, -26, y=4.5))
+        fogGatePos: { x: to2DX(esMinasTirith ? 30.0 : 0.0), y: to2DY(-26.0) },
         fogGateCrossed: false,
         fogGateLocked: false,
         bossDefeated: false,
-        bossMarkerPos: { x: to2DX(0), y: to2DY(-51.5) },
-        // Nueva Gracia / Portal dorado que aparece en el suelo de la Arena al derrotar al Jefe
-        portalPos: { x: to2DX(0), y: to2DY(-58.5) },
+        bossMarkerPos: { x: to2DX(esMinasTirith ? 13.0 : 0.0), y: to2DY(esMinasTirith ? -47.0 : -51.5) },
+        // Nueva Gracia / Portal dorado en el suelo de la Arena al derrotar al Jefe
+        portalPos: { x: to2DX(esMinasTirith ? 13.0 : 0.0), y: to2DY(esMinasTirith ? -60.5 : -58.5) },
         portalActive: false, portalDelay: 0,
         campCenters: [
-          { x: to2DX(0.0), y: to2DY(41.0), label: "Sala 1 · Vanguardia" },
-          { x: to2DX(-6.5), y: to2DY(6.5), label: "Sala 2 · Emboscada" },
-          { x: to2DX(0.0), y: to2DY(-15.5), label: "Pórtico del Jefe" }
+          { x: to2DX(0.0), y: to2DY(41.0), label: "Sala 1 · Puerta Baja" },
+          { x: to2DX(0.0), y: to2DY(3.0), label: "Sala 2 · Escalinata en L" },
+          { x: to2DX(esMinasTirith ? 13.0 : 0.0), y: to2DY(esMinasTirith ? -47.0 : -51.5), label: "Sala 3 · Plaza Superior" }
         ]
       };
       // Rendimiento óptimo: al iniciar el nivel solo se generan los 3-4 enemigos de la Sala 1
@@ -775,7 +800,7 @@ import {
       // Comienza en la Sala 1 junto al Punto de Gracia inicial mirando hacia el Norte (-Z)
       aragorn.x = to2DX(0);
       aragorn.y = to2DY(66.0);
-      const startH = Math.max(WATER_Y - 0.16, getTerrainHeight2D(aragorn.x, aragorn.y));
+      const startH = obtenerAlturaSuelo(0, 66.0, 0, room);
       state.lockedTarget = null;
       camState.yaw = 0;
       camState.targetYaw = 0;
