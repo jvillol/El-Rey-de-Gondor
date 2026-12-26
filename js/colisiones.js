@@ -115,6 +115,17 @@ export function resolverColisionesSolidasConProps(entity, room) {
     if (!pushed) break;
   }
 
+  // Fase 12 · Bloqueo sólido de muro a muro en la barrera cerrada de Sala 1 y perímetro de Puerta Baja (Minas Tirith)
+  if (entity.isPlayer || entity.weapon !== undefined) {
+    if (!room.room1Cleared) {
+      entity.y = Math.max(entity.y, to2DY(33.4));
+      if (state.activeBiomeType === "minas_tirith") {
+        entity.x = Math.max(to2DX(-23.0), Math.min(to2DX(23.0), entity.x));
+        entity.y = Math.min(entity.y, to2DY(71.4));
+      }
+    }
+  }
+
   // Impide que la altura Y (entity.z) baje jamás por debajo del suelo/rampa/plataforma (evita caer a través del suelo al saltar/rodar)
   const minFloorZ = obtenerAlturaSuelo2D(entity.x, entity.y, entity.z !== undefined ? entity.z : ez, room);
   if (entity.z !== undefined && entity.z < minFloorZ) {

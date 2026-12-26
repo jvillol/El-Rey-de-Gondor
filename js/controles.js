@@ -19,6 +19,7 @@ import { actualizarVisualPuertaSala3 } from "./biomas.js";
 import {
   spawnSala3Boss, setCompanion, enterNextDungeonLevel, advanceToNextLevel, irANivelDePrueba, resetGame, respawnAtCheckpoint
 } from "./niveles.js";
+import { reaparecerEnHogueraConservandoProgreso } from "./combate.js";
 
     window.addEventListener("gamepadconnected", (e) => {
       gpState.connected = true;
@@ -104,10 +105,10 @@ import {
       }
       const menuListo = (gpState._menuDebounce || 0) <= 0;
 
-      // Botón Start (Menu) o A en "Has caído": reaparecer en última hoguera / reiniciar
+      // Botón Start (Menu) o A en "Has caído": reaparecer en última hoguera conservando nivel, mejoras y oro
       if (menuListo && ((startHeld && !gpState.prevStart) || (state.gameState === "gameover" && jumpHeld && !gpState.prevJump))) {
         if (state.gameState === "gameover") {
-          respawnAtCheckpoint();
+          reaparecerEnHogueraConservandoProgreso();
         } else if (state.gameState === "victory" && startHeld && !gpState.prevStart) {
           resetGame();
         } else if (state.gameState === "shop" && startHeld && !gpState.prevStart) {
@@ -574,7 +575,9 @@ import {
 
     export function computeBowAim3D(chargeRatio = 1) {
       const room = getCurrentRoom();
-      const ndc = camState.pointerLocked
+      // Fase 12 · Con mando, Pointer Lock o tensando el arco, ignora el cursor antiguo del ratón y apunta siempre desde el centro de la cámara 3D
+      const usarCentroCamara = Boolean(camState.pointerLocked || gpState.connected || aragorn.isChargingBow || aragorn.isAimingBow);
+      const ndc = usarCentroCamara
         ? { x: 0, y: 0 }
         : {
             x: ((mouse.screenX || CONFIG.width / 2) / CONFIG.width) * 2 - 1,
@@ -839,7 +842,7 @@ import {
       if (e.code === "Space" && !e.repeat && state.gameState === "playing") tryJump();
       if (e.code === "Enter" && !e.repeat && state.gameState === "shop") enterNextDungeonLevel();
       if (e.code === "KeyR" && !e.repeat) {
-        if (state.gameState === "gameover") respawnAtCheckpoint();
+        if (state.gameState === "gameover") reaparecerEnHogueraConservandoProgreso();
         else if (state.gameState === "victory") resetGame();
         else if (state.gameState === "playing") useAthelasFlask();
       }
@@ -907,7 +910,7 @@ import {
       }
       if (state.gameState !== "playing") {
         if (e.button === 0 && mx >= restartButton.x && mx <= restartButton.x + restartButton.width && my >= restartButton.y && my <= restartButton.y + restartButton.height) {
-          if (state.gameState === "gameover") respawnAtCheckpoint();
+          if (state.gameState === "gameover") reaparecerEnHogueraConservandoProgreso();
           else resetGame();
         }
         return;

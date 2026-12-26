@@ -87,7 +87,7 @@ export function activarEstelaAnduril(esRemate = false) {
 }
 
 const METAL_SPARK_POOL_SIZE = 28;
-const METAL_SPARK_GEO = new THREE.PlaneGeometry(0.065, 0.12);
+const METAL_SPARK_GEO = new THREE.PlaneGeometry(0.055, 0.095);
 const METAL_SPARK_MAT_GOLD = new THREE.MeshBasicMaterial({
   color: 0xffdf73, map: SOFT_CIRCLE_PARTICLE_TEX, transparent: true, opacity: 0.90,
   alphaTest: 0.02, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
@@ -105,9 +105,9 @@ for (let i = 0; i < METAL_SPARK_POOL_SIZE; i++) {
   metalSparksPool.push({ mesh: m, active: false, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0.30 });
 }
 
-// Fase 10B + 11B · Pool reciclado de cenizas oscuras/humo con textura circular suave y tamaño contenido
+// Fase 10B + 11B + 12 · Pool reciclado de cenizas oscuras/humo con textura circular suave y billboarding a cámara
 const ASH_POOL_SIZE = 32;
-const ASH_GEO = new THREE.PlaneGeometry(0.18, 0.18);
+const ASH_GEO = new THREE.PlaneGeometry(0.15, 0.15);
 const ASH_MAT_DARK = new THREE.MeshBasicMaterial({
   color: 0x2a272a, map: SOFT_CIRCLE_PARTICLE_TEX, transparent: true, opacity: 0.72,
   alphaTest: 0.02, depthWrite: false, side: THREE.DoubleSide
@@ -174,7 +174,7 @@ function actualizarEfectosCombate3D(dt) {
     _andurilTrailTimer = Math.max(0, _andurilTrailTimer - dt);
     const p = 1 - _andurilTrailTimer / Math.max(0.01, _andurilTrailDur);
     _andurilTrailMesh.rotation.y = -0.85 + p * 1.9;
-    _andurilTrailMesh.material.opacity = Math.sin(p * Math.PI) * 0.44;
+    _andurilTrailMesh.material.opacity = Math.sin(p * Math.PI) * 0.28;
     if (_andurilTrailTimer <= 0) _andurilTrailMesh.visible = false;
   }
   for (let i = 0; i < metalSparksPool.length; i++) {
@@ -187,13 +187,12 @@ function actualizarEfectosCombate3D(dt) {
       continue;
     }
     sp.vy -= 18.5 * dt; // Gravedad realista sobre las chispas metálicas
-    const nx = sp.mesh.position.x + sp.vx * dt;
-    const ny = sp.mesh.position.y + sp.vy * dt;
-    const nz = sp.mesh.position.z + sp.vz * dt;
-    sp.mesh.lookAt(nx, ny, nz);
-    sp.mesh.position.set(nx, ny, nz);
+    sp.mesh.position.x += sp.vx * dt;
+    sp.mesh.position.y += sp.vy * dt;
+    sp.mesh.position.z += sp.vz * dt;
+    sp.mesh.quaternion.copy(camera.quaternion);
     const ratio = sp.life / sp.maxLife;
-    sp.mesh.scale.set(ratio, ratio, 0.5 + ratio * 0.8);
+    sp.mesh.scale.setScalar(Math.max(0.15, ratio * 0.9));
   }
   for (let i = 0; i < ashPool.length; i++) {
     const a = ashPool[i];
@@ -207,8 +206,8 @@ function actualizarEfectosCombate3D(dt) {
     a.mesh.position.x += a.vx * dt;
     a.mesh.position.y += a.vy * dt;
     a.mesh.position.z += a.vz * dt;
-    a.mesh.rotation.y += dt * 2.4;
-    const sc = Math.max(0.05, (a.life / a.maxLife) * 1.15);
+    a.mesh.quaternion.copy(camera.quaternion);
+    const sc = Math.max(0.05, (a.life / a.maxLife) * 1.05);
     a.mesh.scale.setScalar(sc);
   }
 }
@@ -493,16 +492,16 @@ function aplicarArmaActivaAragorn(u) {
       if (u.sheathedHilt) u.sheathedHilt.visible = !u.glbInst && usandoArcoEquipado;
       u.blockAura.visible = aragorn.isBlocking && aragorn.weapon === "sword";
       if (u.blockAura.visible) {
-        // Fase 11B · Reflejo defensivo sutil y elegante (delgado y semitransparente)
-        u.blockAura.material.color.setHex(aragorn.parryWindowTimer > 0 ? 0xffe07d : 0x7ec8f5);
-        u.blockAura.material.opacity = aragorn.parryWindowTimer > 0 ? 0.42 : 0.22;
+        // Fase 12 · Reflejo defensivo muy fino y sutil
+        u.blockAura.material.color.setHex(aragorn.parryWindowTimer > 0 ? 0xffe07d : 0x8fd4ff);
+        u.blockAura.material.opacity = aragorn.parryWindowTimer > 0 ? 0.30 : 0.14;
         u.blockAura.material.blending = THREE.AdditiveBlending;
         u.blockAura.material.depthWrite = false;
-        u.blockAura.scale.set(0.84, 0.84, 0.42);
+        u.blockAura.scale.set(0.76, 0.76, 0.22);
       }
       u.slashArc.visible = aragorn.swordTimer > 0;
       if (u.slashArc.visible) {
-        // Fase 11B · Sustituye el abanico opaco por arco fino semitransparente con degradado suave
+        // Fase 12 · Estela fina de Andúril con opacidad contenida (~0.26)
         if (!u.slashArc.userData._estelaSuave) {
           u.slashArc.userData._estelaSuave = true;
           u.slashArc.material.map = SLASH_TRAIL_TEX;
@@ -512,8 +511,8 @@ function aplicarArmaActivaAragorn(u) {
           u.slashArc.material.needsUpdate = true;
         }
         u.slashArc.material.color.setHex(aragorn.isHeavyAttack ? 0xffd86b : 0x9fd9ff);
-        u.slashArc.material.opacity = aragorn.isHeavyAttack ? 0.44 : 0.34;
-        const sc = aragorn.isHeavyAttack ? 1.22 : (aragorn.comboStep === 3 ? 1.12 : 0.98);
+        u.slashArc.material.opacity = aragorn.isHeavyAttack ? 0.26 : 0.18;
+        const sc = aragorn.isHeavyAttack ? 1.16 : (aragorn.comboStep === 3 ? 1.08 : 0.94);
         u.slashArc.scale.set(sc, sc, 1);
       }
 
@@ -693,6 +692,16 @@ function aplicarArmaActivaAragorn(u) {
 
         // Efectos visuales 3D telegrafiados y Aura de Fuego de Fase 2 para los Bosses estilo Elden Ring
         if (orc.isBoss) {
+          // Fase 12 · Luz puntual cálida + brasas en el torso del Balrog para distinguirlo claramente sobre el suelo oscuro de Moria
+          if (orc.role === "balrog" && !ou._balrogGlowLight) {
+            const bLight = new THREE.PointLight(0xff5a1a, 5.2, 20, 1.5);
+            bLight.position.set(0, 3.2, 0.6);
+            orc.mesh.add(bLight);
+            ou._balrogGlowLight = bLight;
+          }
+          if (ou._balrogGlowLight) {
+            ou._balrogGlowLight.intensity = 4.8 + Math.sin(state.worldTime * 11.5) * 0.9;
+          }
           if (ou.telegraphBeacon) {
             const showBeacon = orc.staggerTimer <= 0 && (orc.bossState === "prepare" || orc.bossState === "phase_transition");
             ou.telegraphBeacon.visible = showBeacon;

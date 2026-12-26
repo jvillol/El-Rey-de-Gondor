@@ -139,12 +139,12 @@ export function actualizarCamara3D(dt, ax, az) {
       }
     }
   }
-  const baseDist = (isBowAim ? 6.4 : camState.dist) * (1 - ripostePulse * 0.28);
+  const baseDist = (isBowAim ? 4.95 : camState.dist) * (1 - ripostePulse * 0.28);
   const targetDist = techoPasadizo !== null ? Math.min(baseDist, 3.85) : baseDist;
   const horizDist = targetDist * Math.cos(camState.pitch);
-  const rawCamY = 2.32 + camState.zSmooth * 0.92 + targetDist * Math.sin(camState.pitch);
+  const rawCamY = (isBowAim ? 2.18 : 2.32) + camState.zSmooth * 0.92 + targetDist * Math.sin(camState.pitch);
   const camY = techoPasadizo !== null ? Math.min(rawCamY, techoPasadizo - 1.05) : rawCamY;
-  const shoulderOffset = isBowAim ? 1.05 : (techoPasadizo !== null ? 0.16 : 0.36);
+  const shoulderOffset = isBowAim ? 1.25 : (techoPasadizo !== null ? 0.16 : 0.36);
 
   // Fase 11A · Reduce camera.near en interiores/pasadizos estrechos para evitar clipping contra muros o techos cercanos
   const desiredNear = techoPasadizo !== null ? 0.12 : 0.25;

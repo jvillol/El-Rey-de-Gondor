@@ -633,11 +633,11 @@ window.addEventListener("keydown", (e) => {
         }
       }
 
-      // 2. BARRERA ENTRE SALA 1 Y SALA 2 (wz = 32): Arco + Rastrillo de Hierro + Niebla Roja/Oscura sólida hasta derrotar a los enemigos de Sala 1
+      // 2. BARRERA ENTRE SALA 1 Y SALA 2 (wz = 32): Arco + Rastrillo de Hierro forjado (colisión de muro a muro hasta limpiar Sala 1)
       pushCollider3D(-78, 30.3, -4.6, 33.7, 16);
       pushCollider3D(4.6, 30.3, 78, 33.7, 16);
       if (!room || !room.room1Cleared) {
-        pushCollider3D(-4.7, 31.1, 4.7, 32.9, 15, { isRoom1Barrier: true });
+        pushCollider3D(-25.0, 30.8, 25.0, 33.4, 16, { isRoom1Barrier: true });
       }
       {
         const archY = getTerrainHeight3D(0, 32);
@@ -1033,13 +1033,16 @@ window.addEventListener("keydown", (e) => {
           yBase: 0.65, yFin: 1.60, matMuro: moriaBaseMat, matTecho: darkCliffMat, matViga: moriaPillarMat,
           conTecho: true, conAntorchas: true
         });
-        // Fase 9D · Muros de cierre lateral a la altura de wz = -14 dejando únicamente el vano del atajo Este (wx = 14.8)
+        // Fase 9D + 12 · Muros de cierre lateral a la altura de wz = -14 dejando el atajo Este (wx = 14.8) + cierre Este de la galería previa al Balrog
         addBox(grupoEscenario, 21.8, 7.0, 2.2, -15.7, 3.2, -14.0, moriaBaseMat).userData.sinRelieveOrganico = true;
         pushCollider3D(-26.8, -15.3, -4.6, -12.7, 8.0);
         addBox(grupoEscenario, 7.5, 7.0, 2.2, 8.35, 3.2, -14.0, moriaBaseMat).userData.sinRelieveOrganico = true;
         pushCollider3D(4.5, -15.3, 12.1, -12.7, 8.0);
         addBox(grupoEscenario, 9.2, 7.0, 2.2, 22.1, 3.2, -14.0, moriaBaseMat).userData.sinRelieveOrganico = true;
         pushCollider3D(17.5, -15.3, 26.8, -12.7, 8.0);
+        // Cierre sólido del flanco Este de la pasarela previa al Balrog (wz -26..2) para tapar el vacío exterior
+        addBox(grupoEscenario, 2.4, 9.0, 29.0, 24.8, 4.2, -12.0, moriaBaseMat).userData.sinRelieveOrganico = true;
+        pushCollider3D(23.2, -26.8, 27.0, 2.8, 12.0);
 
         let cs = 4421;
         const crand = () => { cs = (cs * 9301 + 49297) % 233280; return cs / 233280; };
@@ -1540,13 +1543,13 @@ window.addEventListener("keydown", (e) => {
           buildRuinedMarbleArch(ax, az, ry, brk);
         }
 
-        // Focos de fuego de asedio: solo 2 puntos clave con halo de luz; el resto llamas emisivas puras (mejor FPS)
+        // Focos de fuego de asedio (Fase 12: 0 conos naranjas/amarillos, solo brasas en cuenco + llamas/chispas 3D suaves)
         const siegeFires = [
-          [-8.5, 47.0, true], [8.5, 55.0, false],
-          [8.0, 12.0, true], [-18.5, 2.0, false], [17.5, -8.5, false]
+          [-8.5, 47.0], [8.5, 55.0],
+          [8.0, 12.0], [-18.5, 2.0], [17.5, -8.5]
         ];
         for (let i = 0; i < siegeFires.length; i++) {
-          const [fx, fz, withHalo] = siegeFires[i];
+          const [fx, fz] = siegeFires[i];
           const fy = getTerrainHeight3D(fx, fz);
           addLowPolyIco(grupoEscenario, 0.95, fx, fy + 0.3, fz, wallMat, i * 19 + 5, 1, 0.22, 1.3, 0.55, 1.1, false);
           for (let l = 0; l < 3; l++) {
@@ -1554,9 +1557,9 @@ window.addEventListener("keydown", (e) => {
             beam.rotation.set(0.22, l * 1.05, 0.15);
             beam.castShadow = false;
           }
-          addCyl(grupoEscenario, 0.08, 0.68, 2.1, fx, fy + 1.15, fz, outerFlameMat, 8);
-          addCyl(grupoEscenario, 0.04, 0.38, 1.5, fx, fy + 1.0, fz, innerFlameMat, 7);
-          if (withHalo) addBiomePointLight(fx, fy + 2.6, fz, 0xff8824, 6.2, 32, i * 1.6);
+          addCyl(grupoEscenario, 0.52, 0.38, 0.12, fx, fy + 0.52, fz, lavaGlowMat, 8);
+          crearLlamaYChispas3D(grupoEscenario, fx, fy + 0.54, fz, 1.05);
+          pushCollider3D(fx - 1.0, fz - 1.0, fx + 1.0, fz + 1.0, 1.8);
         }
       } else if (bioma === "helm") {
         // --- NIVEL 4: ABISMO DE HELM (Noche de tormenta con lluvia ligera, relámpagos ocasionales y murallas grises) ---

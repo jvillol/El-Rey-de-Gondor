@@ -16,7 +16,7 @@ import {
 } from "./estado.js";
 import {
   S, to3DX, to3DZ, WATER_Y, biomeHasFluidPlane, getTerrainHeight2D,
-  stage, camState, roomGroup, entityGroup, fxGroup, waterRipples
+  stage, camera, camState, roomGroup, entityGroup, fxGroup, waterRipples
 } from "./escena.js";
 import {
   releaseParticleMesh, releaseRippleMesh, releaseProjectileMesh, releaseArrow3DMesh,
@@ -30,6 +30,7 @@ import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } fr
 import { resolverColisionesSolidasConProps, obtenerAlturaSuelo2D, desactivarColisionAtajo } from "./colisiones.js";
 import { activarZoomRemate, rebloquearPunteroCamara } from "./camara.js";
 import { activarEstelaAnduril, dispararChispasMetalicas3D, dispararCenizasMuerte3D } from "./render3d.js";
+import { crearTexturaParticulaCircularSuave } from "./materialesPBR.js";
 import {
   updateCompanion, updateOrcs, terminarAccionArquetipo, emitirDialogoCompanero,
   pickNextBossAttack, startBossTelegraphedAttack, updateEldenBossAI
@@ -94,12 +95,98 @@ export function detonarExplosivo(room, idx) {
   }
 }
 
-// Fase 9D · Hoguera con riesgo/recompensa (100% vida/estamina/frascos, checkpoint, banner cálido + revive enemigos menores)
+// Fase 12 · Comprueba si hay algún enemigo agresivo a menos de 4.5m (112.5u) para bloquear el descanso en hoguera
+export function hayEnemigoAgresivoCerca(room = getCurrentRoom(), maxDist2D = 112.5) {
+  if (!room || !room.orcs) return false;
+  for (let i = 0; i < room.orcs.length; i++) {
+    const o = room.orcs[i];
+    if (o.hp > 0 && o.aggroed && Math.hypot(o.x - aragorn.x, o.y - aragorn.y) < maxDist2D) return true;
+  }
+  return false;
+}
+
+// Fase 12 · Reaparición en hoguera conservando nivel, mejoras, XP, oro y compañero (solo revive enemigos menores)
+export function reaparecerEnHogueraConservandoProgreso() {
+  const room = getCurrentRoom();
+  if (!room) return;
+  const cp = (state.checkpoint && state.checkpoint.levelIndex === state.currentLevelIndex)
+    ? state.checkpoint
+    : (room.shrinePos || { x: to2DX(0), y: to2DY(58.5) });
+
+  state.gameState = "playing";
+  state.lockedTarget = null;
+  state.bossUiLastBossRef = null;
+  state.bossUiComboDmg = 0;
+  state.bossUiComboTimer = 0;
+  state.bannerTimer = 0;
+  state.zoneBannerTimer = 0;
+  state.bonfireBannerTimer = 0;
+  state.victoryBannerTimer = 0;
+  state.showControlsOverlay = false;
+
+  aragorn.hp = aragorn.maxHp;
+  aragorn.stamina = aragorn.maxStamina;
+  aragorn.flasks = aragorn.maxFlasks;
+  aragorn.arrows = Math.max(aragorn.arrows, CONFIG.startingArrows);
+  aragorn.invulnTimer = 1.2;
+  aragorn.isBlocking = false;
+  aragorn.isChargingBow = false;
+  aragorn.isAimingBow = false;
+  aragorn.bowCharge = 0;
+  aragorn.dashTimer = 0;
+  aragorn.swordTimer = 0;
+  aragorn.x = cp.x;
+  aragorn.y = cp.y;
+  const cpH = obtenerAlturaSuelo2D(cp.x, cp.y, 6.0, room);
+  aragorn.z = cpH;
+  aragorn.groundZ = cpH;
+  aragorn.vz = 0; aragorn.vx = 0; aragorn.vy = 0;
+  aragorn.grounded = true;
+  aragorn.jumpsLeft = 1;
+  aragorn.aimAngle = -Math.PI / 2;
+  camState.yaw = 0;
+  camState.targetYaw = 0;
+  camState.zSmooth = cpH;
+  camState.curPos.set(to3DX(aragorn.x), cpH + 4.4, to3DZ(aragorn.y) + 9.2);
+  camState.curLook.set(to3DX(aragorn.x), cpH + 2.0, to3DZ(aragorn.y) - 6.0);
+
+  if (room.fogGateCrossed && !room.bossDefeated) {
+    room.fogGateCrossed = false;
+    room.fogGateLocked = false;
+    room.currentStage = 2;
+    actualizarVisualPuertaSala3(room);
+    for (const o of room.orcs) {
+      if (o.isBoss && o.hp > 0) {
+        o.hp = o.maxHp;
+        o.phaseTwoActive = false;
+        o.phaseTwoTriggered = false;
+        o.aggroed = false;
+        o.bossState = "chase";
+      }
+    }
+  }
+  revivirEnemigosMenoresNivel(room);
+  if (state.companion) {
+    state.companion.hp = state.companion.maxHp;
+    state.companion.x = aragorn.x - 35;
+    state.companion.y = aragorn.y + 20;
+  }
+  state.roomTransitionAlpha = 0.6;
+  showBanner("RENACIDO EN LA HOGUERA", "Conservas tu nivel, mejoras y oro · Vida y frascos al 100%", 2.6);
+  rebloquearPunteroCamara();
+}
+
+// Fase 9D + 12 · Hoguera con riesgo/recompensa (bloqueada si hay enemigos agresivos a < 4.5m)
 export function descansarEnHoguera(room = getCurrentRoom()) {
   if (!room || room.fogGateCrossed) return false;
   const nearMid = Boolean(room.midGracePos && Math.hypot(aragorn.x - room.midGracePos.x, aragorn.y - room.midGracePos.y) < 105);
   const nearStart = Boolean(room.shrinePos && Math.hypot(aragorn.x - room.shrinePos.x, aragorn.y - room.shrinePos.y) < 98);
   if (!nearMid && !nearStart) return false;
+  if (hayEnemigoAgresivoCerca(room, 112.5)) {
+    addFloatingText(aragorn.x, aragorn.y, "¡Enemigos demasiado cerca!", "#ff857a", 15);
+    showBanner("No puedes descansar", "Hay enemigos agresivos demasiado cerca de la hoguera", 1.8);
+    return true;
+  }
 
   const pos = nearMid ? room.midGracePos : room.shrinePos;
   const primeraVez = nearMid ? !room.midGraceActivated : !room.shrineUsed;
@@ -1054,13 +1141,31 @@ if (typeof window !== "undefined" && !window.__reyGondorFase9DListener) {
       if (state.shopMessageTimer > 0) state.shopMessageTimer = Math.max(0, state.shopMessageTimer - dt);
       if (state.screenShake > 0) state.screenShake = Math.max(0, state.screenShake - dt * 26);
 
+      // Fase 12 · Convierte todas las partículas de impacto/sangre/chispas en sprites circulares suaves (adiós cubos planos)
+      if (!updatePickupsAndFx._softGeo) {
+        updatePickupsAndFx._softGeo = new THREE.PlaneGeometry(0.16, 0.16);
+        updatePickupsAndFx._softTex = crearTexturaParticulaCircularSuave();
+      }
       for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
+        if (p.mesh && !p.mesh.userData._softCirc) {
+          p.mesh.userData._softCirc = true;
+          p.mesh.geometry = updatePickupsAndFx._softGeo;
+          if (p.mesh.material) {
+            p.mesh.material.map = updatePickupsAndFx._softTex;
+            p.mesh.material.transparent = true;
+            p.mesh.material.depthWrite = false;
+            p.mesh.material.alphaTest = 0.02;
+            p.mesh.material.side = THREE.DoubleSide;
+            p.mesh.material.needsUpdate = true;
+          }
+        }
         p.timer -= dt;
         p.vy -= (p.grav !== undefined ? p.grav : 14) * dt;
         p.mesh.position.x += p.vx * dt;
         p.mesh.position.y = Math.max((p.baseH || 0) + 0.08, p.mesh.position.y + p.vy * dt);
         p.mesh.position.z += p.vz * dt;
+        p.mesh.quaternion.copy(camera.quaternion);
         if (p.fade && p.mesh.material && p.mesh.material.transparent) {
           p.mesh.material.opacity = Math.max(0, p.timer / Math.max(0.01, p.maxTimer || 1));
         }

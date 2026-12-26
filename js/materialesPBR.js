@@ -507,7 +507,7 @@ export function aplicarMaterialesPBRAlEscenario(bioma, grupoEsc) {
       const pw = (gp.width || 0) * Math.abs(n.scale.x || 1);
       const ph = (gp.height || 0) * Math.abs(n.scale.y || 1);
       const pd = (gp.depth || 0) * Math.abs(n.scale.z || 1);
-      if (Math.max(pw, pd) >= 0.45 && ph >= 0.10) {
+      if (Math.max(pw, pd) >= 0.25 && ph >= 0.08) {
         const spanHoriz = Math.max(pw, pd);
         const repU = Math.max(1, Math.round(spanHoriz / 3.2));
         const repV = Math.max(1, Math.round(Math.max(ph, Math.min(pw, pd), 1.0) / 3.0));

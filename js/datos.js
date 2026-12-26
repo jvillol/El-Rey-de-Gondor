@@ -33,7 +33,7 @@
       ballrog: {
         ruta: "modelos/Ballrog.fbx",
         tipo: "fbx",
-        escala: 0.0185,
+        escala: 0.0275,
         alturaY: 0.0,
         rotacion: { x: 0, y: 0, z: 0 }
       },
@@ -574,7 +574,7 @@
         { id: "vestibulo", nombre: "Vestíbulo de las Puertas", minZ: 51, maxZ: 999 },
         { id: "pasadizo",  nombre: "Pasadizo de las Minas",    minZ: 32, maxZ: 51 },
         { id: "pilares",   nombre: "Sala de los Pilares",      minZ: 2,  maxZ: 32 },
-        { id: "galeria",   nombre: "Galería de los Enanos",    minZ: -26, maxZ: 2 },
+        { id: "galeria",   nombre: "Galería Estrecha",         minZ: -26, maxZ: 2 },
         { id: "camara",    nombre: "Cámara de Mazarbul",       minZ: -999, maxZ: -26 }
       ],
       isengard: [

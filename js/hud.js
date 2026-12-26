@@ -163,12 +163,13 @@ import {
         }
       }
 
-      // Mira de precisión 3D para el Arco: punto central exacto, asistencia sobre objetivo, anillo de carga y arco de trayectoria
+      // Mira de precisión 3D para el Arco: centrada en pantalla con mando, Pointer Lock o al tensar (ignora cursor antiguo)
       if (aragorn.weapon === "bow" && state.gameState === "playing") {
         const chargeRatio = aragorn.isChargingBow ? Math.min(aragorn.bowCharge / getBowMaxCharge(), 1) : 0;
         const aimInfo = computeBowAim3D(aragorn.isChargingBow ? chargeRatio : 0.75);
-        const cx = camState.pointerLocked ? CONFIG.width / 2 : (mouse.screenX || CONFIG.width / 2);
-        const cy = camState.pointerLocked ? CONFIG.height / 2 : (mouse.screenY || CONFIG.height / 2);
+        const usarCentroMira = Boolean(camState.pointerLocked || gpState.connected || aragorn.isChargingBow || aragorn.isAimingBow);
+        const cx = usarCentroMira ? CONFIG.width / 2 : (mouse.screenX || CONFIG.width / 2);
+        const cy = usarCentroMira ? CONFIG.height / 2 : (mouse.screenY || CONFIG.height / 2);
         const hasTarget = Boolean(aimInfo.targetOrc);
         const isCritReady = aragorn.isChargingBow && chargeRatio >= 0.88;
 
@@ -618,7 +619,10 @@ import {
           const rem2 = room.orcs.filter((o) => o.roomStage === 2 && o.hp > 0).length;
           promptText = `Puerta de Niebla sellada · Despeja la Sala 2 (${rem2})`;
         } else if (isNearGrace(room)) {
-          promptText = `Descansar en la Hoguera (revive enemigos menores) [${btnInteract}]`;
+          const enemigoCerca = room.orcs.some((o) => o.hp > 0 && o.aggroed && Math.hypot(o.x - aragorn.x, o.y - aragorn.y) < 112.5);
+          promptText = enemigoCerca
+            ? "Enemigos cerca · No puedes descansar en la Hoguera"
+            : `Descansar en la Hoguera (revive enemigos menores) [${btnInteract}]`;
         }
         if (promptText) {
           ctx.save();
@@ -1213,7 +1217,12 @@ import {
       if (!isWin) {
         ctx.font = "500 12px 'Segoe UI', sans-serif";
         ctx.fillStyle = "#9fb3c8";
-        ctx.fillText("Consejo: Bloquea justo al destello dorado (Parry) · Rueda con C en avisos rojos · Remata con Clic Izq", CONFIG.width / 2, restartButton.y + 74);
+        ctx.fillText(
+          gpState.connected
+            ? "Consejo: Bloquea con LT/LB al destello dorado (Parry) · Rueda con B en auras rojas · Remata con X"
+            : "Consejo: Bloquea justo al destello dorado (Parry) · Rueda con C en avisos rojos · Remata con Clic Izq",
+          CONFIG.width / 2, restartButton.y + 74
+        );
       }
       ctx.restore();
     }
