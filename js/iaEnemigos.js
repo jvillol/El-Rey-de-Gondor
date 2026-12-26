@@ -17,7 +17,7 @@ import {
   spawnBossExpandingShockwave, spawnBossAoE, createProjectileMesh
 } from "./pools.js";
 import { actualizarVisualPuertaSala3 } from "./biomas.js";
-import { spawnSala2Enemies } from "./niveles.js";
+import { spawnSala2Enemies, spawnSala3Boss } from "./niveles.js";
 import { resolveObstacles, resolverColisionesSolidasConProps, acotarEnemigoASala, obtenerAlturaSuelo2D } from "./colisiones.js";
 import { damageOrc, damageAragorn, damageCompanion, spawnEnemyShot } from "./combate.js";
 
@@ -1054,7 +1054,7 @@ export function updateOrcs(dt) {
     orc.knockbackVx *= damp; orc.knockbackVy *= damp;
     acotarEnemigoASala(orc);
     resolverColisionesSolidasConProps(orc, room);
-    orc.z = obtenerAlturaSuelo2D(orc.x, orc.y, orc.z || 0, room);
+    orc.z = obtenerAlturaSuelo2D(orc.x, orc.y, orc.z !== undefined ? orc.z : 0, room);
   }
 
   // 1. DESBLOQUEO DE SALA 1 -> SALA 2
@@ -1090,12 +1090,42 @@ export function updateOrcs(dt) {
       room.room2Cleared = true;
       room.room2RearLocked = false;
       if (state.roomGate1Mesh) state.roomGate1Mesh.visible = false;
+      // En Minas Tirith libera el colisionador de la Puerta de Niebla elevada (30, -26, y=4.5) para cruzar caminando a la Plaza del Árbol Blanco
+      if (state.activeBiomeType === "minas_tirith" && room.biomeColliders) {
+        room.biomeColliders = room.biomeColliders.filter((c) => !c.isFogGate);
+      }
       actualizarVisualPuertaSala3(room);
-      const fgx = to2DX(0), fgy = to2DY(-26.0);
-      const fgh = Math.max(WATER_Y, getTerrainHeight3D(0, -26.0));
+      const fgCX = state.activeBiomeType === "minas_tirith" ? 30.0 : 0.0;
+      const fgx = to2DX(fgCX), fgy = to2DY(-26.0);
+      const fgh = state.activeBiomeType === "minas_tirith" ? 4.5 : Math.max(WATER_Y, getTerrainHeight3D(0, -26.0));
       spawnWaterOrAirRing(fgx, fgy, fgh + 0.14, 0xffe07d, 4.2);
       spawnParticles(fgx, fgy, 26, ["#ffe066", "#fff3bf", "#ffffff"]);
-      showBanner("¡ZONA DESPEJADA! El camino está abierto", "La Puerta de Niebla dorada ya permite entrar al Jefe [E / Botón A]", 2.0);
+      showBanner("¡ZONA DESPEJADA! El camino está abierto", "La Puerta de Niebla dorada ya permite entrar al Jefe", 2.0);
+    }
+  }
+
+  // Fase 13 · Disparador del Jefe con comprobación estricta de altura Y (solo al cruzar el umbral a la altura correcta, nunca desde abajo)
+  if (room.room2Cleared && !room.fogGateCrossed && !room.bossDefeated) {
+    const awx = to3DX(aragorn.x), awz = to3DZ(aragorn.y);
+    const isMT = state.activeBiomeType === "minas_tirith";
+    const bossY = isMT ? 4.5 : obtenerAlturaSuelo2D(room.bossMarkerPos.x, room.bossMarkerPos.y, 0, room);
+    const fgCX = isMT ? 30.0 : 0.0;
+    if (awz < -26.4 && Math.abs(awx - fgCX) < 12.0 && Math.abs(aragorn.z - bossY) < 1.8) {
+      room.fogGateCrossed = true;
+      room.fogGateLocked = true;
+      room.currentStage = 3;
+      state.lockedTarget = null;
+      const lvl = getCurrentLevel();
+      const spawnedBoss = spawnSala3Boss(room, lvl);
+      if (state.roomFogGateMesh && state.roomFogGateMesh.userData) {
+        if (state.roomFogGateMesh.userData.fogMatFront) state.roomFogGateMesh.userData.fogMatFront.opacity = 0.86;
+        if (state.roomFogGateMesh.userData.fogMatGlow) state.roomFogGateMesh.userData.fogMatGlow.opacity = 0.48;
+      }
+      showBanner(
+        (spawnedBoss && spawnedBoss.name) || lvl.bossName,
+        "¡La puerta de niebla se ha cerrado tras de ti! · Derrota al Jefe",
+        3.2
+      );
     }
   }
 

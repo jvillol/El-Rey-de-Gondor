@@ -158,9 +158,9 @@ window.addEventListener("keydown", (e) => {
         });
       }
 
-      // Suelo del corredor elevado +0.02 para evitar z-fighting con el terreno base
-      if (esEjeZ) addCleanBox(ancho + 0.4, 0.24, len, cx, yMid - 0.10, cz, matMuro);
-      else addCleanBox(len, 0.24, ancho + 0.4, cx, yMid - 0.10, cz, matMuro);
+      // Suelo del corredor elevado +0.05 para evitar z-fighting con el terreno base y terrazas
+      if (esEjeZ) addCleanBox(ancho + 0.36, 0.24, len - 0.08, cx, yMid - 0.07, cz, matMuro);
+      else addCleanBox(len - 0.08, 0.24, ancho + 0.36, cx, yMid - 0.07, cz, matMuro);
 
       // Muros laterales cerrados (con hueco opcional para alcoba lateral o emboscada) y colisiones sólidas
       for (const side of [-1, 1]) {
@@ -446,6 +446,7 @@ window.addEventListener("keydown", (e) => {
       }
       const terrainMesh = new THREE.Mesh(terrGeo, terrainMat);
       terrainMesh.receiveShadow = true;
+      terrainMesh.frustumCulled = false;
       grupoEscenario.add(terrainMesh);
 
       const stoneSets = getRuinStoneSetForLevel(level);
@@ -818,7 +819,8 @@ window.addEventListener("keydown", (e) => {
         const arenaCX = 0, arenaCZ = -51.5, arenaR = 24.2;
 
         if (isMinasTirith) {
-          // Cierre perimetral hermético adaptado a la nueva Plaza Superior en +X (wx ∈ [-12, 38], wz ∈ [-68, -26])
+          // Fase 13 · Minas Tirith usa su propia Plaza Superior rectangular elevada (wx ∈ [-12, 38], wz ∈ [-68, -26]) con acceso limpio por (30, -26).
+          // Se omite el anillo circular legacy centrado en x=0 que bloqueaba la escalinata, la Puerta de Niebla y la Plaza Superior.
           pushCollider3D(-38, -84, -12.5, -24.0, 30);
           pushCollider3D(38.5, -84, 48, -24.0, 30);
           pushCollider3D(-38, -88, 48, -68.5, 30);
@@ -826,37 +828,34 @@ window.addEventListener("keydown", (e) => {
           pushCollider3D(24.0, 31.5, 38, 76, 30);
           pushCollider3D(-38, -27.0, -26.8, 33.0, 30);
           pushCollider3D(37.5, -27.0, 48, 33.0, 30);
-        }
+        } else {
+          const segs = 20;
+          for (let s = 0; s < segs; s++) {
+            const ang = (s / segs) * Math.PI * 2;
+            const rx = arenaCX + Math.sin(ang) * arenaR;
+            const rz = arenaCZ + Math.cos(ang) * arenaR;
+            if (rz > -29.2 && Math.abs(rx) < 6.4) continue;
+            const ry = getTerrainHeight3D(rx, rz);
+            const colPad = 3.6;
+            pushCollider3D(rx - colPad, rz - colPad, rx + colPad, rz + colPad, 16);
 
-        const segs = isMinasTirith ? 24 : 20;
-        for (let s = 0; s < segs; s++) {
-          const ang = (s / segs) * Math.PI * 2;
-          const rx = arenaCX + Math.sin(ang) * arenaR;
-          const rz = arenaCZ + Math.cos(ang) * arenaR;
-          if (rz > -29.2 && Math.abs(rx) < (isMinasTirith ? 4.8 : 6.4)) continue;
-          const ry = getTerrainHeight3D(rx, rz);
-          const colPad = isMinasTirith ? 4.3 : 3.6;
-          pushCollider3D(rx - colPad, rz - colPad, rx + colPad, rz + colPad, isMinasTirith ? 30 : 16);
-
-          if (isWalledFortress) {
-            const wh = 5.4 + (s % 2) * 1.6;
-            const pillar = addBox(grupoEscenario, 4.5, wh + 2, 2.6, rx, ry + wh * 0.5 - 0.5, rz, s % 2 === 0 ? wallMat : trimMat);
-            pillar.rotation.y = ang;
-            if (isMinasTirith) pillar.castShadow = false;
-            // En Minas Tirith solo 4 antorchas clave (puntos cardinales) para mantener FPS altos; resto emisivo
-            const placeTorch = isMinasTirith ? (s % 6 === 0) : (s % 2 === 0);
-            if (placeTorch) {
-              const tx = arenaCX + Math.sin(ang) * (arenaR - 2.6);
-              const tz = arenaCZ + Math.cos(ang) * (arenaR - 2.6);
-              buildStandingTorch3D(tx, tz, s * 1.1);
-            }
-          } else {
-            addLowPolyIco(grupoEscenario, 4.3, rx, ry + 2.6, rz, s % 2 === 0 ? sceneryMat : darkCliffMat, s * 31 + 9, 1, 0.26, 1.15, 1.35, 1.05, true);
-            if (s % 2 === 0) {
-              const mx = arenaCX + Math.sin(ang) * (arenaR - 2.8);
-              const mz = arenaCZ + Math.cos(ang) * (arenaR - 2.8);
-              const my = getTerrainHeight3D(mx, mz);
-              addCyl(grupoEscenario, 0.55, 0.78, 5.2, mx, my + 2.4, mz, bioma === "isengard" ? obsidianMat : trimMat, 7);
+            if (isWalledFortress) {
+              const wh = 5.4 + (s % 2) * 1.6;
+              const pillar = addBox(grupoEscenario, 4.5, wh + 2, 2.6, rx, ry + wh * 0.5 - 0.5, rz, s % 2 === 0 ? wallMat : trimMat);
+              pillar.rotation.y = ang;
+              if (s % 2 === 0) {
+                const tx = arenaCX + Math.sin(ang) * (arenaR - 2.6);
+                const tz = arenaCZ + Math.cos(ang) * (arenaR - 2.6);
+                buildStandingTorch3D(tx, tz, s * 1.1);
+              }
+            } else {
+              addLowPolyIco(grupoEscenario, 4.3, rx, ry + 2.6, rz, s % 2 === 0 ? sceneryMat : darkCliffMat, s * 31 + 9, 1, 0.26, 1.15, 1.35, 1.05, true);
+              if (s % 2 === 0) {
+                const mx = arenaCX + Math.sin(ang) * (arenaR - 2.8);
+                const mz = arenaCZ + Math.cos(ang) * (arenaR - 2.8);
+                const my = getTerrainHeight3D(mx, mz);
+                addCyl(grupoEscenario, 0.55, 0.78, 5.2, mx, my + 2.4, mz, bioma === "isengard" ? obsidianMat : trimMat, 7);
+              }
             }
           }
         }
@@ -1239,12 +1238,12 @@ window.addEventListener("keydown", (e) => {
           }
         };
 
-        // ZONA 1: Terraza Lateral Elevada Oeste (y = 2.4) + Escalera Lateral (wz 61.5 -> 54.0)
-        addStone(11.0, 2.7, 14.0, -17.0, 2.4 - 1.35, 47.0, mtMarbleMat);
-        addStone(11.4, 0.28, 14.4, -17.0, 2.4 - 0.14, 47.0, mtTrimMat);
+        // ZONA 1: Terraza Lateral Elevada Oeste (y = 2.4) + Escalera Lateral (wz 61.5 -> 54.0) — desplazamientos ±0.04 anti z-fighting
+        addStone(11.0, 2.55, 14.0, -17.0, 2.4 - 1.34, 47.0, mtMarbleMat);
+        addStone(11.4, 0.24, 14.4, -17.0, 2.4 - 0.12, 47.0, mtTrimMat);
         buildStoneStaircase({ minX: -20.0, maxX: -14.0, minZ: 54.0, maxZ: 61.5, yStart: 2.4, yEnd: 0.0, axis: "z", steps: 10 });
         // Barandilla norte de la terraza (deja borde Este abierto para arqueros y salto abajo)
-        addStone(11.0, 1.15, 0.8, -17.0, 2.4 + 0.55, 39.8, mtTrimMat);
+        addStone(11.0, 1.15, 0.8, -17.0, 2.4 + 0.58, 39.75, mtTrimMat);
 
         // ZONA 2 (Fase 10A): Pasadizo de la Primera Muralla (piedra blanca con arcos, antorchas, giro en L y alcoba Este con cofre)
         crearPasadizo3D(grupoEscenario, pushCollider3D, {
@@ -1266,36 +1265,36 @@ window.addEventListener("keydown", (e) => {
         pushCollider3D(-8.0, 10.0, -7.1, 24.0, 3.8);
         pushCollider3D(7.1, 10.0, 8.0, 24.0, 3.8);
 
-        // Rellano de Combate Central (y = 2.2, wx ∈ [-10.5, 9.5], wz ∈ [-6.0, 10.0])
-        addStone(20.0, 2.5, 16.0, -0.5, 2.2 - 1.25, 2.0, mtMarbleMat);
-        addStone(20.4, 0.28, 16.4, -0.5, 2.2 - 0.14, 2.0, mtTrimMat);
+        // Rellano de Combate Central (y = 2.2, wx ∈ [-10.5, 9.5], wz ∈ [-6.0, 10.0]) — sin caras coplanares
+        addStone(20.0, 2.35, 16.0, -0.5, 2.2 - 1.24, 2.0, mtMarbleMat);
+        addStone(20.4, 0.24, 16.4, -0.5, 2.2 - 0.12, 2.0, mtTrimMat);
         // Almenas en el borde Norte del rellano (bordes Sur y Oeste abiertos para poder saltar abajo)
-        addStone(20.4, 1.35, 0.9, -0.5, 2.2 + 0.65, -6.2, mtTrimMat);
+        addStone(20.4, 1.35, 0.9, -0.5, 2.2 + 0.68, -6.25, mtTrimMat);
         pushCollider3D(-10.8, -6.7, 9.8, -5.7, 4.2);
 
         // Tramo 2: GIRO 90° hacia la derecha (+X, wx 9.5 -> 23.5, y 2.2 -> 4.5; deja hueco Norte en wx 12.5..19.5 para la rampa del atajo)
         buildStoneStaircase({ minX: 9.5, maxX: 23.5, minZ: -5.0, maxZ: 7.0, yStart: 2.2, yEnd: 4.5, axis: "x", steps: 12, wallSides: [1] });
         pushCollider3D(9.5, 7.1, 23.5, 7.9, 5.8);
 
-        // ZONA 4 (Fase 10A): Galería de los Reyes (pasarela superior techada y=4.5 + rampa/descansillo del atajo hacia la hoguera de Zona 3)
-        addStone(13.0, 4.8, 35.5, 30.0, 4.5 - 2.4, -8.75, mtMarbleMat);
-        addStone(13.4, 0.28, 35.8, 30.0, 4.5 - 0.14, -8.75, mtTrimMat);
+        // ZONA 4 (Fase 10A + 13): Galería de los Reyes (pasarela superior techada y=4.5 + rampa/descansillo del atajo sin z-fighting)
+        addStone(13.0, 4.65, 35.4, 30.0, 4.5 - 2.40, -8.75, mtMarbleMat);
+        addStone(13.4, 0.24, 35.8, 30.0, 4.5 - 0.12, -8.75, mtTrimMat);
         crearPasadizo3D(grupoEscenario, pushCollider3D, {
           x1: 30.0, z1: -24.0, x2: 30.0, z2: -6.0, ancho: 9.2, alto: 5.8,
-          yBase: 4.5, yFin: 4.5, matMuro: mtMarbleMat, matTecho: mtTrimMat, matViga: mtTrimMat,
+          yBase: 4.54, yFin: 4.54, matMuro: mtMarbleMat, matTecho: mtTrimMat, matViga: mtTrimMat,
           conTecho: true, conAntorchas: true, abrirLado: { side: -1, fromT: 0.05, toT: 0.48 }
         });
         // Rampa y descansillo del atajo conectando Galería de los Reyes (y=4.5) con el rellano de la hoguera (y=2.2)
         buildStoneStaircase({ minX: 12.5, maxX: 19.5, minZ: -16.0, maxZ: -5.0, yStart: 4.5, yEnd: 2.55, axis: "z", steps: 10 });
-        addStone(11.5, 4.8, 8.0, 18.25, 4.5 - 2.4, -20.0, mtMarbleMat);
-        addStone(11.8, 0.28, 8.3, 18.25, 4.5 - 0.14, -20.0, mtTrimMat);
+        addStone(11.4, 4.65, 7.9, 18.25, 4.5 - 2.42, -20.0, mtMarbleMat);
+        addStone(11.8, 0.24, 8.2, 18.25, 4.5 - 0.14, -20.0, mtTrimMat);
         // Parapeto Sur de la pasarela (borde Oeste abierto para poder saltar al nivel inferior)
-        addStone(13.4, 1.35, 0.9, 30.0, 4.5 + 0.65, 9.1, mtTrimMat);
+        addStone(13.4, 1.35, 0.9, 30.0, 4.5 + 0.68, 9.15, mtTrimMat);
         pushCollider3D(23.3, 8.6, 36.8, 9.6, 6.2);
 
-        // ZONA 3: Plaza Superior del Árbol Blanco (y = 4.5, wx ∈ [-12, 38], wz ∈ [-68, -26])
-        addStone(50.0, 4.8, 42.0, 13.0, 4.5 - 2.4, -47.0, mtMarbleMat);
-        addStone(50.4, 0.30, 42.4, 13.0, 4.5 - 0.15, -47.0, mtTrimMat);
+        // ZONA 5: Plaza Superior del Árbol Blanco (y = 4.5, wx ∈ [-12, 38], wz ∈ [-68, -26]) — desplazada -0.02 en borde Sur para 0 z-fighting
+        addStone(50.0, 4.65, 42.0, 13.0, 4.5 - 2.40, -47.06, mtMarbleMat);
+        addStone(50.4, 0.26, 42.4, 13.0, 4.5 - 0.13, -47.06, mtTrimMat);
         // Almenas perimetrales de la Plaza Superior
         addStone(50.8, 1.8, 1.1, 13.0, 4.5 + 0.9, -68.2, mtTrimMat);
         addStone(1.1, 1.8, 42.4, -12.2, 4.5 + 0.9, -47.0, mtTrimMat);
@@ -1534,11 +1533,10 @@ window.addEventListener("keydown", (e) => {
           pushCollider3D(ax + 1.7, az - 0.85, ax + 3.0, az + 0.85, 4.0);
         };
 
-        // Arcos en Sala 1 y en la ruta de flanqueo Este (dejando limpias las rampas de la Terraza Oeste)
+        // Fase 13 · Arcos decorativos solo fuera de la escalinata en L y de la rampa del atajo (paso limpio ≥ 5m)
         for (const [ax, az, ry, brk] of [
           [-13.5, 53.0, 0.15, true], [13.5, 50.0, -0.18, false],
-          [13.5, 20.5, -0.22, true], [16.5, 0.5, -0.14, true],
-          [12.5, -16.5, 0.2, false]
+          [13.5, 20.5, -0.22, true]
         ]) {
           buildRuinedMarbleArch(ax, az, ry, brk);
         }

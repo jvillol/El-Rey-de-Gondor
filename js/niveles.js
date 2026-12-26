@@ -220,11 +220,10 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
         }
 
         if (esMinas) {
-          // --- NIVEL 3 (MINAS TIRITH · FASE 8A): GIROS EN L, DESNIVELES REALES Y PLAZA SUPERIOR ---
-          // Arcos monumentales en Zona 1 (calzada baja), Zona 2 (pasarela superior) y entrada a Plaza Superior (30, -26)
-          put("Arch", 0, 48.0, 0, 1.25);
+          // --- NIVEL 3 (MINAS TIRITH · FASE 13): GIROS EN L, DESNIVELES REALES Y ACCESO LIMPIO A PLAZA SUPERIOR ---
+          // Arcos monumentales en Zona 1 (calzada baja) y Zona 4 (sin pilares redundantes sobre la Puerta de Niebla)
+          put("Arch", 0, 52.5, 0, 1.25);
           put("Arch", 30.0, -13.0, 0, 1.20);
-          put("Arch_bars", 30.0, -26.0, 0, 1.20);
 
           // Estatuas ecuestres de Gondor sobre pedestales nobles (Puerta Baja y Plaza Superior del Árbol Blanco)
           for (const [sx, sz, ry] of [[-10.5, 60.5, 0.35], [10.5, 60.5, -0.35], [4.0, -32.0, 0.4], [22.0, -32.0, -0.4]]) {

@@ -21,8 +21,8 @@ export function obtenerAlturaSuelo(wx, wz, yActual = 0, roomOverride = null) {
     return bestY;
   }
 
-  const maxStepUp = (yActual !== undefined ? yActual : 0) + 0.85;
-  const seamPad = 0.42; // Margen de solapamiento en uniones entre rampas, escaleras y plataformas (sin grietas al cruzar bordes)
+  const maxStepUp = (yActual !== undefined ? yActual : 0) + 0.95;
+  const seamPad = 0.45; // Margen de solapamiento en uniones entre rampas, escaleras y plataformas (sin grietas al cruzar bordes)
   for (let i = 0; i < room.walkableSurfaces.length; i++) {
     const s = room.walkableSurfaces[i];
     if (!s) continue;
@@ -99,12 +99,24 @@ export function resolverColisionesSolidasConProps(entity, room) {
         }
       }
     }
-    // Plataformas demasiado altas para subir desde abajo (surfaceY > ez + 0.85) actúan como paredes sólidas horizontales
+    // Fase 13 · Plataformas Y costados altos de rampas (surfaceY > ez + 0.95) actúan como paredes sólidas horizontales (prohibido meterse debajo)
     if (wSurfs) {
+      const ewx = to3DX(entity.x), ewz = to3DZ(entity.y);
       for (let i = 0; i < wSurfs.length; i++) {
         const s = wSurfs[i];
-        if (!s || s.type !== "platform") continue;
-        if ((s.y || 0) <= ez + 0.85) continue;
+        if (!s) continue;
+        let surfH = 0;
+        if (s.type === "platform") {
+          surfH = s.y || 0;
+        } else if (s.type === "ramp") {
+          const t = s.axis === "x"
+            ? Math.max(0, Math.min(1, (ewx - s.minX) / Math.max(0.001, s.maxX - s.minX)))
+            : Math.max(0, Math.min(1, (ewz - s.minZ) / Math.max(0.001, s.maxZ - s.minZ)));
+          surfH = s.yStart + (s.yEnd - s.yStart) * t;
+        } else {
+          continue;
+        }
+        if (surfH <= ez + 0.95) continue;
         const minX = to2DX(s.minX), maxX = to2DX(s.maxX);
         const minY = to2DY(s.minZ), maxY = to2DY(s.maxZ);
         if (resolverCaja(Math.min(minX, maxX), Math.max(minX, maxX), Math.min(minY, maxY), Math.max(minY, maxY))) {

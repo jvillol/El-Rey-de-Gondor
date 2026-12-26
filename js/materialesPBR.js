@@ -100,6 +100,9 @@ export function aplicarRelieveOrganicoMalla(mesh, amplitud = 0.16, freq = 0.58, 
     colAttr.needsUpdate = true;
   }
   geo.computeVertexNormals();
+  geo.computeBoundingBox();
+  geo.computeBoundingSphere();
+  mesh.frustumCulled = false;
   return mesh;
 }
 
@@ -474,6 +477,7 @@ export function aplicarMaterialesPBRAlEscenario(bioma, grupoEsc) {
     if (state.roomCrateMeshes && state.roomCrateMeshes.includes(n)) return;
 
     if (geoType === "PlaneGeometry") {
+      n.frustumCulled = false;
       if (m.vertexColors) {
         // Suelo principal subdividido en TODOS los niveles: material PBR + ondulación sutil (0.05m) + variación tonal
         n.material = matSuelo;
@@ -498,11 +502,13 @@ export function aplicarMaterialesPBRAlEscenario(bioma, grupoEsc) {
       const ch = (gp.height || 1) * Math.abs(n.scale.y || 1);
       const cr = Math.max(gp.radiusTop || 0.2, gp.radiusBottom || 0.2) * Math.abs(n.scale.x || 1);
       if (ch >= 1.2 || cr >= 0.55) {
+        n.frustumCulled = false;
         const repU = Math.max(1, Math.round((cr * Math.PI * 2) / 3.0));
         const repV = Math.max(1, Math.round(ch / 3.0));
         n.material = obtenerMaterialPBRBioma(bioma, "muros", [repU, repV]);
       }
     } else if (geoType === "BoxGeometry" && n.geometry.parameters) {
+      n.frustumCulled = false;
       const gp = n.geometry.parameters;
       const pw = (gp.width || 0) * Math.abs(n.scale.x || 1);
       const ph = (gp.height || 0) * Math.abs(n.scale.y || 1);
