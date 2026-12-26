@@ -22,10 +22,11 @@ export function obtenerAlturaSuelo(wx, wz, yActual = 0, roomOverride = null) {
   }
 
   const maxStepUp = (yActual !== undefined ? yActual : 0) + 0.85;
+  const seamPad = 0.35; // Margen de solapamiento en uniones entre rampas, escaleras y plataformas (sin grietas al cruzar bordes)
   for (let i = 0; i < room.walkableSurfaces.length; i++) {
     const s = room.walkableSurfaces[i];
     if (!s) continue;
-    if (wx < s.minX || wx > s.maxX || wz < s.minZ || wz > s.maxZ) continue;
+    if (wx < s.minX - seamPad || wx > s.maxX + seamPad || wz < s.minZ - seamPad || wz > s.maxZ + seamPad) continue;
     let sy = 0;
     if (s.type === "ramp") {
       const t = s.axis === "x"
@@ -112,6 +113,13 @@ export function resolverColisionesSolidasConProps(entity, room) {
       }
     }
     if (!pushed) break;
+  }
+
+  // Impide que la altura Y (entity.z) baje jamás por debajo del suelo/rampa/plataforma (evita caer a través del suelo al saltar/rodar)
+  const minFloorZ = obtenerAlturaSuelo2D(entity.x, entity.y, entity.z !== undefined ? entity.z : ez, room);
+  if (entity.z !== undefined && entity.z < minFloorZ) {
+    entity.z = minFloorZ;
+    if (entity.vz && entity.vz < 0) entity.vz = 0;
   }
 }
 

@@ -1,11 +1,37 @@
 import * as THREE from "three";
 import { CONFIG } from "./datos.js";
-import { state, aragorn, S, getCurrentRoom } from "./estado.js";
+import { state, aragorn, mouse, S, getCurrentRoom } from "./estado.js";
 import {
   to3DX, to3DZ, WATER_Y, getTerrainHeight3D,
-  camera, camState, grupoEscenario
+  renderer, stage, camera, camState, grupoEscenario
 } from "./escena.js";
 import { isSprintHeld } from "./controles.js";
+
+// Sincroniza pointerLocked aceptando tanto stage como renderer.domElement
+if (typeof document !== "undefined") {
+  document.addEventListener("pointerlockchange", () => {
+    camState.pointerLocked = Boolean(
+      document.pointerLockElement === stage ||
+      document.pointerLockElement === renderer.domElement
+    );
+  });
+}
+
+// Re-bloquea la cámara inmediatamente tras elegir una mejora o cerrar la tienda (dentro del mismo clic de usuario)
+export function rebloquearPunteroCamara() {
+  mouse.left = false;
+  mouse.right = false;
+  aragorn.isBlocking = false;
+  aragorn.isAimingBow = false;
+  if (typeof document === "undefined" || document.pointerLockElement) return;
+  try {
+    if (stage && typeof stage.requestPointerLock === "function") {
+      stage.requestPointerLock();
+    } else if (renderer && renderer.domElement && typeof renderer.domElement.requestPointerLock === "function") {
+      renderer.domElement.requestPointerLock();
+    }
+  } catch (_) {}
+}
 
 const _camDesiredPos = new THREE.Vector3();
 const _camDesiredLook = new THREE.Vector3();

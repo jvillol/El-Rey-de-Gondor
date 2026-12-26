@@ -178,13 +178,18 @@ window.addEventListener("keydown", (e) => {
             const zMaxS = Math.min(z1, z2) + t1 * len;
             const wx = cx + side * (halfW + thick * 0.5);
             addCleanBox(thick, alto + 1.2, segLen, wx, sy + alto * 0.5 - 0.2, (zMinS + zMaxS) * 0.5, matMuro);
-            if (pushCollider3D) pushCollider3D(wx - thick * 0.55, zMinS, wx + thick * 0.55, zMaxS, alto + 2.0);
+            // Solapa 0.8m en los extremos exteriores para sellar esquinas y giros en L sin rendijas
+            const padStart = t0 === 0 ? 0.8 : 0.15;
+            const padEnd = t1 === 1 ? 0.8 : 0.15;
+            if (pushCollider3D) pushCollider3D(wx - thick * 0.65, zMinS - padStart, wx + thick * 0.65, zMaxS + padEnd, alto + 2.5);
           } else {
             const xMinS = Math.min(x1, x2) + t0 * len;
             const xMaxS = Math.min(x1, x2) + t1 * len;
             const wz = cz + side * (halfW + thick * 0.5);
             addCleanBox(segLen, alto + 1.2, thick, (xMinS + xMaxS) * 0.5, sy + alto * 0.5 - 0.2, wz, matMuro);
-            if (pushCollider3D) pushCollider3D(xMinS, wz - thick * 0.55, xMaxS, wz + thick * 0.55, alto + 2.0);
+            const padStart = t0 === 0 ? 0.8 : 0.15;
+            const padEnd = t1 === 1 ? 0.8 : 0.15;
+            if (pushCollider3D) pushCollider3D(xMinS - padStart, wz - thick * 0.65, xMaxS + padEnd, wz + thick * 0.65, alto + 2.5);
           }
         }
       }

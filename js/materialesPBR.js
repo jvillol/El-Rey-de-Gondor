@@ -44,13 +44,25 @@ const PBR_BIOMA_RUTAS = {
   }
 };
 
-// Relieve orgánico visible en vértices + variación sutil de tono por vértice (rompe cuadrículas planas y bloques lisos)
-export function aplicarRelieveOrganicoMalla(mesh, amplitud = 0.18, freq = 0.58, modo = "muro", conTonoVertice = false) {
+// Relieve orgánico seguro en vértices + variación sutil de tono por vértice:
+// - Respeta UVs intactas, llama siempre a computeVertexNormals(), no desplaza bordes compartidos de suelos/rampas
+// - Limita la amplitud al grosor mínimo de la malla para que jamás haya caras invertidas ni grietas.
+export function aplicarRelieveOrganicoMalla(mesh, amplitud = 0.16, freq = 0.58, modo = "muro", conTonoVertice = false) {
   if (!mesh || !mesh.geometry || !mesh.geometry.attributes || !mesh.geometry.attributes.position) return mesh;
   const geo = mesh.geometry;
   const pos = geo.attributes.position;
+  geo.computeBoundingBox();
+  const bb = geo.boundingBox;
+  const sizeX = bb ? (bb.max.x - bb.min.x) : 2;
+  const sizeY = bb ? (bb.max.y - bb.min.y) : 2;
+  const sizeZ = bb ? (bb.max.z - bb.min.z) : 2;
+  const minDim = Math.min(sizeX, sizeY, sizeZ);
+  // Evita auto-intersección y caras invertidas en losas o muros delgados
+  const ampSegura = Math.min(amplitud, Math.max(0.015, minDim * 0.14));
+
   const ox = mesh.position ? mesh.position.x : 0;
   const oz = mesh.position ? mesh.position.z : 0;
+  const hadColor = Boolean(geo.attributes.color);
   const colAttr = conTonoVertice ? (geo.attributes.color || new THREE.BufferAttribute(new Float32Array(pos.count * 3), 3)) : null;
 
   for (let i = 0; i < pos.count; i++) {
@@ -58,15 +70,24 @@ export function aplicarRelieveOrganicoMalla(mesh, amplitud = 0.18, freq = 0.58, 
     const wx = x + ox, wz = z + oz;
     const n1 = Math.sin(wx * freq + wz * freq * 1.15 + y * 0.85) * Math.cos(wz * freq * 0.85 - wx * 0.45);
     const n2 = Math.sin(wx * freq * 2.1 - y * 1.4 + wz * 1.3) * 0.45;
-    const d = (n1 + n2) * amplitud;
-    if (modo === "suelo") {
-      pos.setY(i, y + d);
-    } else {
-      pos.setXYZ(i, x + d, y + d * 0.25, z + d * 0.92);
+    let d = (n1 + n2) * ampSegura;
+
+    // En suelos/rampas/escaleras, atenúa a 0 el desplazamiento en los bordes exteriores para evitar grietas o z-fighting entre módulos
+    if (modo === "suelo" && bb) {
+      const edgeX = Math.min(Math.abs(x - bb.min.x), Math.abs(bb.max.x - x));
+      const edgeZ = Math.min(Math.abs(z - bb.min.z), Math.abs(bb.max.z - z));
+      const borderFade = Math.min(1, Math.min(edgeX, edgeZ) / 0.35);
+      pos.setY(i, y + d * borderFade);
+    } else if (bb) {
+      // En muros/techos: desplaza suavemente sin romper esquinas ni invertir caras
+      const edgeY = Math.min(Math.abs(y - bb.min.y), Math.abs(bb.max.y - y));
+      const yFade = sizeY > 1.2 ? Math.min(1, edgeY / 0.25) : 0.4;
+      pos.setXYZ(i, x + d * 0.85 * yFade, y, z + d * 0.85 * yFade);
     }
+
     if (colAttr) {
-      const shade = Math.max(0.78, Math.min(1.12, 0.95 + (n1 * 0.11 + n2 * 0.09)));
-      if (geo.attributes.color) {
+      const shade = Math.max(0.84, Math.min(1.08, 0.96 + (n1 * 0.08 + n2 * 0.06)));
+      if (hadColor) {
         colAttr.setXYZ(i, colAttr.getX(i) * shade, colAttr.getY(i) * shade, colAttr.getZ(i) * shade);
       } else {
         colAttr.setXYZ(i, shade, shade, shade);
@@ -75,7 +96,7 @@ export function aplicarRelieveOrganicoMalla(mesh, amplitud = 0.18, freq = 0.58, 
   }
   pos.needsUpdate = true;
   if (colAttr) {
-    if (!geo.attributes.color) geo.setAttribute("color", colAttr);
+    if (!hadColor) geo.setAttribute("color", colAttr);
     colAttr.needsUpdate = true;
   }
   geo.computeVertexNormals();
@@ -388,12 +409,7 @@ export function aplicarMaterialesPBRAlEscenario(bioma, grupoEsc) {
         const spanHoriz = Math.max(pw, pd);
         const repU = Math.max(1, Math.round(spanHoriz / 3.2));
         const repV = Math.max(1, Math.round(Math.max(ph, Math.min(pw, pd), 1.0) / 3.0));
-        // Evita z-fighting en tapas/plataformas delgadas superpuestas
-        if (ph <= 0.35 && spanHoriz >= 2.0 && !n.userData._zFightFixed) {
-          n.userData._zFightFixed = true;
-          n.position.y += 0.02;
-        }
-        // Subdivide y aplica relieve orgánico + variación tonal a muros, techos de pasadizos, escaleras y plataformas
+        // Subdivide y aplica relieve orgánico + variación tonal segura (solo si la geometría tiene atributo color válido)
         if (!n.userData._relieveAplicado && spanHoriz >= 1.6) {
           n.userData._relieveAplicado = true;
           const esSueloOEscalon = ph < 2.4 && !n.userData.esTechoPasadizo;
@@ -403,11 +419,11 @@ export function aplicarMaterialesPBRAlEscenario(bioma, grupoEsc) {
           const oldGeo = n.geometry;
           n.geometry = new THREE.BoxGeometry(gp.width, gp.height, gp.depth, sx, sy, sz);
           if (oldGeo && !oldGeo.userData?.sharedAsset) oldGeo.dispose();
-          const amp = esSueloOEscalon ? 0.045 : (n.userData.esPasadizo ? 0.15 : (bioma === "minas_tirith" ? 0.16 : 0.22));
+          const amp = esSueloOEscalon ? 0.04 : (n.userData.esPasadizo ? 0.12 : (bioma === "minas_tirith" ? 0.14 : 0.20));
           aplicarRelieveOrganicoMalla(n, amp, 0.56, esSueloOEscalon ? "suelo" : "muro", true);
-          n.material = obtenerMaterialPBRBioma(bioma, "muros", [repU, repV], true);
+          n.material = obtenerMaterialPBRBioma(bioma, "muros", [repU, repV], Boolean(n.geometry.attributes.color));
         } else {
-          n.material = obtenerMaterialPBRBioma(bioma, "muros", [repU, repV], false);
+          n.material = obtenerMaterialPBRBioma(bioma, "muros", [repU, repV], Boolean(n.geometry.attributes.color));
         }
       }
     }
