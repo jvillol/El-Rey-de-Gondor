@@ -450,7 +450,7 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
       const basePoise = role === "sauron" ? 165 : isBoss ? 135 : (isMumakil ? 82 : (isTroll ? 70 : (isBlackGuard ? 58 : 42)));
 
       return {
-        x, y, homeX: x, homeY: y, campId, aggroed: false, roomStage: 1,
+        x, y, homeX: x, homeY: y, spawnX: to3DX(x), spawnZ: to3DZ(y), campId, aggroed: false, roomStage: 1,
         glbKey: resolvedGlbKey,
         animPhase: Math.random() * Math.PI * 2,
         radius, vx: 0, vy: 0, knockbackVx: 0, knockbackVy: 0,
@@ -547,35 +547,35 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
         const u3 = add1(-12.5, 42.0, "warrior", "Uruk de la Forja", "uruk_hai");    u3.arquetipo = null;
         const u4 = add1(0.0, 36.5, "archer", "Arquero Uruk-hai", "uruk");           u4.arquetipo = "arquero";
       } else if (levelData.bioma === "minas_tirith") {
-        // Fase 18B · Minas Tirith (7 zonas interconectadas — activación real por distancia ~32m)
+        // Fase 20B · Minas Tirith: zona segura >=18m alrededor de la hoguera inicial (0, 71) y spawns 100% despejados de muros/fuente
         const addMT = (wx, wz, role, name, glbKey, arq, camp = 1) => {
           const o = spawnEnemyInRoomStage(room, levelData, 1, wx, wz, role, null, name, camp, glbKey, false);
           o.arquetipo = arq;
           return o;
         };
-        // Zona 1: Puerta del Primer Círculo (Plaza Baja)
-        addMT(-6.5, 64.0, "warrior", "Escudero del Asedio", "orco", "escudero", 1);
-        addMT(6.5, 63.0,  "warrior", "Lancero del Asedio", "orco", "lancero", 1);
-        addMT(0.0, 60.0,  "archer",  "Arquero de Mordor", "orco", "arquero", 1);
-        // Zona 2: Callejuela de los Artesanos (Ruta Oeste + Plazoleta lateral con Cofre)
-        addMT(-15.0, 48.0, "warrior", "Escudero de la Callejuela", "orco", "escudero", 2);
-        addMT(-15.5, 36.0, "warrior", "Emboscador de Mordor", "orco", null, 2);
+        // Zona 1/2 entrada Oeste (>= 19.5m de la hoguera inicial) y entrada Este (>= 20m de la hoguera inicial)
+        addMT(-14.5, 57.5, "warrior", "Escudero del Asedio", "orco", "escudero", 1);
+        addMT(15.0,  57.5, "warrior", "Lancero del Asedio", "orco", "lancero", 1);
+        addMT(15.5,  52.0, "archer",  "Arquero de Mordor", "orco", "arquero", 1);
+        // Zona 2: Callejuela de los Artesanos (Ruta Oeste despejada de fachadas y barricadas + Plazoleta lateral con Cofre)
+        addMT(-14.8, 47.0, "warrior", "Escudero de la Callejuela", "orco", "escudero", 2);
+        addMT(-15.0, 35.5, "warrior", "Emboscador de Mordor", "orco", null, 2);
         addMT(-26.5, 43.0, "warrior", "Lancero de la Plazoleta", "orco", "lancero", 2);
-        // Zona 3: Adarve de la Muralla Exterior (Ruta Este panorámica)
-        addMT(15.5, 49.0, "archer",  "Arquero del Adarve", "orco", "arquero", 3);
-        addMT(14.0, 40.0, "warrior", "Escudero de la Muralla", "orco", "escudero", 3);
-        addMT(16.5, 33.0, "archer",  "Arquero de la Muralla", "orco", "arquero", 3);
-        // Zona 4: Plaza de la Fuente y los Cuarteles (Nudo central)
-        addMT(-7.5, 19.0, "warrior", "Escudero de los Cuarteles", "orco", "escudero", 4);
-        addMT(7.5, 17.5,  "warrior", "Lancero de los Cuarteles", "orco", "lancero", 4);
-        addMT(0.0, 14.0,  "black_guard", "Capitán de Asedio", "capitan_orco", null, 4);
+        // Zona 3: Adarve de la Muralla Exterior (Ruta Este panorámica, despejada del trebuchet en x=18..21.6, z=41.8..46.2)
+        addMT(14.5, 48.0, "archer",  "Arquero del Adarve", "orco", "arquero", 3);
+        addMT(13.5, 39.5, "warrior", "Escudero de la Muralla", "orco", "escudero", 3);
+        addMT(15.0, 32.5, "archer",  "Arquero de la Muralla", "orco", "arquero", 3);
+        // Zona 4: Plaza de la Fuente y los Cuarteles (despejados de la fuente [-4.3..4.3, 13.7..22.3] y de la hoguera en 0, 9.5)
+        addMT(-11.5, 20.5, "warrior", "Escudero de los Cuarteles", "orco", "escudero", 4);
+        addMT(11.5,  21.0, "warrior", "Lancero de los Cuarteles", "orco", "lancero", 4);
+        addMT(11.0,  14.5, "black_guard", "Capitán de Asedio", "capitan_orco", null, 4);
         // Zona 5: Atalaya del Baluarte (Mirador elevado opcional y=2.6) — Troll élite + Capitán
         addMT(-42.0, 15.0, "troll", "Troll de la Atalaya", "troll", "bruto", 5);
         addMT(-45.5, 19.0, "black_guard", "Capitán del Baluarte", "capitan_orco", null, 5);
         // Zona 6: Gran Avenida Escalonada (Descansillo intermedio y=2.2)
         addMT(-4.5, -12.0, "warrior", "Escudero de la Avenida", "orco", "escudero", 6);
-        addMT(4.5, -13.5,  "warrior", "Lancero de la Avenida", "orco", "lancero", 6);
-        addMT(0.0, -16.0,  "archer",  "Arquero de la Ciudadela", "orco", "arquero", 6);
+        addMT(4.5,  -13.5, "warrior", "Lancero de la Avenida", "orco", "lancero", 6);
+        addMT(0.0,  -16.0, "archer",  "Arquero de la Ciudadela", "orco", "arquero", 6);
       } else if (levelData.bioma === "helm") {
         // Nivel 4 (Abismo de Helm · 5 Zonas): Zona 1 Calzada + Zona 2 Túnel de la Poterna (desvío Oeste)
         const h1 = add1(-3.2, 52.0, "warrior", "Uruk-hai de Asalto", "uruk_hai"); h1.arquetipo = null;
@@ -935,7 +935,56 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
       aplicarMaterialesPBRAlEscenario(levelData.bioma, grupoEscenario);
       aplicarAtmosferaEpicaNivel(levelData.bioma);
       decorarNivelConProps3D(room, levelData, miTokenCarga);
-      for (const o of room.orcs) resolveObstacles(o, room);
+      // Fase 20B · Valida que ningún enemigo spawnee dentro o a <1.5m de un biomeCollider ni a <18m de la hoguera inicial en Minas Tirith
+      {
+        const margin2D = 37.5; // 1.5m (25u = 1m)
+        const bCols = room.biomeColliders || [];
+        for (const o of room.orcs) {
+          if (o.isBoss) continue;
+          if (esMinasTirith && room.shrinePos) {
+            const dS = Math.hypot(o.x - room.shrinePos.x, o.y - room.shrinePos.y);
+            if (dS < 450) { // < 18m
+              const ang = Math.atan2(o.y - room.shrinePos.y, o.x - room.shrinePos.x);
+              o.x = room.shrinePos.x + Math.cos(ang) * 465;
+              o.y = room.shrinePos.y + Math.sin(ang) * 465;
+            }
+          }
+          for (let pass = 0; pass < 4; pass++) {
+            for (let ci = 0; ci < bCols.length; ci++) {
+              const c = bCols[ci];
+              if (!c || c.disabled) continue;
+              const topY = (c.baseY || 0) + (c.h3D !== undefined ? c.h3D : 6.0);
+              if ((o.z || 0) >= topY - 0.3) continue;
+              const minX = Math.min(c.x, c.x + c.w), maxX = Math.max(c.x, c.x + c.w);
+              const minY = Math.min(c.y, c.y + c.h), maxY = Math.max(c.y, c.y + c.h);
+              const cx = Math.max(minX, Math.min(o.x, maxX));
+              const cy = Math.max(minY, Math.min(o.y, maxY));
+              const dx = o.x - cx, dy = o.y - cy;
+              const d = Math.hypot(dx, dy);
+              if (d < margin2D) {
+                if (d > 1e-4) {
+                  o.x += (dx / d) * (margin2D - d + 2);
+                  o.y += (dy / d) * (margin2D - d + 2);
+                } else {
+                  const dL = Math.abs(o.x - minX), dR = Math.abs(maxX - o.x);
+                  const dT = Math.abs(o.y - minY), dB = Math.abs(maxY - o.y);
+                  const m = Math.min(dL, dR, dT, dB);
+                  if (m === dL) o.x = minX - margin2D - 2;
+                  else if (m === dR) o.x = maxX + margin2D + 2;
+                  else if (m === dT) o.y = minY - margin2D - 2;
+                  else o.y = maxY + margin2D + 2;
+                }
+              }
+            }
+          }
+          resolveObstacles(o, room);
+          o.z = obtenerAlturaSuelo(to3DX(o.x), to3DZ(o.y), o.z || 6.0, room);
+          o.homeX = o.x;
+          o.homeY = o.y;
+          o.spawnX = to3DX(o.x);
+          o.spawnZ = to3DZ(o.y);
+        }
+      }
       syncRoomEntities3D();
 
       // Espera a que TODOS los modelos y texturas del nivel estén en caché antes de instanciar enemigos y quitar la pantalla de carga

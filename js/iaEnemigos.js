@@ -970,12 +970,65 @@ export function updateOrcs(dt) {
       }
     }
 
-    const aggroRange = orc.isBoss ? 950 : (orc.role === "archer" ? 680 : 520);
+    // Fase 20B · Leash estilo Dark Souls (guarda spawnX/spawnZ; si se aleja >24m o el jugador sale >26m, vuelve a su puesto)
+    if (orc.spawnX === undefined) orc.spawnX = to3DX(orc.homeX !== undefined ? orc.homeX : orc.x);
+    if (orc.spawnZ === undefined) orc.spawnZ = to3DZ(orc.homeY !== undefined ? orc.homeY : orc.y);
+
+    if (!orc.isBoss) {
+      const distFromSpawnM = Math.hypot(to3DX(orc.x) - orc.spawnX, to3DZ(orc.y) - orc.spawnZ);
+      const distHeroFromSpawnM = Math.hypot(to3DX(aragorn.x) - orc.spawnX, to3DZ(aragorn.y) - orc.spawnZ);
+      if (orc.aggroed && (distFromSpawnM > 24.0 || distHeroFromSpawnM > 26.0)) {
+        orc.aggroed = false;
+        orc._returningHome = true;
+        orc.state = "walk";
+        orc.guardiaActiva = false;
+      }
+      if (orc._returningHome) {
+        const hx = orc.homeX !== undefined ? orc.homeX : to2DX(orc.spawnX);
+        const hy = orc.homeY !== undefined ? orc.homeY : to2DY(orc.spawnZ);
+        const rdx = hx - orc.x, rdy = hy - orc.y, rd = Math.hypot(rdx, rdy);
+        if (rd <= 45) {
+          orc._returningHome = false;
+          orc.vx = 0; orc.vy = 0;
+        } else {
+          orc.vx = (rdx / rd) * orc.speed * 0.85;
+          orc.vy = (rdy / rd) * orc.speed * 0.85;
+          orc.walkCycle += dt * 8.5;
+          orc.x += orc.vx * dt;
+          orc.y += orc.vy * dt;
+          acotarEnemigoASala(orc);
+          resolverColisionesSolidasConProps(orc, room);
+          continue;
+        }
+      }
+    }
+
+    // Radio de aggro táctico: 14m (350u) con línea de visión, 17m (425u) si recibió disparo/daño (evita avalanchas de 8-9 enemigos)
+    const fueAtacado = orc.hitFlashTimer > 0 || orc.hp < orc.maxHp;
+    const aggroRange = orc.isBoss ? 950 : (fueAtacado ? 425 : 350);
     if (!orc.aggroed && dist < aggroRange) {
-      orc.aggroed = true;
-      for (const mate of room.orcs) {
-        if (mate.campId === orc.campId && !mate.isBoss && Math.hypot(mate.x - orc.x, mate.y - orc.y) < 340) {
-          mate.aggroed = true;
+      let lineaLibre = true;
+      if (!orc.isBoss && !fueAtacado && room.biomeColliders && room.biomeColliders.length > 0) {
+        // Comprueba 3 puntos intermedios contra muros sólidos altos (>2.2m) para exigir línea de visión
+        for (let t = 0.25; t <= 0.75; t += 0.25) {
+          const sx = orc.x + (target.x - orc.x) * t;
+          const sy = orc.y + (target.y - orc.y) * t;
+          for (let ci = 0; ci < room.biomeColliders.length; ci++) {
+            const c = room.biomeColliders[ci];
+            if (!c || c.disabled || (c.h3D !== undefined && c.h3D < 2.2)) continue;
+            const minX = Math.min(c.x, c.x + c.w), maxX = Math.max(c.x, c.x + c.w);
+            const minY = Math.min(c.y, c.y + c.h), maxY = Math.max(c.y, c.y + c.h);
+            if (sx >= minX && sx <= maxX && sy >= minY && sy <= maxY) { lineaLibre = false; break; }
+          }
+          if (!lineaLibre) break;
+        }
+      }
+      if (lineaLibre) {
+        orc.aggroed = true;
+        for (const mate of room.orcs) {
+          if (mate.campId === orc.campId && !mate.isBoss && !mate._returningHome && Math.hypot(mate.x - orc.x, mate.y - orc.y) < 250) {
+            mate.aggroed = true;
+          }
         }
       }
     }

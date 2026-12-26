@@ -637,7 +637,10 @@ import {
         } else if (isNearFogGate(room)) {
           promptText = `Atravesar la niebla [${btnInteract}]`;
         } else if (isNearGrace(room)) {
-          const enemigoCerca = room.orcs.some((o) => o.hp > 0 && o.aggroed && Math.hypot(o.x - aragorn.x, o.y - aragorn.y) < 112.5);
+          const enemigoCerca = room.orcs.some((o) => o.hp > 0 && o.aggroed && Math.hypot(o.x - aragorn.x, o.y - aragorn.y) < 200);
+          if (enemigoCerca && state.bannerTimer > 0 && /Gracia/i.test(state.bannerTitle || "")) {
+            state.bannerTimer = 0;
+          }
           promptText = enemigoCerca
             ? "Enemigos cerca · No puedes descansar en la Hoguera"
             : `Descansar en la Hoguera (revive enemigos menores) [${btnInteract}]`;
