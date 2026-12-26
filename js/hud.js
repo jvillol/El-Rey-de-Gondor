@@ -837,6 +837,17 @@ import {
           ctx.lineWidth = 0.8;
           ctx.strokeRect(bx, py, bw, 4);
         }
+        // Fase 15B · Subtítulo cinematográfico de transición a Fase 2 bajo la barra del Jefe
+        if (state.bossPhase2SubTimer > 0 && state.bossPhase2Subtitle) {
+          const subAlpha = Math.min(1, state.bossPhase2SubTimer * 1.4, (4.2 - state.bossPhase2SubTimer) * 3.0 + 0.1);
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, Math.min(1, subAlpha));
+          ctx.textAlign = "center";
+          ctx.font = "italic 600 13.5px Georgia, 'Times New Roman', serif";
+          ctx.fillStyle = "#ffca80";
+          ctx.fillText(`— ${state.bossPhase2Subtitle} —`, CONFIG.width / 2, by + bh + 24);
+          ctx.restore();
+        }
         ctx.restore();
       } else {
         state.bossUiLastBossRef = null;

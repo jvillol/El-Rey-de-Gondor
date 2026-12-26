@@ -620,6 +620,16 @@
       sauron:          "SAURON DERROTADO"
     };
 
+    // Fase 15B · Subtítulos cinematográficos de transición a Fase 2 bajo la barra del Jefe
+    export const FASE2_SUBTITULOS_JEFES = {
+      balrog:          "El Balrog desata la Llama de Udûn",
+      cave_troll:      "La bestia de Moria entra en frenesí",
+      orthanc_specter: "Las sombras de Orthanc se ciernen sobre ti",
+      witch_king:      "El terror de Angmar despierta",
+      lurtz:           "Lurtz desata la furia de la Mano Blanca",
+      sauron:          "El Poder del Anillo despierta"
+    };
+
     // Reparte arquetipos según facción/nivel: Uruk-hai (Isengard/Helm) y trasgos de Moria conservan su espada por defecto;
     // Minas Tirith y Mordor usan mezcla completa de asedio (escudero, lancero, normal).
     let _contadorGuerreros = 0;

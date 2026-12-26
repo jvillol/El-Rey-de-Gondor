@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { CONFIG, NIVELES, ARQUETIPOS, COMBATE_SOULS, DIALOGOS_COMPANEROS, obtenerArquetipo } from "./datos.js";
+import { CONFIG, NIVELES, ARQUETIPOS, COMBATE_SOULS, DIALOGOS_COMPANEROS, FASE2_SUBTITULOS_JEFES, obtenerArquetipo } from "./datos.js";
 import {
   equiparArquetipoEnemigo, establecerActivacionEnemigo, establecerDestelloArma,
   reproducirClipEnemigo, finalizarClipEnemigo
@@ -235,26 +235,122 @@ export function updateCompanion(dt) {
 }
 
 // =========================================================================
-// MÁQUINA DE ESTADOS DE BOSSES ESTILO ELDEN RING (PERSEGUIR, PREPARAR, ATACAR, RECUPERARSE + FASE 2)
+// FASE 15B · MOTOR DE COMBOS MULTI-GOLPE Y PATRONES ÚNICOS PARA LOS 5 JEFES
+// - Dorado/blanco: golpes parryables y bloqueables
+// - Rojo intenso + marca en el suelo: golpes pesados/áreas/magia imbloqueables (rodar con i-frames)
 // =========================================================================
-export function pickNextBossAttack(orc, dist, avoidRepeat = false) {
-  const pool = dist <= orc.radius + 94
-    ? ["heavy_slash", "heavy_slash", "jump_shockwave", "rush_charge"]
-    : ["rush_charge", "rush_charge", "jump_shockwave", "heavy_slash"];
-  if (orc.phaseTwoActive) pool.push("lore_special", "lore_special");
-  const filtered = avoidRepeat ? pool.filter((a) => a !== orc.lastBossAttack) : pool;
-  const list = filtered.length > 0 ? filtered : ["heavy_slash", "jump_shockwave", "rush_charge"];
-  return list[Math.floor(Math.random() * list.length)];
+function construirComboJefe(orc, dist) {
+  const p2 = Boolean(orc.phaseTwoActive);
+  const r = orc.role;
+  const rnd = Math.random();
+
+  if (r === "balrog" || r === "cave_troll") {
+    // Nivel 1 — Balrog: Combo ígneo (2 golpes, 3 con remate rojo en Fase 2), Látigo de fuego, Salto sísmico (Fase 2)
+    if (p2 && rnd < 0.30) {
+      return [{ type: "jump_shockwave", windup: 0.48, dur: 0.58, dmgMult: 1.2, unblockable: true, recovery: 1.15 }];
+    }
+    if (dist > 135 && rnd < 0.65) {
+      return [{ type: "whip_sweep", windup: 0.54, dur: 0.32, dmgMult: 1.05, reach: 150, arc: 1.85, unblockable: false, recovery: 1.05 }];
+    }
+    const seq = [
+      { type: "slash", windup: 0.54, dur: 0.28, dmgMult: 1.05, reach: 105, arc: 1.45, unblockable: false },
+      { type: "slash", windup: 0.65, dur: 0.30, dmgMult: 1.22, reach: 112, arc: 1.50, unblockable: false, recovery: 1.15 }
+    ];
+    if (p2) {
+      seq[1].recovery = 0;
+      seq.push({ type: "slam_wave", windup: 0.70, dur: 0.32, dmgMult: 1.32, reach: 120, arc: 1.35, unblockable: true, recovery: 1.20 });
+    }
+    return seq;
+  }
+
+  if (r === "orthanc_specter") {
+    // Nivel 2 — Espectro de Orthanc: Embestida sombría, Combo espectral (3 cortes rápidos), Paso sombrío + Nova oscura (Fase 2)
+    if (p2 && rnd < 0.34) {
+      return [{ type: "shadow_nova", windup: 0.70, dur: 0.34, dmgMult: 1.28, unblockable: true, recovery: 1.15 }];
+    }
+    if (dist > 155 || rnd < 0.36) {
+      return [{ type: "rush_charge", windup: 0.44, dur: 0.46, dmgMult: 1.12, unblockable: false, recovery: 1.05 }];
+    }
+    return [
+      { type: "slash", windup: 0.42, dur: 0.24, dmgMult: 0.88, reach: 94, arc: 1.32, unblockable: false },
+      { type: "slash", windup: 0.30, dur: 0.24, dmgMult: 0.94, reach: 98, arc: 1.36, unblockable: false },
+      { type: "slash", windup: 0.32, dur: 0.26, dmgMult: 1.10, reach: 104, arc: 1.45, unblockable: false, recovery: 1.12 }
+    ];
+  }
+
+  if (r === "witch_king") {
+    // Nivel 3 — Rey Brujo: Combo Morgul (mangual + estocada), Grito de terror (rojo), Pilares de fuego negro (Fase 2)
+    if (p2 && rnd < 0.36) {
+      return [{ type: "black_pillars", windup: 0.62, dur: 0.35, dmgMult: 1.20, unblockable: true, recovery: 1.15 }];
+    }
+    if (dist < 150 && rnd < 0.32) {
+      return [{ type: "terror_scream", windup: 0.62, dur: 0.34, dmgMult: 0.95, unblockable: true, recovery: 1.10 }];
+    }
+    const seq = [
+      { type: "slash", windup: 0.62, dur: 0.30, dmgMult: 1.18, reach: 118, arc: 1.65, unblockable: false },
+      { type: "thrust", windup: 0.34, dur: 0.26, dmgMult: 1.12, reach: 122, arc: 0.85, unblockable: false, recovery: 1.10 }
+    ];
+    if (p2) {
+      seq[1].recovery = 0;
+      seq.push({ type: "terror_scream", windup: 0.58, dur: 0.30, dmgMult: 0.95, unblockable: true, recovery: 1.15 });
+    }
+    return seq;
+  }
+
+  if (r === "lurtz") {
+    // Nivel 4 — Lurtz: Cambio de rango dinámico (> 7m = 175u arco: ráfaga 3 flechas o flecha cargada roja), Combo Uruk (escudo + 2 tajos), Salto demoledor (Fase 2)
+    if (dist > 175) {
+      if (rnd < 0.45) {
+        return [{ type: "charged_arrow", windup: 0.72, dur: 0.28, dmgMult: 1.25, unblockable: true, recovery: 0.95 }];
+      }
+      return [{ type: "arrow_burst", windup: 0.46, dur: 0.38, dmgMult: 0.78, unblockable: false, recovery: 0.95 }];
+    }
+    if (p2 && rnd < 0.34) {
+      return [{ type: "jump_shockwave", windup: 0.46, dur: 0.54, dmgMult: 1.22, unblockable: true, recovery: 1.10 }];
+    }
+    return [
+      { type: "shield_bash", windup: 0.46, dur: 0.26, dmgMult: 0.85, reach: 88, arc: 1.25, unblockable: false, staminaDrain: 24 },
+      { type: "slash", windup: 0.34, dur: 0.24, dmgMult: 1.02, reach: 96, arc: 1.38, unblockable: false },
+      { type: "slash", windup: 0.32, dur: 0.26, dmgMult: 1.12, reach: 102, arc: 1.45, unblockable: false, recovery: 1.12 }
+    ];
+  }
+
+  // Nivel 5 — Sauron: Combo de la Maza (2 barridos + 3º cargado rojo), Aplastamiento de magma (3 olas), Pulso del Anillo (Fase 2)
+  if (p2 && rnd < 0.32) {
+    return [{ type: "ring_pulse", windup: 0.95, dur: 0.38, dmgMult: 1.30, unblockable: true, recovery: 1.28 }];
+  }
+  if (dist > 140 && rnd < 0.58) {
+    return [{ type: "magma_slam", windup: 0.68, dur: 0.36, dmgMult: 1.15, unblockable: true, recovery: 1.15 }];
+  }
+  return [
+    { type: "slash", windup: 0.58, dur: 0.30, dmgMult: 1.15, reach: 128, arc: 1.65, unblockable: false },
+    { type: "slash", windup: 0.48, dur: 0.30, dmgMult: 1.18, reach: 128, arc: 1.65, unblockable: false },
+    { type: "slam_wave", windup: 0.72, dur: 0.34, dmgMult: 1.38, reach: 134, arc: 1.55, unblockable: true, recovery: 1.25 }
+  ];
 }
 
-export function startBossTelegraphedAttack(orc, target, atkType) {
+export function pickNextBossAttack(orc, dist) {
+  const q = construirComboJefe(orc, dist);
+  return q[0] ? q[0].type : "slash";
+}
+
+export function startBossTelegraphedAttack(orc, target, stepOrType) {
+  const step = typeof stepOrType === "string"
+    ? { type: stepOrType, windup: 0.62, dur: 0.32, dmgMult: 1.15, reach: 104, arc: 1.45, unblockable: stepOrType === "jump_shockwave" }
+    : stepOrType;
+
+  orc.bossStep = step;
   orc.bossState = "prepare";
-  orc.bossAttackType = atkType;
-  orc.lastBossAttack = atkType;
+  orc.bossAttackType = step.type;
+  orc.bossUnblockable = Boolean(step.unblockable);
+  orc.lastBossAttack = step.type;
   orc.hasDealtDamage = false;
+  orc.bossHidden = false;
   orc.vx = 0;
   orc.vy = 0;
   orc.bossJumpZ = 0;
+  orc.bossTimer = step.windup || 0.6;
+  orc.bossMaxTimer = orc.bossTimer;
 
   const dx = target.x - orc.x;
   const dy = target.y - orc.y;
@@ -263,26 +359,22 @@ export function startBossTelegraphedAttack(orc, target, atkType) {
   orc.bossAttackAngle = Math.atan2(dy, dx);
   const by = Math.max(WATER_Y + 0.06, orc.z || getTerrainHeight2D(orc.x, orc.y)) + 0.08;
 
-  if (atkType === "lore_special") {
-    // Ataque especial imbloqueable de Fase 2: aviso rojo intenso (rodar con i-frames)
-    orc.bossTimer = 0.72;
-    orc.bossMaxTimer = 0.72;
-    spawnWaterOrAirRing(orc.x, orc.y, by, 0xff1e1e, 3.3);
-    spawnParticles(orc.x, orc.y, 16, ["#ff2211", "#ff6b35", "#ffffff"]);
-  } else if (atkType === "heavy_slash") {
-    // Tajo pesado parryable: destello dorado/blanco
-    orc.bossTimer = orc.phaseTwoActive ? 0.68 : 0.80;
-    orc.bossMaxTimer = orc.bossTimer;
-    spawnWaterOrAirRing(orc.x, orc.y, by, 0xffe066, 2.1);
-  } else if (atkType === "jump_shockwave") {
-    // Salto + onda expansiva imbloqueable: aviso rojo intenso
-    orc.bossTimer = 0.42;
-    orc.bossMaxTimer = 0.42;
-    spawnWaterOrAirRing(orc.x, orc.y, by, 0xff2211, 2.5);
+  // Código visual estricto: rojo intenso en ataques imbloqueables, dorado/blanco en parryables
+  const ringCol = orc.bossUnblockable ? 0xff1e1e : 0xffe066;
+  spawnWaterOrAirRing(orc.x, orc.y, by, ringCol, orc.bossUnblockable ? 2.8 : 2.0);
+  if (orc.bossUnblockable) {
+    spawnParticles(orc.x, orc.y, 12, ["#ff2211", "#ff7b29", "#ffffff"]);
+  }
+
+  if (step.type === "shadow_nova") {
+    // Paso sombrío: desaparece en humo oscuro y reaparece cerca del flanco/espalda de Aragorn antes de la Nova roja
+    orc.bossHidden = true;
+    orc._shadowStepTimer = 0.36;
+    spawnParticles(orc.x, orc.y, 18, ["#26222c", "#5c4d7d", "#18151d"]);
+  } else if (step.type === "jump_shockwave") {
     orc.jumpStartX = orc.x;
     orc.jumpStartY = orc.y;
-    const maxLeap = 240;
-    const leapDist = Math.min(dist, maxLeap);
+    const leapDist = Math.min(dist, 240);
     let tx = orc.x + (dx / dist) * leapDist;
     let ty = orc.y + (dy / dist) * leapDist;
     if (state.activeBiomeType === "minas_tirith") {
@@ -294,38 +386,38 @@ export function startBossTelegraphedAttack(orc, target, atkType) {
     }
     orc.jumpTargetX = tx;
     orc.jumpTargetY = ty;
-    spawnWaterOrAirRing(tx, ty, Math.max(WATER_Y + 0.06, orc.z || getTerrainHeight2D(tx, ty)) + 0.08, 0xff5522, 2.5);
-  } else {
-    orc.bossTimer = 0.45;
-    orc.bossMaxTimer = 0.45;
+    spawnWaterOrAirRing(tx, ty, Math.max(WATER_Y + 0.06, orc.z || getTerrainHeight2D(tx, ty)) + 0.08, 0xff2211, 2.8);
+  } else if (step.type === "rush_charge") {
     orc.chargeDirX = dx / dist;
     orc.chargeDirY = dy / dist;
-    spawnWaterOrAirRing(orc.x, orc.y, by, 0xff9500, 1.9);
-    spawnParticles(orc.x, orc.y, 8, ["#ff9e3d", "#ffd166"]);
   }
 }
 
 export function updateEldenBossAI(orc, room, target, dx, dy, dist, dt) {
+  if ((state.bossPhase2SubTimer || 0) > 0) {
+    state.bossPhase2SubTimer = Math.max(0, state.bossPhase2SubTimer - dt);
+  }
+
+  // Transición a Fase 2 al bajar del 50% de vida (onda visual de empuje no dañina + subtítulo de lore bajo la barra del Jefe)
   if (!orc.phaseTwoTriggered && orc.hp > 0 && orc.hp <= orc.maxHp * 0.5) {
     orc.phaseTwoTriggered = true;
     orc.phaseTwoActive = true;
-    orc.speed = Math.round((orc.baseBossSpeed || orc.speed) * 1.20);
+    orc.speed = Math.round((orc.baseBossSpeed || orc.speed) * 1.18);
     orc.bossState = "phase_transition";
-    orc.bossTimer = 1.35;
-    orc.bossMaxTimer = 1.35;
-    orc.bossComboLeft = 0;
+    orc.bossUnblockable = true;
+    orc.bossTimer = 1.25;
+    orc.bossMaxTimer = 1.25;
+    orc.comboQueue = [];
     orc.bossJumpZ = 0;
+    orc.bossHidden = false;
     orc.vx = 0;
     orc.vy = 0;
     spawnBossExpandingShockwave(orc.x, orc.y, 265, 340, 0, true, 0xff551a);
     spawnParticles(orc.x, orc.y, 26, ["#ff3b1f", "#ff9e2c", "#ffd166", "#ffffff"]);
     triggerShake(10);
     addFloatingText(orc.x, orc.y, "¡FASE II!", "#ff6b35", 18);
-    showBanner(
-      `¡FASE II · ${orc.name.toUpperCase()}!`,
-      "Su aura arde en fuego · Se mueve un 20% más rápido y encadena ataques dobles",
-      2.7
-    );
+    state.bossPhase2Subtitle = FASE2_SUBTITULOS_JEFES[orc.role] || `${orc.name} desata su verdadero poder`;
+    state.bossPhase2SubTimer = 4.2;
   }
 
   if (orc.bossState === "phase_transition") {
@@ -333,34 +425,31 @@ export function updateEldenBossAI(orc, room, target, dx, dy, dist, dt) {
     orc.vy = 0;
     orc.state = "windup";
     orc.bossTimer -= dt;
-    if (Math.random() < dt * 18) {
-      spawnParticles(orc.x, orc.y, 2, ["#ff4d1a", "#ffb703"]);
-    }
+    if (Math.random() < dt * 16) spawnParticles(orc.x, orc.y, 2, ["#ff4d1a", "#ffb703"]);
     if (orc.bossTimer <= 0) {
-      orc.bossComboLeft = 1;
-      startBossTelegraphedAttack(orc, target, pickNextBossAttack(orc, dist, false));
+      orc.comboQueue = construirComboJefe(orc, dist);
+      startBossTelegraphedAttack(orc, target, orc.comboQueue.shift());
     }
     return;
   }
 
   if (orc.bossState === "chase") {
     orc.state = "walk";
+    orc.bossHidden = false;
     orc.chaseDuration = (orc.chaseDuration || 0) + dt;
     orc.vx = (dx / dist) * orc.speed;
     orc.vy = (dy / dist) * orc.speed;
-    orc.walkCycle += dt * (orc.phaseTwoActive ? 12.5 : 10.2);
+    orc.walkCycle += dt * (orc.phaseTwoActive ? 12.2 : 10.0);
 
-    const inMeleeRange = dist <= orc.radius + 88;
-    const readyForMidRange = dist >= 145 && orc.chaseDuration >= (orc.phaseTwoActive ? 0.58 : 0.78);
+    const inMeleeRange = dist <= orc.radius + 90;
+    const lurtzRangedReady = orc.role === "lurtz" && dist > 175 && orc.chaseDuration >= 0.65;
+    const readyForMidRange = dist >= 145 && orc.chaseDuration >= (orc.phaseTwoActive ? 0.62 : 0.85);
     const maxChaseReached = orc.chaseDuration >= (orc.phaseTwoActive ? 1.35 : 1.75);
 
-    if (inMeleeRange || readyForMidRange || maxChaseReached) {
+    if (inMeleeRange || lurtzRangedReady || readyForMidRange || maxChaseReached) {
       orc.chaseDuration = 0;
-      orc.bossComboLeft = orc.phaseTwoActive ? 1 : 0;
-      const chosen = inMeleeRange
-        ? (Math.random() < 0.64 ? "heavy_slash" : "jump_shockwave")
-        : (Math.random() < 0.56 ? "rush_charge" : "jump_shockwave");
-      startBossTelegraphedAttack(orc, target, chosen);
+      orc.comboQueue = construirComboJefe(orc, dist);
+      startBossTelegraphedAttack(orc, target, orc.comboQueue.shift());
     }
     return;
   }
@@ -369,76 +458,96 @@ export function updateEldenBossAI(orc, room, target, dx, dy, dist, dt) {
     orc.state = "windup";
     orc.vx = 0;
     orc.vy = 0;
-    orc.bossTimer -= dt;
 
-    if (orc.bossAttackType === "heavy_slash" && orc.bossTimer > 0.30) {
+    // Paso sombrío del Espectro de Orthanc: reaparece tras 0.36s en el flanco/espalda de Aragorn y comienza el aviso rojo de 0.7s
+    if (orc.bossAttackType === "shadow_nova" && orc.bossHidden) {
+      orc._shadowStepTimer -= dt;
+      if (orc._shadowStepTimer <= 0) {
+        orc.bossHidden = false;
+        const flankAng = (aragorn.aimAngle || 0) + Math.PI + (Math.random() < 0.5 ? 0.55 : -0.55);
+        orc.x = aragorn.x + Math.cos(flankAng) * 76;
+        orc.y = aragorn.y + Math.sin(flankAng) * 76;
+        acotarEnemigoASala(orc);
+        const by = Math.max(WATER_Y + 0.06, orc.z || getTerrainHeight2D(orc.x, orc.y)) + 0.08;
+        spawnWaterOrAirRing(orc.x, orc.y, by, 0xff1e1e, 3.4);
+        spawnParticles(orc.x, orc.y, 18, ["#ff2211", "#6b4ca8", "#ffffff"]);
+      }
+      return;
+    }
+
+    orc.bossTimer -= dt;
+    if (orc.bossTimer > 0.24 && orc.bossAttackType !== "jump_shockwave") {
       orc.bossAttackAngle = Math.atan2(dy, dx);
-    } else if (orc.bossAttackType === "rush_charge" && orc.bossTimer > 0.20) {
-      orc.chargeDirX = dx / dist;
-      orc.chargeDirY = dy / dist;
-      orc.bossAttackAngle = Math.atan2(dy, dx);
+      if (orc.bossAttackType === "rush_charge") {
+        orc.chargeDirX = dx / dist;
+        orc.chargeDirY = dy / dist;
+      }
     }
 
     if (orc.bossTimer <= 0) {
+      const step = orc.bossStep || { type: orc.bossAttackType, dur: 0.32, dmgMult: 1.15 };
       orc.bossState = "attack";
       orc.hasDealtDamage = false;
-      if (orc.bossAttackType === "lore_special") {
-        orc.bossTimer = 0.38;
-        orc.bossMaxTimer = 0.38;
-        const baseAng = Math.atan2(target.y - orc.y, target.x - orc.x);
-        if (orc.role === "balrog" || orc.role === "sauron") {
-          // Erupciones de fuego / Barad-dûr alrededor del objetivo + onda expansiva
-          const count = orc.role === "sauron" ? 4 : 3;
-          for (let k = 0; k < count; k++) {
-            const a = baseAng + (k - (count - 1) * 0.5) * 0.72;
-            spawnBossAoE(target.x + Math.cos(a) * 68, target.y + Math.sin(a) * 68, 92, 0.88, Math.round(orc.damage * 1.1), 0xff4518);
-          }
-          spawnBossExpandingShockwave(orc.x, orc.y, 260, 275, Math.round(orc.damage * 0.95), false, 0xff4518);
-        } else if (orc.role === "orthanc_specter" || orc.role === "witch_king") {
-          // Tormenta Espectral / Grito de los Nazgûl: abanico de proyectiles + área espectral
-          const bolts = orc.role === "orthanc_specter" ? 5 : 3;
-          for (let k = 0; k < bolts; k++) {
-            const a = baseAng + (k - (bolts - 1) * 0.5) * 0.28;
-            spawnEnemyShot(orc.x, orc.y, Math.cos(a) * 470, Math.sin(a) * 470, Math.round(orc.damage * 0.8), "wraith");
-          }
-          spawnBossAoE(target.x, target.y, 112, 0.85, Math.round(orc.damage * 1.15), 0x40c097);
-        } else {
-          // Lurtz: ráfaga de 4 flechas Uruk-hai en abanico
-          for (let k = 0; k < 4; k++) {
-            const a = baseAng + (k - 1.5) * 0.22;
-            spawnEnemyShot(orc.x, orc.y, Math.cos(a) * 530, Math.sin(a) * 530, Math.round(orc.damage * 0.85), "bolt");
-          }
-        }
+      orc.bossTimer = step.dur || 0.32;
+      orc.bossMaxTimer = orc.bossTimer;
+
+      // Disparo inmediato de habilidades especiales al inicio de la fase de ataque
+      const baseAng = Math.atan2(target.y - orc.y, target.x - orc.x);
+      if (step.type === "shadow_nova") {
+        spawnBossExpandingShockwave(orc.x, orc.y, 185, 290, Math.round(orc.damage * step.dmgMult), false, 0xff2211);
+        spawnParticles(orc.x, orc.y, 24, ["#ff2211", "#6f42c1", "#ffffff"]);
+        triggerShake(9);
+      } else if (step.type === "terror_scream") {
+        spawnBossExpandingShockwave(orc.x, orc.y, 195, 310, Math.round(orc.damage * step.dmgMult), false, 0xff1e1e);
+        if (dist <= 190) damageAragorn(Math.round(orc.damage * 0.65), orc, { unblockable: true, staminaDrain: 22 });
         triggerShake(8);
-      } else if (orc.bossAttackType === "heavy_slash") {
-        orc.bossTimer = 0.30;
-        orc.bossMaxTimer = 0.30;
-        spawnParticles(orc.x + Math.cos(orc.bossAttackAngle) * 32, orc.y + Math.sin(orc.bossAttackAngle) * 32, 10, ["#ffd166", "#ff6b35", "#ffffff"]);
-      } else if (orc.bossAttackType === "jump_shockwave") {
-        orc.bossTimer = 0.58;
-        orc.bossMaxTimer = 0.58;
-        spawnParticles(orc.x, orc.y, 12, ["#d9c7a3", "#ff7b29"]);
+      } else if (step.type === "black_pillars") {
+        const num = orc.phaseTwoActive ? 3 : 2;
+        for (let k = 0; k < num; k++) {
+          const ang = baseAng + (k - (num - 1) * 0.5) * 0.85;
+          const off = k === 0 ? 0 : 74;
+          spawnBossAoE(target.x + Math.cos(ang) * off, target.y + Math.sin(ang) * off, 86, 0.85, Math.round(orc.damage * step.dmgMult), 0xff2211);
+        }
+        triggerShake(7);
+      } else if (step.type === "arrow_burst") {
+        for (let k = 0; k < 3; k++) {
+          const a = baseAng + (k - 1) * 0.16;
+          spawnEnemyShot(orc.x, orc.y, Math.cos(a) * 560, Math.sin(a) * 560, Math.round(orc.damage * step.dmgMult), "bolt");
+        }
+      } else if (step.type === "charged_arrow") {
+        spawnEnemyShot(orc.x, orc.y, Math.cos(baseAng) * 740, Math.sin(baseAng) * 740, Math.round(orc.damage * step.dmgMult), "fire");
+        spawnParticles(orc.x, orc.y, 12, ["#ff2211", "#ffd166"]);
+      } else if (step.type === "magma_slam") {
+        for (let k = -1; k <= 1; k++) {
+          const a = baseAng + k * 0.34;
+          spawnEnemyShot(orc.x, orc.y, Math.cos(a) * 460, Math.sin(a) * 460, Math.round(orc.damage * step.dmgMult), "fire");
+        }
+        spawnParticles(orc.x, orc.y, 20, ["#ff3b1a", "#ff9e2c", "#ffd166"]);
+        triggerShake(9);
+      } else if (step.type === "ring_pulse") {
+        spawnBossExpandingShockwave(orc.x, orc.y, 320, 260, Math.round(orc.damage * step.dmgMult), false, 0xff2211);
+        spawnParticles(orc.x, orc.y, 26, ["#ffd966", "#ff2211", "#ffffff"]);
+        triggerShake(11);
       } else {
-        orc.bossTimer = 0.48;
-        orc.bossMaxTimer = 0.48;
-        orc.bossAttackAngle = Math.atan2(orc.chargeDirY, orc.chargeDirX);
-        spawnParticles(orc.x, orc.y, 12, ["#ff8822", "#ffd166", "#ffffff"]);
+        spawnParticles(orc.x + Math.cos(orc.bossAttackAngle) * 32, orc.y + Math.sin(orc.bossAttackAngle) * 32, 10, orc.bossUnblockable ? ["#ff2211", "#ff9e2c"] : ["#ffd166", "#ffffff"]);
       }
     }
     return;
   }
 
   if (orc.bossState === "attack") {
+    const step = orc.bossStep || { type: orc.bossAttackType, dmgMult: 1.15, reach: 100, arc: 1.4 };
     orc.state = "attack";
     orc.bossTimer -= dt;
     const progress = 1 - Math.max(0, orc.bossTimer) / Math.max(0.01, orc.bossMaxTimer);
 
-    if (orc.bossAttackType === "heavy_slash") {
-      orc.vx = Math.cos(orc.bossAttackAngle) * (orc.speed * 0.75);
-      orc.vy = Math.sin(orc.bossAttackAngle) * (orc.speed * 0.75);
+    if (step.type === "slash" || step.type === "whip_sweep" || step.type === "thrust" || step.type === "shield_bash" || step.type === "slam_wave") {
+      const lungeMult = step.type === "thrust" ? 1.45 : 0.72;
+      orc.vx = Math.cos(orc.bossAttackAngle) * (orc.speed * lungeMult);
+      orc.vy = Math.sin(orc.bossAttackAngle) * (orc.speed * lungeMult);
 
       if (!orc.hasDealtDamage && progress >= 0.22 && progress <= 0.78) {
-        const reach = orc.radius + 96;
+        const reach = orc.radius + (step.reach || 98);
         const tdx = target.x - orc.x;
         const tdy = target.y - orc.y;
         const tDist = Math.hypot(tdx, tdy);
@@ -446,71 +555,65 @@ export function updateEldenBossAI(orc, room, target, dx, dy, dist, dt) {
         while (angDiff > Math.PI) angDiff -= Math.PI * 2;
         while (angDiff < -Math.PI) angDiff += Math.PI * 2;
 
-        if (tDist <= reach && (Math.abs(angDiff) <= 1.38 || tDist <= orc.radius + 26)) {
+        if (tDist <= reach && (Math.abs(angDiff) <= (step.arc || 1.42) || tDist <= orc.radius + 26)) {
           orc.hasDealtDamage = true;
-          const heavyDmg = Math.round(orc.damage * 1.25);
-          if (target === state.companion && state.companion) damageCompanion(heavyDmg, orc);
-          else damageAragorn(heavyDmg, orc);
+          const hitDmg = Math.round(orc.damage * (step.dmgMult || 1.15));
+          if (target === state.companion && state.companion) damageCompanion(hitDmg, orc);
+          else damageAragorn(hitDmg, orc, { unblockable: Boolean(step.unblockable), staminaDrain: step.staminaDrain || 0 });
         }
       }
-    } else if (orc.bossAttackType === "jump_shockwave") {
+    } else if (step.type === "jump_shockwave") {
       orc.vx = 0;
       orc.vy = 0;
       orc.x = orc.jumpStartX + (orc.jumpTargetX - orc.jumpStartX) * Math.min(1, progress);
       orc.y = orc.jumpStartY + (orc.jumpTargetY - orc.jumpStartY) * Math.min(1, progress);
       orc.bossJumpZ = Math.sin(Math.min(1, progress) * Math.PI) * 3.45;
-    } else {
+    } else if (step.type === "rush_charge") {
       const chargeSpd = Math.max(545, orc.speed * 3.35);
       orc.vx = orc.chargeDirX * chargeSpd;
       orc.vy = orc.chargeDirY * chargeSpd;
       orc.walkCycle += dt * 20;
-      if (Math.random() < dt * 26) {
-        spawnParticles(orc.x, orc.y, 2, orc.phaseTwoActive ? ["#ff4d1a", "#ffd166"] : ["#d8c9a8", "#ff9e3d"]);
-      }
       if (!orc.hasDealtDamage) {
         const tDist = Math.hypot(target.x - orc.x, target.y - orc.y);
         if (tDist <= orc.radius + target.radius + 14) {
           orc.hasDealtDamage = true;
-          const rushDmg = Math.round(orc.damage * 1.15);
+          const rushDmg = Math.round(orc.damage * (step.dmgMult || 1.15));
           if (target === state.companion && state.companion) damageCompanion(rushDmg, orc);
-          else damageAragorn(rushDmg, orc);
+          else damageAragorn(rushDmg, orc, { unblockable: false });
         }
       }
+    } else {
+      orc.vx = 0;
+      orc.vy = 0;
     }
 
     if (orc.bossTimer <= 0) {
-      if (orc.bossAttackType === "jump_shockwave") {
+      if (step.type === "jump_shockwave") {
         orc.bossJumpZ = 0;
         triggerShake(10);
         spawnParticles(orc.x, orc.y, 20, ["#ff4d1a", "#ff9e2c", "#ffd166"]);
-        if (Math.hypot(aragorn.x - orc.x, aragorn.y - orc.y) <= orc.radius + 26) {
-          const airH = aragorn.z - (aragorn.groundZ || 0);
-          if (airH <= 0.56) damageAragorn(Math.round(orc.damage * 1.2), orc);
+        if (Math.hypot(aragorn.x - orc.x, aragorn.y - orc.y) <= orc.radius + 32) {
+          damageAragorn(Math.round(orc.damage * 1.2), orc, { unblockable: true });
         }
-        spawnBossExpandingShockwave(
-          orc.x,
-          orc.y,
-          orc.phaseTwoActive ? 275 : 245,
-          orc.phaseTwoActive ? 285 : 255,
-          Math.round(orc.damage * 1.1),
-          false,
-          0xff3b1a
-        );
+        spawnBossExpandingShockwave(orc.x, orc.y, orc.phaseTwoActive ? 275 : 245, 270, Math.round(orc.damage * 1.1), false, 0xff2211);
+      } else if (step.type === "slam_wave") {
+        triggerShake(9);
+        const fx = orc.x + Math.cos(orc.bossAttackAngle) * 58;
+        const fy = orc.y + Math.sin(orc.bossAttackAngle) * 58;
+        spawnBossExpandingShockwave(fx, fy, 175, 295, Math.round(orc.damage * 1.05), false, 0xff2211);
       }
 
       orc.bossJumpZ = 0;
       orc.vx = 0;
       orc.vy = 0;
 
-      if (orc.bossComboLeft > 0) {
-        orc.bossComboLeft -= 1;
-        const nextDist = Math.hypot(target.x - orc.x, target.y - orc.y) || 1;
-        startBossTelegraphedAttack(orc, target, pickNextBossAttack(orc, nextDist, true));
+      if (orc.comboQueue && orc.comboQueue.length > 0) {
+        startBossTelegraphedAttack(orc, target, orc.comboQueue.shift());
       } else {
         orc.bossState = "recover";
         orc.state = "cooldown";
-        // Fase 2 reduce la ventana entre ataques para mayor tensión estilo Dark Souls
-        orc.bossTimer = orc.phaseTwoActive ? (0.68 + Math.random() * 0.28) : (1.05 + Math.random() * 0.45);
+        const baseRec = step.recovery || 1.12;
+        orc.bossTimer = orc.phaseTwoActive ? baseRec * 0.82 : baseRec;
         orc.bossMaxTimer = orc.bossTimer;
       }
     }

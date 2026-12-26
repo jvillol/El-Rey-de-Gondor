@@ -573,10 +573,13 @@ if (typeof window !== "undefined" && !window.__reyGondorFase9DListener) {
       updateBossShockwaves(dt);
     }
 
-    export function damageAragorn(amount, attackerOrc = null) {
+    export function damageAragorn(amount, attackerOrc = null, opts = null) {
       if (state.gameState !== "playing" || aragorn.invulnTimer > 0) return;
 
-      // FASE 9A · Esquiva rodando con ventana clara de i-frames (~0.35s) para atravesar golpes y áreas
+      const isUnblockable = Boolean(opts && opts.unblockable);
+      const extraStaminaDrain = (opts && opts.staminaDrain) || 0;
+
+      // FASE 9A · Esquiva rodando con ventana clara de i-frames (~0.35s) para atravesar golpes y áreas (incluidos imbloqueables rojos)
       if (aragorn.dashTimer > 0 || (aragorn.dodgeIFrameTimer && aragorn.dodgeIFrameTimer > 0)) {
         addFloatingText(aragorn.x, aragorn.y, "¡Esquiva perfecta!", "#80ffdb", 14);
         spawnParticles(aragorn.x, aragorn.y, 8, ["#80ffdb", "#ffffff"]);
@@ -584,51 +587,60 @@ if (typeof window !== "undefined" && !window.__reyGondorFase9DListener) {
         return;
       }
       if (aragorn.isBlocking && aragorn.weapon === "sword") {
-        // PARRY PERFECTO si bloqueas justo antes del golpe (~0.22s): destello dorado, 0 daño, hitstop 0.075s, chispas metálicas, aturde 1.6s
-        if (aragorn.parryWindowTimer > 0) {
-          state.hitstopTimer = Math.max(state.hitstopTimer || 0, COMBATE_SOULS.hitstopParry || 0.075);
-          ajustarModoPerfecto(COMBATE_SOULS.perfectoPuntos.parry);
-          dispararChispasMetalicas3D(aragorn.x, aragorn.y, 16);
-          spawnParticles(aragorn.x, aragorn.y, 22, ["#ffd966", "#ffffff", "#70cbff"]);
-          addFloatingText(aragorn.x, aragorn.y, "¡PARRY PERFECTO!", "#ffd966", 17);
-          triggerShake(8);
-          aragorn.stamina = Math.min(aragorn.maxStamina, aragorn.stamina + 25);
-          aragorn.invulnTimer = 0.35;
-          if (attackerOrc) {
-            attackerOrc.staggerTimer = COMBATE_SOULS.parryStagger;
-            attackerOrc.state = "walk";
-            if (attackerOrc.arquetipo) terminarAccionArquetipo(attackerOrc);
-            if (attackerOrc.isBoss) {
-              attackerOrc.bossJumpZ = 0;
-              attackerOrc.bossComboLeft = 0;
-              attackerOrc.bossState = "recover";
-              attackerOrc.bossTimer = 1.2;
-            }
-            const dx = attackerOrc.x - aragorn.x, dy = attackerOrc.y - aragorn.y;
-            const d = Math.hypot(dx, dy) || 1;
-            attackerOrc.knockbackVx = (dx / d) * 260;
-            attackerOrc.knockbackVy = (dy / d) * 260;
-          }
-          return;
-        }
-        // Bloqueo normal consumiendo resistencia + chispas metálicas con gravedad
-        if (aragorn.stamina >= 14) {
-          aragorn.stamina = Math.max(0, aragorn.stamina - 16);
-          aragorn.staminaDelay = 0.65;
-          dispararChispasMetalicas3D(aragorn.x, aragorn.y, 10);
-          spawnParticles(aragorn.x, aragorn.y, 12, ["#70cbff", "#ffe066", "#ffffff"]);
-          addFloatingText(aragorn.x, aragorn.y, "Bloqueado", "#9ed8ff", 12);
-          if (attackerOrc) {
-            const dx = attackerOrc.x - aragorn.x, dy = attackerOrc.y - aragorn.y;
-            const d = Math.hypot(dx, dy) || 1;
-            attackerOrc.knockbackVx = (dx / d) * 210;
-            attackerOrc.knockbackVy = (dy / d) * 210;
-          }
-          return;
-        } else {
-          // Guardia rota por falta de resistencia
+        if (isUnblockable) {
+          // Fase 15B · Los ataques rojos imbloqueables rompen la guardia (exigen rodar con i-frames)
           aragorn.isBlocking = false;
-          addFloatingText(aragorn.x, aragorn.y, "¡Guardia rota!", "#ff857a", 14);
+          aragorn.stamina = Math.max(0, aragorn.stamina - 24);
+          addFloatingText(aragorn.x, aragorn.y, "¡IMBLOQUEABLE!", "#ff4d3d", 15);
+        } else {
+          // PARRY PERFECTO si bloqueas justo antes del golpe (~0.22s): destello dorado, 0 daño, hitstop 0.075s, chispas metálicas, aturde 1.6s
+          if (aragorn.parryWindowTimer > 0) {
+            state.hitstopTimer = Math.max(state.hitstopTimer || 0, COMBATE_SOULS.hitstopParry || 0.075);
+            ajustarModoPerfecto(COMBATE_SOULS.perfectoPuntos.parry);
+            dispararChispasMetalicas3D(aragorn.x, aragorn.y, 16);
+            spawnParticles(aragorn.x, aragorn.y, 22, ["#ffd966", "#ffffff", "#70cbff"]);
+            addFloatingText(aragorn.x, aragorn.y, "¡PARRY PERFECTO!", "#ffd966", 17);
+            triggerShake(8);
+            aragorn.stamina = Math.min(aragorn.maxStamina, aragorn.stamina + 25);
+            aragorn.invulnTimer = 0.35;
+            if (attackerOrc) {
+              attackerOrc.staggerTimer = COMBATE_SOULS.parryStagger;
+              attackerOrc.state = "walk";
+              if (attackerOrc.arquetipo) terminarAccionArquetipo(attackerOrc);
+              if (attackerOrc.isBoss) {
+                attackerOrc.bossJumpZ = 0;
+                attackerOrc.bossComboLeft = 0;
+                attackerOrc.comboQueue = [];
+                attackerOrc.bossState = "recover";
+                attackerOrc.bossTimer = 1.25;
+              }
+              const dx = attackerOrc.x - aragorn.x, dy = attackerOrc.y - aragorn.y;
+              const d = Math.hypot(dx, dy) || 1;
+              attackerOrc.knockbackVx = (dx / d) * 260;
+              attackerOrc.knockbackVy = (dy / d) * 260;
+            }
+            return;
+          }
+          // Bloqueo normal consumiendo resistencia (+ drenaje extra si es golpe de escudo)
+          const blockCost = 16 + extraStaminaDrain;
+          if (aragorn.stamina >= 14) {
+            aragorn.stamina = Math.max(0, aragorn.stamina - blockCost);
+            aragorn.staminaDelay = 0.65;
+            dispararChispasMetalicas3D(aragorn.x, aragorn.y, 10);
+            spawnParticles(aragorn.x, aragorn.y, 12, ["#70cbff", "#ffe066", "#ffffff"]);
+            addFloatingText(aragorn.x, aragorn.y, extraStaminaDrain > 0 ? "¡Escudo pesado!" : "Bloqueado", "#9ed8ff", 12);
+            if (attackerOrc) {
+              const dx = attackerOrc.x - aragorn.x, dy = attackerOrc.y - aragorn.y;
+              const d = Math.hypot(dx, dy) || 1;
+              attackerOrc.knockbackVx = (dx / d) * 210;
+              attackerOrc.knockbackVy = (dy / d) * 210;
+            }
+            return;
+          } else {
+            // Guardia rota por falta de resistencia
+            aragorn.isBlocking = false;
+            addFloatingText(aragorn.x, aragorn.y, "¡Guardia rota!", "#ff857a", 14);
+          }
         }
       }
       const finalDmg = Math.max(1, Math.round(amount * (1 - getDamageReduction())));

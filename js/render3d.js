@@ -662,7 +662,7 @@ function aplicarArmaActivaAragorn(u) {
       for (const orc of room.orcs) {
         if (!orc.mesh) continue;
         const enSalaActiva = (orc.roomStage || heroStageActiva) === heroStageActiva;
-        orc.mesh.visible = orc.hp > 0 && enSalaActiva;
+        orc.mesh.visible = orc.hp > 0 && enSalaActiva && !orc.bossHidden;
         if (!orc.mesh.visible) continue;
         const oy = orc.z !== undefined
           ? orc.z
@@ -726,8 +726,8 @@ function aplicarArmaActivaAragorn(u) {
               const pulse = 1 + Math.sin(state.worldTime * 26) * 0.28;
               ou.telegraphBeacon.scale.set(pulse, pulse, pulse);
               if (ou.haloRing) ou.haloRing.rotation.z = state.worldTime * 7.5;
-              // Fase 10B · Código de color: dorado/blanco en golpes parryables (heavy_slash/rush_charge) y rojo intenso en imbloqueables (AoE/especiales)
-              const esImbloqueable = orc.bossState === "phase_transition" || orc.bossAttackType === "jump_shockwave" || orc.bossAttackType === "lore_special";
+              // Fase 10B + 15B · Código de color estricto: dorado/blanco parryable vs. rojo intenso imbloqueable
+              const esImbloqueable = Boolean(orc.bossUnblockable || orc.bossState === "phase_transition");
               const colHex = esImbloqueable ? 0xff1e1e : 0xffe066;
               if (ou.coreOrb) ou.coreOrb.material.color.setHex(esImbloqueable ? 0xff5a40 : 0xffffff);
               if (ou.haloRing) ou.haloRing.material.color.setHex(colHex);
@@ -738,12 +738,13 @@ function aplicarArmaActivaAragorn(u) {
             }
           }
           if (ou.bossSlashArc) {
-            const showArc = orc.staggerTimer <= 0 && orc.bossState === "attack" && orc.bossAttackType === "heavy_slash";
+            const isMeleeBossAtk = ["slash", "whip_sweep", "thrust", "shield_bash", "slam_wave", "heavy_slash"].includes(orc.bossAttackType);
+            const showArc = orc.staggerTimer <= 0 && orc.bossState === "attack" && isMeleeBossAtk;
             ou.bossSlashArc.visible = showArc;
             if (showArc) {
               const p = 1 - Math.max(0, orc.bossTimer) / Math.max(0.05, orc.bossMaxTimer || 0.3);
-              ou.bossSlashArc.material.color.setHex(orc.phaseTwoActive ? 0xff4518 : 0xffd97d);
-              ou.bossSlashArc.material.opacity = Math.max(0.2, Math.sin(p * Math.PI) * 0.92);
+              ou.bossSlashArc.material.color.setHex(orc.bossUnblockable || orc.bossAttackType === "whip_sweep" ? 0xff4518 : 0xffd97d);
+              ou.bossSlashArc.material.opacity = Math.max(0.18, Math.sin(p * Math.PI) * 0.58);
               ou.bossSlashArc.rotation.z = -1.1 + p * 2.2;
             }
           }
