@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { CONFIG, NIVELES, LEVELS, ARQUETIPOS, COMBATE_SOULS, obtenerArquetipo } from "./datos.js";
+import { CONFIG, NIVELES, LEVELS, ARQUETIPOS, COMBATE_SOULS, obtenerArquetipo, obtenerRangoPerfecto } from "./datos.js";
 import {
   disposeObjeto3D, iniciarMuerteEnemigo, liberarInstanciaAnimada,
   equiparArquetipoEnemigo, establecerActivacionEnemigo, establecerDestelloArma,
@@ -31,15 +31,68 @@ import { resolverColisionesSolidasConProps, obtenerAlturaSuelo2D } from "./colis
 import { activarZoomRemate } from "./camara.js";
 import { activarEstelaAnduril, dispararChispasMetalicas3D } from "./render3d.js";
 import {
-  updateCompanion, updateOrcs, terminarAccionArquetipo,
+  updateCompanion, updateOrcs, terminarAccionArquetipo, emitirDialogoCompanero,
   pickNextBossAttack, startBossTelegraphedAttack, updateEldenBossAI
 } from "./iaEnemigos.js";
 
 export {
   resolverColisionesSolidasConProps,
-  updateCompanion, updateOrcs, terminarAccionArquetipo,
+  updateCompanion, updateOrcs, terminarAccionArquetipo, emitirDialogoCompanero,
   pickNextBossAttack, startBossTelegraphedAttack, updateEldenBossAI
 };
+
+// Fase 9C · Medidor de Modo Perfecto (sube con golpes/parry/riposte, decae tras 4.5s, cae -35 al recibir daño)
+export function ajustarModoPerfecto(delta) {
+  const prev = state.perfectMeter || 0;
+  const next = Math.max(0, Math.min(100, prev + delta));
+  state.perfectMeter = next;
+  if (delta > 0) {
+    state.perfectDecayDelay = COMBATE_SOULS.perfectoPuntos.esperaDecaimiento;
+    if (prev < 90 && next >= 90) {
+      spawnParticles(aragorn.x, aragorn.y, 18, ["#ffd966", "#ffffff", "#fff3bf"]);
+      addFloatingText(aragorn.x, aragorn.y, "✦ ¡MODO PERFECTO! ✦", "#ffd966", 18);
+      emitirDialogoCompanero("perfecto");
+    }
+  }
+}
+
+// Fase 9C · Barriles explosivos / Pebeteros volcables: daño de fuego en área (radio 4.2m = 105u), aturdimiento y chispas
+export function detonarExplosivo(room, idx) {
+  if (!room || !room.explosives || !room.explosives[idx]) return;
+  const exp = room.explosives[idx];
+  if (exp.exploded) return;
+  exp.exploded = true;
+  if (exp.mesh && exp.mesh.parent) {
+    exp.mesh.visible = false;
+    exp.mesh.parent.remove(exp.mesh);
+  }
+  const rad2D = 105; // 4.2 metros
+  const dmgFire = 58 + state.currentLevelIndex * 14;
+  const ey = Math.max(WATER_Y, getTerrainHeight2D(exp.x, exp.y));
+  spawnWaterOrAirRing(exp.x, exp.y, ey + 0.14, 0xff5a1a, 4.4);
+  spawnParticles(exp.x, exp.y, 26, ["#ff4d1a", "#ff9e2c", "#ffd966", "#ffffff"]);
+  dispararChispasMetalicas3D(exp.x, exp.y, 16);
+  triggerShake(9);
+  addFloatingText(exp.x, exp.y, "¡EXPLOSIÓN!", "#ff8c24", 17);
+
+  for (let i = room.orcs.length - 1; i >= 0; i--) {
+    const o = room.orcs[i];
+    if (o.hp <= 0) continue;
+    const dx = o.x - exp.x, dy = o.y - exp.y;
+    const d = Math.hypot(dx, dy);
+    if (d <= rad2D + (o.radius || 18)) {
+      const l = d || 1;
+      o.staggerTimer = Math.max(o.staggerTimer || 0, o.isBoss ? 1.0 : 1.7);
+      if (damageOrc(o, dmgFire, dx / l, dy / l, 320, "fire", true, 45)) {
+        room.orcs.splice(i, 1);
+      }
+    }
+  }
+  // Solo daña a Aragorn si está pegado al centro (< 1.4m = 35u); fuera del centro es seguro
+  if (Math.hypot(aragorn.x - exp.x, aragorn.y - exp.y) < 35) {
+    damageAragorn(14, null);
+  }
+}
 
     export function grantXp(amount) {
       aragorn.xp += amount;
@@ -136,6 +189,14 @@ export {
         }
       }
 
+      // Aplica multiplicador de daño del Modo Perfecto (x1.0 -> x1.65) y suma puntos al medidor
+      const rangoPerf = obtenerRangoPerfecto(state.perfectMeter || 0);
+      finalAmt = Math.max(1, Math.round(finalAmt * rangoPerf.dmgMult));
+      if (source === "sword" || source === "arrow") {
+        const pts = COMBATE_SOULS.perfectoPuntos;
+        ajustarModoPerfecto(riposte ? pts.riposte : (isCrit ? pts.pesado : pts.golpe));
+      }
+
       orc.hp -= finalAmt;
       orc.hitFlashTimer = 0.14;
       // Reacción de impacto (Golpe.fbx) para enemigos normales con esqueleto animado; más larga si se rompe la postura
@@ -169,9 +230,13 @@ export {
             entityGroup.remove(orc.mesh);
           }
         }
-        const xpGain = orc.isBoss ? 95 : 25;
+        const rangoXp = obtenerRangoPerfecto(state.perfectMeter || 0);
+        const xpGain = Math.round((orc.isBoss ? 95 : 25) * rangoXp.xpMult);
         state.orcsDefeated += 1;
         grantXp(xpGain);
+        if (orc.isBoss || orc.role === "troll" || orc.role === "brute" || orc.role === "mumakil" || orc.role === "black_guard") {
+          emitirDialogoCompanero("elite");
+        }
 
         if (orc.isBoss) {
           spawnBossDeathAshAndLight(orc.x, orc.y);
@@ -325,6 +390,7 @@ export {
         // PARRY PERFECTO si bloqueas justo antes del golpe (~0.22s): destello dorado, 0 daño, hitstop 0.075s, chispas metálicas, aturde 1.6s
         if (aragorn.parryWindowTimer > 0) {
           state.hitstopTimer = Math.max(state.hitstopTimer || 0, COMBATE_SOULS.hitstopParry || 0.075);
+          ajustarModoPerfecto(COMBATE_SOULS.perfectoPuntos.parry);
           dispararChispasMetalicas3D(aragorn.x, aragorn.y, 16);
           spawnParticles(aragorn.x, aragorn.y, 22, ["#ffd966", "#ffffff", "#70cbff"]);
           addFloatingText(aragorn.x, aragorn.y, "¡PARRY PERFECTO!", "#ffd966", 17);
@@ -370,6 +436,7 @@ export {
       }
       const finalDmg = Math.max(1, Math.round(amount * (1 - getDamageReduction())));
       aragorn.hp = Math.max(0, aragorn.hp - finalDmg);
+      ajustarModoPerfecto(COMBATE_SOULS.perfectoPuntos.danoRecibido);
       aragorn.invulnTimer = CONFIG.invulnDuration;
       spawnParticles(aragorn.x, aragorn.y, 10, ["#ff6b6b", "#ffd166"]);
       addFloatingText(aragorn.x, aragorn.y, `-${finalDmg}`, "#ff6b6b", 14);
@@ -442,6 +509,21 @@ export {
           const c = room.crates[i];
           if (Math.hypot(c.x + c.w / 2 - aragorn.x, c.y + c.h / 2 - aragorn.y) < getSwordReach() + 20) breakCrate(room, i);
         }
+        if (room.explosives) {
+          for (let i = 0; i < room.explosives.length; i++) {
+            const ex = room.explosives[i];
+            if (!ex.exploded && Math.hypot(ex.x - aragorn.x, ex.y - aragorn.y) < getSwordReach() + 28) {
+              detonarExplosivo(room, i);
+            }
+          }
+        }
+      }
+
+      // Decaimiento lento del Modo Perfecto tras 4.5s sin combatir
+      if ((state.perfectDecayDelay || 0) > 0) {
+        state.perfectDecayDelay = Math.max(0, state.perfectDecayDelay - dt);
+      } else if ((state.perfectMeter || 0) > 0) {
+        state.perfectMeter = Math.max(0, state.perfectMeter - COMBATE_SOULS.perfectoPuntos.tasaDecaimiento * dt);
       }
 
       const inp = getCameraMoveInput();
@@ -639,6 +721,16 @@ export {
             if (a.y3 >= oy - 0.45 && a.y3 <= enemyTop + 0.65) {
               const l = Math.hypot(a.vx, a.vy) || 1;
               if (damageOrc(orc, a.damage, a.vx / l, a.vy / l, 185, "arrow", a.isCrit, a.isCrit ? 28 : 16)) room.orcs.splice(j, 1);
+              remove = true;
+              break;
+            }
+          }
+        }
+        if (!remove && room.explosives) {
+          for (let e = 0; e < room.explosives.length; e++) {
+            const ex = room.explosives[e];
+            if (!ex.exploded && Math.hypot(a.x - ex.x, a.y - ex.y) < 34) {
+              detonarExplosivo(room, e);
               remove = true;
               break;
             }

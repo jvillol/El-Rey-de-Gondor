@@ -1,4 +1,4 @@
-import { CONFIG, NIVELES, LEVELS } from "./datos.js";
+import { CONFIG, NIVELES, LEVELS, obtenerRangoPerfecto } from "./datos.js";
 import {
   state, aragorn, mouse, gpState, effects,
   getCurrentLevel, getCurrentRoom, getBowMaxCharge, getDamageReduction,
@@ -490,6 +490,58 @@ import {
       drawSlot(18, "Arma", aragorn.weapon === "sword" ? "Andúril" : "Arco", "Q", "#e2cfa2", true);
       drawSlot(100, "Athelas", `${aragorn.flasks}/${aragorn.maxFlasks}`, "R", aragorn.flasks > 0 ? "#51cf66" : "#7a8594", aragorn.flasks > 0);
       drawSlot(182, "Flechas", String(aragorn.arrows), "Arco", aragorn.arrows > 0 ? "#ffe066" : "#e06c75", aragorn.weapon === "bow");
+
+      // FASE 9C · Medidor compacto de "Modo Perfecto" (estilo El Retorno del Rey) encima de las ranuras rápidas
+      {
+        const pmVal = state.perfectMeter || 0;
+        const rango = obtenerRangoPerfecto(pmVal);
+        const esPerfecto = pmVal >= 90;
+        const pulse = esPerfecto ? (0.65 + Math.sin(state.worldTime * 10) * 0.35) : 0.45;
+        const pmX = 18, pmY = slotY - 46, pmW = 238, pmH = 36;
+        ctx.save();
+        ctx.fillStyle = esPerfecto ? "rgba(38, 28, 8, 0.88)" : "rgba(10, 13, 18, 0.80)";
+        ctx.fillRect(pmX, pmY, pmW, pmH);
+        ctx.strokeStyle = esPerfecto ? `rgba(255, 217, 102, ${pulse})` : "rgba(214, 185, 118, 0.42)";
+        ctx.lineWidth = esPerfecto ? 2.0 : 1.1;
+        ctx.strokeRect(pmX, pmY, pmW, pmH);
+        ctx.textAlign = "left";
+        ctx.font = "700 11.5px Georgia, 'Segoe UI', serif";
+        ctx.fillStyle = rango.color;
+        ctx.fillText(esPerfecto ? "✦ MODO PERFECTO ✦" : `Rango: ${rango.nombre}`, pmX + 8, pmY + 15);
+        ctx.textAlign = "right";
+        ctx.font = "600 10.5px 'Segoe UI', sans-serif";
+        ctx.fillStyle = "#e8e0cc";
+        ctx.fillText(`x${rango.dmgMult.toFixed(2)} Daño${rango.xpMult > 1 ? ` · x${rango.xpMult} XP` : ""}`, pmX + pmW - 8, pmY + 15);
+        // Barra de progreso
+        ctx.fillStyle = "#181a20";
+        ctx.fillRect(pmX + 8, pmY + 22, pmW - 16, 7);
+        ctx.fillStyle = rango.color;
+        ctx.fillRect(pmX + 8, pmY + 22, (pmW - 16) * (pmVal / 100), 7);
+        ctx.restore();
+      }
+
+      // FASE 9C · Subtítulo cinematográfico de lore de compañeros (parte inferior-media, 3.5s)
+      if (state.companionDialogue && state.companionDialogue.timer > 0) {
+        const dlg = state.companionDialogue;
+        const alpha = Math.min(1, dlg.timer * 2.2, (dlg.maxTimer - dlg.timer) * 4 + 0.15);
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+        ctx.font = "italic 14px Georgia, 'Times New Roman', serif";
+        const fullTxt = `${dlg.speaker}: "${dlg.text}"`;
+        const boxW = Math.min(720, Math.max(320, ctx.measureText(fullTxt).width + 44));
+        const boxH = 38;
+        const boxX = CONFIG.width / 2 - boxW / 2;
+        const boxY = CONFIG.height - 176;
+        ctx.fillStyle = "rgba(8, 10, 15, 0.80)";
+        ctx.fillRect(boxX, boxY, boxW, boxH);
+        ctx.strokeStyle = "rgba(218, 186, 118, 0.48)";
+        ctx.lineWidth = 1.1;
+        ctx.strokeRect(boxX, boxY, boxW, boxH);
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#ffe599";
+        ctx.fillText(fullTxt, CONFIG.width / 2, boxY + 24);
+        ctx.restore();
+      }
 
       // Aviso discreto de cámara con ratón y ajuste de sensibilidad
       if (state.gameState === "playing") {

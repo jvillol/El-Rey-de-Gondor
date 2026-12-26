@@ -794,6 +794,12 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
         doors: { N: false, S: false, E: false, W: false },
         platforms, obstacles, crates, decorations: [],
         walkableSurfaces,
+        // Fase 9C · Barriles de pólvora / pebeteros volcables interactivos en Sala 1 y Sala 2 (1-2 por sala)
+        explosives: [
+          { x: to2DX(esMinasTirith ? 2.5 : -2.5), y: to2DY(41.5), y3D: 0, exploded: false, mesh: null },
+          { x: to2DX(esMinasTirith ? 2.0 : 4.2), y: to2DY(esMinasTirith ? 4.0 : 15.0), y3D: esMinasTirith ? 2.2 : undefined, exploded: false, mesh: null },
+          { x: to2DX(esMinasTirith ? 29.0 : -1.5), y: to2DY(esMinasTirith ? -12.0 : -13.0), y3D: esMinasTirith ? 4.5 : undefined, exploded: false, mesh: null }
+        ],
         orcs: [], pickups: [],
         // Progresión por salas cerradas (con 5 zonas conectadas en Moria e Isengard y 3 alturas en Minas Tirith)
         currentStage: 1,

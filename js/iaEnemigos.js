@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { CONFIG, NIVELES, ARQUETIPOS, COMBATE_SOULS, obtenerArquetipo } from "./datos.js";
+import { CONFIG, NIVELES, ARQUETIPOS, COMBATE_SOULS, DIALOGOS_COMPANEROS, obtenerArquetipo } from "./datos.js";
 import {
   equiparArquetipoEnemigo, establecerActivacionEnemigo, establecerDestelloArma,
   reproducirClipEnemigo, finalizarClipEnemigo
@@ -21,10 +21,34 @@ import { spawnSala2Enemies } from "./niveles.js";
 import { resolveObstacles, resolverColisionesSolidasConProps, acotarEnemigoASala, obtenerAlturaSuelo2D } from "./colisiones.js";
 import { damageOrc, damageAragorn, damageCompanion, spawnEnemyShot } from "./combate.js";
 
+// Fase 9C · Emite un subtítulo breve de lore del compañero activo (cooldown 10s para no spamear)
+export function emitirDialogoCompanero(evento) {
+  if (!state.companion) return;
+  if ((state.companionDialogueCooldown || 0) > 0) return;
+  const banco = DIALOGOS_COMPANEROS[state.companion.id];
+  const frases = banco && banco[evento];
+  if (!frases || frases.length === 0) return;
+  const texto = frases[Math.floor(Math.random() * frases.length)];
+  state.companionDialogue = {
+    speaker: state.companion.name,
+    text: texto,
+    timer: 3.5,
+    maxTimer: 3.5
+  };
+  state.companionDialogueCooldown = 10.0;
+}
+
 // =========================================================================
 // IA DE COMPAÑEROS (Faramir, Legolas, Gimli, Gandalf)
 // =========================================================================
 export function updateCompanion(dt) {
+  if ((state.companionDialogueCooldown || 0) > 0) {
+    state.companionDialogueCooldown = Math.max(0, state.companionDialogueCooldown - dt);
+  }
+  if (state.companionDialogue && state.companionDialogue.timer > 0) {
+    state.companionDialogue.timer = Math.max(0, state.companionDialogue.timer - dt);
+    if (state.companionDialogue.timer <= 0) state.companionDialogue = null;
+  }
   if (!state.companion) return;
   const room = getCurrentRoom();
   if (state.companion.invulnTimer > 0) state.companion.invulnTimer = Math.max(0, state.companion.invulnTimer - dt);
@@ -1046,8 +1070,15 @@ export function updateOrcs(dt) {
       spawnWaterOrAirRing(gx, gy, gh + 0.14, 0xffe07d, 4.0);
       spawnParticles(gx, gy, 24, ["#ffe066", "#ff9e5e", "#ffffff"]);
       showBanner("¡ZONA DESPEJADA! El camino está abierto", "La barrera de la Sala 1 se ha disuelto · Avanza a la Sala 2", 2.0);
+      emitirDialogoCompanero("sala");
       spawnSala2Enemies(room, getCurrentLevel());
     }
+  }
+
+  // Aviso de lore del compañero al cruzar la Puerta de Niebla del Jefe
+  if (room.fogGateCrossed && !room._bossDialogueFired) {
+    room._bossDialogueFired = true;
+    emitirDialogoCompanero("jefe");
   }
 
   // 2. DESBLOQUEO DE SALA 2 -> SALA 3

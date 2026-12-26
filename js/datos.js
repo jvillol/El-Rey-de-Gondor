@@ -496,7 +496,7 @@
       }
     };
 
-    // Fase 9A + 9B · Constantes tácticas de combate estilo Dark Souls (IA, flanqueo, i-frames, parry, hitstop y remates)
+    // Fase 9A + 9B + 9C · Constantes tácticas de combate estilo Dark Souls + Modo Perfecto (El Retorno del Rey)
     export const COMBATE_SOULS = {
       maxAttackTokens: 2,
       flankMinDist: 88,      // ~3.5 m
@@ -513,7 +513,59 @@
       hitstopHeavy: 0.045,
       hitstopParry: 0.075,
       hitstopRiposte: 0.075,
-      slashTrailDur: 0.18
+      slashTrailDur: 0.18,
+      perfectoRangos: [
+        { min: 0,  nombre: "Normal",    dmgMult: 1.00, xpMult: 1.00, color: "#9fb3c8" },
+        { min: 25, nombre: "Bueno",     dmgMult: 1.15, xpMult: 1.00, color: "#63e6be" },
+        { min: 55, nombre: "Excelente", dmgMult: 1.35, xpMult: 1.15, color: "#70cbff" },
+        { min: 90, nombre: "PERFECTO",  dmgMult: 1.65, xpMult: 1.50, color: "#ffd966" }
+      ],
+      perfectoPuntos: {
+        golpe: 6,
+        pesado: 12,
+        parry: 22,
+        riposte: 30,
+        danoRecibido: -35,
+        esperaDecaimiento: 4.5,
+        tasaDecaimiento: 7.5
+      }
+    };
+
+    export function obtenerRangoPerfecto(valor = 0) {
+      const rangos = COMBATE_SOULS.perfectoRangos;
+      let actual = rangos[0];
+      for (let i = 0; i < rangos.length; i++) {
+        if (valor >= rangos[i].min) actual = rangos[i];
+      }
+      return actual;
+    }
+
+    // Fase 9C · Banco de frases cortas de lore para los compañeros (estilo subtítulo cinematográfico)
+    export const DIALOGOS_COMPANEROS = {
+      legolas: {
+        sala:     ["Avanzad con cautela, el enemigo acecha más adelante.", "Mis ojos élficos ya ven su próxima línea."],
+        elite:    ["¡Ese solo cuenta como uno, Gimli!", "Ni siquiera una bestia así detendrá a los hijos de Gondor."],
+        perfecto: ["¡Tu acero brilla como las estrellas de Valinor, Aragorn!", "Un estilo digno del heredero de Isildur."],
+        jefe:     ["Una sombra antigua nos espera tras la niebla.", "Prepara tu arco y tu espada, amigo mío."]
+      },
+      gimli: {
+        sala:     ["¡Abran paso! ¡Mi hacha tiene sed de orcos!", "Esto empieza a ponerse interesante, muchacho."],
+        elite:    ["¡Jajaja! ¡Ese grandullón cayó como un árbol podrido!", "¡Que venga otro Troll si se atreve!"],
+        perfecto: ["¡Por la barba de Durin, así se combate!", "¡No dejes ni uno para los demás, Aragorn!"],
+        jefe:     ["¡Nadie lanza a un enano… y nadie detendrá nuestro paso!", "¡Hora de ajustar cuentas con su líder!"]
+      },
+      gandalf: {
+        sala:     ["No perdáis la esperanza; la luz aún nos guía.", "Adelante, el destino de la Tierra Media se decide hoy."],
+        elite:    ["La oscuridad retrocede ante vuestro valor.", "Un siervo menos de la Sombra."],
+        perfecto: ["¡La Llama de Anor resplandece en tu hoja, Rey Elessar!", "Tu espíritu es inquebrantable, Aragorn."],
+        jefe:     ["Mantente firme: un poder maligno aguarda en esta cámara.", "Que la luz de Gondor no flaquee ahora."]
+      },
+      faramir: {
+        sala:     ["Por Gondor y por la Ciudad Blanca, sigamos avanzando.", "Cubrid los flancos, se acercan más enemigos."],
+        elite:    ["¡Bien abatido, mi señor! La línea resiste.", "El enemigo tiembla ante Andúril."],
+        perfecto: ["¡Los hombres de Gondor cantarán esta gesta!", "Nadie puede resistir ese ímpetu, mi rey."],
+        jefe:     ["Es la hora de la verdad. Lucharé a vuestro lado.", "No retrocederemos ni un paso ante él."]
+      }
     };
 
     // Reparte arquetipos según facción/nivel: Uruk-hai (Isengard/Helm) y trasgos de Moria conservan su espada por defecto;

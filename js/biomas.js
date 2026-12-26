@@ -1743,6 +1743,25 @@ window.addEventListener("keydown", (e) => {
         state.roomCrateMeshes.push(cm);
       }
 
+      // Fase 9C · Barriles explosivos / Pebeteros volcables interactivos en las arenas de combate (brillo cálido identificable)
+      if (room && room.explosives && room.explosives.length > 0) {
+        const expWoodMat = makeMat(0x5c2b1e, 0.78, 0.12, 0x6b1d0a, 0.45);
+        const expBandMat = makeMat(0x28262b, 0.35, 0.85, 0xff5a1a, 0.75);
+        for (const ex of room.explosives) {
+          if (ex.exploded) continue;
+          const ex3 = to3DX(ex.x), ez3 = to3DZ(ex.y);
+          const ey3 = ex.y3D !== undefined ? ex.y3D : getTerrainHeight3D(ex3, ez3);
+          const grp = new THREE.Group();
+          grp.position.set(ex3, ey3, ez3);
+          addCyl(grp, 0.52, 0.56, 1.28, 0, 0.64, 0, expWoodMat, 10);
+          addCyl(grp, 0.57, 0.57, 0.14, 0, 0.32, 0, expBandMat, 10);
+          addCyl(grp, 0.57, 0.57, 0.14, 0, 0.96, 0, expBandMat, 10);
+          crearLlamaYChispas3D(grp, 0, 1.24, 0, 0.55);
+          ex.mesh = grp;
+          grupoEscenario.add(grp);
+        }
+      }
+
       // Punto de Gracia 3D en Zona 1 (luz dorada en el suelo estilo Dark Souls / Elden Ring para descansar)
       if (room.shrinePos) {
         const sx = to3DX(room.shrinePos.x), sz = to3DZ(room.shrinePos.y);
