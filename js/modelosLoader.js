@@ -297,14 +297,14 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
           const orientGroup = new THREE.Group();
           escenaArma.scale.setScalar(factorLargo);
 
-          // Para arcos y varas agarra cerca del centro; para espadas, hachas y mazas agarra en la empuñadura (~20% desde la base)
-          const fracAgarre = (typeof cfg.fracAgarre === "number") ? cfg.fracAgarre : ((cfg.esArco || cfg.esVara) ? 0.50 : 0.20);
+          // Pivote de empuñadura: espadas/lanzas al ~17% desde la base; arco en el centro del mango (50%); escudo en su cara trasera
+          const fracAgarre = (typeof cfg.fracAgarre === "number") ? cfg.fracAgarre : ((cfg.esArco || cfg.esVara) ? 0.50 : 0.17);
           let offX = -cen.x * factorLargo;
           let offY = -cen.y * factorLargo;
           let offZ = -cen.z * factorLargo;
           if (cfg.esEscudo) {
-            // Fase 7A: normaliza el escudo centrándolo y orientando su cara plana (eje más delgado) hacia +Z y su alto hacia +Y
-            // Así nunca sale de canto ni atravesando el torso al acoplarse al antebrazo izquierdo.
+            // Normaliza el escudo orientando su cara plana (eje más delgado) hacia +Z y su alto hacia +Y,
+            // y desplaza el origen (0,0,0) a la cara trasera donde apoya el antebrazo.
             const dims = [
               { axis: "x", len: tam.x },
               { axis: "y", len: tam.y },
@@ -317,6 +317,7 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
             else if (thinAxis === "y" && tallAxis === "z") orientGroup.rotation.x = Math.PI / 2;
             else if (thinAxis === "y" && tallAxis === "x") { orientGroup.rotation.x = Math.PI / 2; orientGroup.rotation.z = Math.PI / 2; }
             else if (thinAxis === "z" && tallAxis === "x") orientGroup.rotation.z = Math.PI / 2;
+            orientGroup.position.z = dims[0].len * factorLargo * 0.5;
           } else if (maxAxis === "y") {
             offY = -(caja.min.y + tam.y * fracAgarre) * factorLargo;
           } else if (maxAxis === "z") {
@@ -401,6 +402,7 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
 
         clearGroup(contenedorArma);
         contenedorArma.add(clonArma);
+        registrarArmaParaCalibrador(claveArma, clonArma, parentScale, contenedorArma);
         if (onAcoplada) onAcoplada(contenedorArma, hueso);
       };
 
@@ -412,6 +414,144 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
       }
 
       return contenedorArma;
+    }
+
+    // =========================================================================
+    // CALIBRADOR VISUAL LIGERO DE ARMAS EN MANO (tecla F8)
+    // - F8: activa/desactiva | Tab: cicla arma | J/L (X), I/K (Y), U/O (Z) | 1/2 (rotX), 3/4 (rotY), 5/6 (rotZ) | P: console.log
+    // =========================================================================
+    const CALIBRADOR_CLAVES = ["espada_uruk", "escudo_orco", "lanza_orco", "arco"];
+    const instanciasArmasAcopladas = new Set();
+    let calibradorActivo = false;
+    let calibradorIdx = 0;
+    let calibradorHudEl = null;
+    let calibradorAvisoCopia = "";
+
+    function registrarArmaParaCalibrador(claveArma, clonArma, parentScale, contenedorArma) {
+      for (const it of instanciasArmasAcopladas) {
+        if (!it.contenedorArma || !it.contenedorArma.parent) instanciasArmasAcopladas.delete(it);
+      }
+      instanciasArmasAcopladas.add({ claveArma, clonArma, parentScale, contenedorArma });
+    }
+
+    function aplicarCalibracionEnVivo(clave) {
+      const cfg = AJUSTES_MODELOS[clave];
+      if (!cfg) return 0;
+      const p = cfg.posicion || (cfg.posicion = { x: 0, y: 0, z: 0 });
+      const r = cfg.rotacion || (cfg.rotacion = { x: 0, y: 0, z: 0 });
+      let count = 0;
+      for (const it of instanciasArmasAcopladas) {
+        if (!it.contenedorArma || !it.contenedorArma.parent) {
+          instanciasArmasAcopladas.delete(it);
+          continue;
+        }
+        if (it.claveArma !== clave) continue;
+        const ps = it.parentScale || 1.0;
+        it.clonArma.position.set(p.x / ps, (p.y + (cfg.alturaY || 0)) / ps, p.z / ps);
+        it.clonArma.rotation.set(
+          THREE.MathUtils.degToRad(r.x || 0),
+          THREE.MathUtils.degToRad(r.y || 0),
+          THREE.MathUtils.degToRad(r.z || 0)
+        );
+        count++;
+      }
+      return count;
+    }
+
+    function actualizarHudCalibrador() {
+      if (!calibradorActivo) {
+        if (calibradorHudEl) calibradorHudEl.style.display = "none";
+        return;
+      }
+      if (!calibradorHudEl && typeof document !== "undefined") {
+        const el = document.createElement("div");
+        el.id = "armaCalibradorHUD";
+        el.style.cssText =
+          "position:fixed;left:12px;bottom:12px;z-index:9999;pointer-events:none;" +
+          "background:rgba(12,14,18,0.86);color:#f1e8d6;border:1px solid rgba(212,175,55,0.55);" +
+          "border-radius:6px;padding:8px 10px;font:12px/1.45 Consolas,monospace;min-width:255px;";
+        document.body.appendChild(el);
+        calibradorHudEl = el;
+      }
+      if (!calibradorHudEl) return;
+      const clave = CALIBRADOR_CLAVES[calibradorIdx];
+      const cfg = AJUSTES_MODELOS[clave] || {};
+      const p = cfg.posicion || { x: 0, y: 0, z: 0 };
+      const r = cfg.rotacion || { x: 0, y: 0, z: 0 };
+      const activas = aplicarCalibracionEnVivo(clave);
+      calibradorHudEl.style.display = "block";
+      calibradorHudEl.innerHTML =
+        `<div style="color:#ffd966;font-weight:bold;">[F8] Calibrador · ${clave} (${activas} activas)</div>` +
+        `<div>pos: x=${p.x.toFixed(3)} y=${p.y.toFixed(3)} z=${p.z.toFixed(3)}</div>` +
+        `<div>rot: x=${Math.round(r.x)}° y=${Math.round(r.y)}° z=${Math.round(r.z)}°</div>` +
+        `<div style="color:#a9b4c2;font-size:11px;">Tab: arma · J/L I/K U/O: pos · 1-6: rot · Shift: fino · P: log</div>` +
+        (calibradorAvisoCopia ? `<div style="color:#8ce99a;font-size:11px;">${calibradorAvisoCopia}</div>` : "");
+    }
+
+    if (typeof window !== "undefined") {
+      window.addEventListener("keydown", (e) => {
+        if (e.code === "F8") {
+          e.preventDefault();
+          calibradorActivo = !calibradorActivo;
+          calibradorAvisoCopia = "";
+          if (calibradorActivo) {
+            // Prioriza la primera arma visible actualmente en escena
+            const idxVisible = CALIBRADOR_CLAVES.findIndex((cl) => {
+              for (const it of instanciasArmasAcopladas) {
+                if (it.claveArma === cl && it.contenedorArma && it.contenedorArma.parent && it.contenedorArma.visible) return true;
+              }
+              return false;
+            });
+            if (idxVisible >= 0) calibradorIdx = idxVisible;
+          }
+          actualizarHudCalibrador();
+          return;
+        }
+        if (!calibradorActivo) return;
+
+        const clave = CALIBRADOR_CLAVES[calibradorIdx];
+        const cfg = AJUSTES_MODELOS[clave];
+        if (!cfg) return;
+        if (!cfg.posicion) cfg.posicion = { x: 0, y: 0, z: 0 };
+        if (!cfg.rotacion) cfg.rotacion = { x: 0, y: 0, z: 0 };
+
+        const stepPos = e.shiftKey ? 0.005 : 0.02;
+        const stepRot = e.shiftKey ? 1 : 5;
+        let handled = true;
+        calibradorAvisoCopia = "";
+
+        if (e.code === "Tab") {
+          calibradorIdx = (calibradorIdx + 1) % CALIBRADOR_CLAVES.length;
+        } else if (e.code === "KeyJ") cfg.posicion.x = +(cfg.posicion.x - stepPos).toFixed(4);
+        else if (e.code === "KeyL") cfg.posicion.x = +(cfg.posicion.x + stepPos).toFixed(4);
+        else if (e.code === "KeyI") cfg.posicion.y = +(cfg.posicion.y + stepPos).toFixed(4);
+        else if (e.code === "KeyK") cfg.posicion.y = +(cfg.posicion.y - stepPos).toFixed(4);
+        else if (e.code === "KeyU") cfg.posicion.z = +(cfg.posicion.z - stepPos).toFixed(4);
+        else if (e.code === "KeyO") cfg.posicion.z = +(cfg.posicion.z + stepPos).toFixed(4);
+        else if (e.code === "Digit1") cfg.rotacion.x = Math.round(cfg.rotacion.x - stepRot);
+        else if (e.code === "Digit2") cfg.rotacion.x = Math.round(cfg.rotacion.x + stepRot);
+        else if (e.code === "Digit3") cfg.rotacion.y = Math.round(cfg.rotacion.y - stepRot);
+        else if (e.code === "Digit4") cfg.rotacion.y = Math.round(cfg.rotacion.y + stepRot);
+        else if (e.code === "Digit5") cfg.rotacion.z = Math.round(cfg.rotacion.z - stepRot);
+        else if (e.code === "Digit6") cfg.rotacion.z = Math.round(cfg.rotacion.z + stepRot);
+        else if (e.code === "KeyP") {
+          const out =
+            `${clave}: {\n` +
+            `  posicion: { x: ${Number(cfg.posicion.x.toFixed(3))}, y: ${Number(cfg.posicion.y.toFixed(3))}, z: ${Number(cfg.posicion.z.toFixed(3))} },\n` +
+            `  rotacion: { x: ${Math.round(cfg.rotacion.x)}, y: ${Math.round(cfg.rotacion.y)}, z: ${Math.round(cfg.rotacion.z)} }\n` +
+            `}`;
+          console.log(`[Calibrador Armas] Pegar en AJUSTES_MODELOS (js/datos.js):\n${out}`);
+          calibradorAvisoCopia = "Impreso en consola (F12)";
+        } else {
+          handled = false;
+        }
+
+        if (handled) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          actualizarHudCalibrador();
+        }
+      }, true);
     }
 
     // =========================================================================
