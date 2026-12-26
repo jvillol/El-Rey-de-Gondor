@@ -496,7 +496,7 @@
       }
     };
 
-    // Fase 9A · Constantes tácticas de combate estilo Dark Souls (IA, flanqueo, i-frames y parry)
+    // Fase 9A + 9B · Constantes tácticas de combate estilo Dark Souls (IA, flanqueo, i-frames, parry, hitstop y remates)
     export const COMBATE_SOULS = {
       maxAttackTokens: 2,
       flankMinDist: 88,      // ~3.5 m
@@ -507,7 +507,13 @@
       dodgeIFrames: 0.35,
       parryWindow: 0.22,
       parryStagger: 1.6,
-      riposteMult: 2.0
+      riposteRange: 60,      // ~2.4 m
+      riposteMult: 2.5,
+      riposteZoomDur: 0.35,
+      hitstopHeavy: 0.045,
+      hitstopParry: 0.075,
+      hitstopRiposte: 0.075,
+      slashTrailDur: 0.18
     };
 
     // Reparte arquetipos según facción/nivel: Uruk-hai (Isengard/Helm) y trasgos de Moria conservan su espada por defecto;

@@ -77,9 +77,23 @@ export function obtenerMallasOclusorasCamara() {
   return _camOccluderMeshes;
 }
 
+// Fase 9B · Zoom dinámico breve (~0.35s) al ejecutar un Remate / Riposte
+export function activarZoomRemate(dur = 0.35) {
+  state.riposteZoomTimer = dur;
+  state.riposteZoomMax = dur;
+}
+
 // Seguimiento suave de Aragorn, fijación de objetivo, FOV dinámico, colisión AABB + Raycaster anti-clipping y sacudidas
 export function actualizarCamara3D(dt, ax, az) {
-  camState.zSmooth += (aragorn.z - camState.zSmooth) * Math.min(1, dt * 6.5);
+  const realDt = dt > 0 ? dt : 0.016;
+  if ((state.riposteZoomTimer || 0) > 0) {
+    state.riposteZoomTimer = Math.max(0, state.riposteZoomTimer - realDt);
+  }
+  const ripostePulse = (state.riposteZoomTimer || 0) > 0
+    ? Math.sin((state.riposteZoomTimer / Math.max(0.05, state.riposteZoomMax || 0.35)) * Math.PI)
+    : 0;
+
+  camState.zSmooth += (aragorn.z - camState.zSmooth) * Math.min(1, realDt * 6.5);
 
   // Si hay objetivo fijado (F/Tab), orienta suavemente la cámara hacia el enemigo
   if (state.lockedTarget && state.lockedTarget.hp > 0) {
@@ -99,10 +113,10 @@ export function actualizarCamara3D(dt, ax, az) {
 
   const isMovingNow = Math.hypot(aragorn.vx, aragorn.vy) > 30;
   const isBowAim = aragorn.weapon === "bow" && (aragorn.isChargingBow || aragorn.isAimingBow);
-  // FOV dinámico: zoom cómodo al apuntar con el arco, amplitud al correr
-  const targetFov = isBowAim ? 43.5 : (isSprintHeld() && isMovingNow ? 57.5 : 54);
+  // FOV dinámico: zoom cómodo al apuntar con el arco o al clavar un Remate/Riposte, amplitud al correr
+  const targetFov = (isBowAim ? 43.5 : (isSprintHeld() && isMovingNow ? 57.5 : 54)) - ripostePulse * 8.5;
   if (Math.abs(camera.fov - targetFov) > 0.05) {
-    camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 6.5);
+    camera.fov += (targetFov - camera.fov) * Math.min(1, realDt * 9.5);
     camera.updateProjectionMatrix();
   }
 
@@ -121,7 +135,7 @@ export function actualizarCamara3D(dt, ax, az) {
       }
     }
   }
-  const baseDist = isBowAim ? 6.4 : camState.dist;
+  const baseDist = (isBowAim ? 6.4 : camState.dist) * (1 - ripostePulse * 0.28);
   const targetDist = techoPasadizo !== null ? Math.min(baseDist, 4.35) : baseDist;
   const horizDist = targetDist * Math.cos(camState.pitch);
   const rawCamY = 2.32 + camState.zSmooth * 0.92 + targetDist * Math.sin(camState.pitch);
@@ -235,9 +249,16 @@ export function actualizarCamara3D(dt, ax, az) {
     lookY = ty + (state.lockedTarget.role === "mumakil" || state.lockedTarget.role === "balrog" ? 3.2 : 2.0);
   }
 
-  const smooth = Math.min(1, dt * 9.5);
+  const smooth = Math.min(1, realDt * 9.5);
   camState.curPos.lerp(_camDesiredPos, smooth);
   camState.curLook.lerp(_camDesiredLook.set(lookX, lookY, lookZ), smooth);
   camera.position.copy(camState.curPos);
+  // Sacudida de cámara activa incluso durante el hitstop para maximizar el peso del impacto
+  if ((state.screenShake || 0) > 0.05) {
+    const sh = Math.min(14, state.screenShake) * 0.028;
+    camera.position.x += (Math.random() - 0.5) * sh;
+    camera.position.y += (Math.random() - 0.5) * sh;
+    camera.position.z += (Math.random() - 0.5) * sh;
+  }
   camera.lookAt(camState.curLook);
 }

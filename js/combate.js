@@ -28,6 +28,8 @@ import { actualizarVisualPuertaSala3 } from "./biomas.js";
 import { spawnSala2Enemies, setCompanion, advanceToNextLevel, enterRoom } from "./niveles.js";
 import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } from "./controles.js";
 import { resolverColisionesSolidasConProps, obtenerAlturaSuelo2D } from "./colisiones.js";
+import { activarZoomRemate } from "./camara.js";
+import { activarEstelaAnduril, dispararChispasMetalicas3D } from "./render3d.js";
 import {
   updateCompanion, updateOrcs, terminarAccionArquetipo,
   pickNextBossAttack, startBossTelegraphedAttack, updateEldenBossAI
@@ -88,19 +90,36 @@ export {
             orc.contraDelay = cfgG.retrasoContra;
             orc.knockbackVx = kdx * kForce * 0.12;
             orc.knockbackVy = kdy * kForce * 0.12;
+            dispararChispasMetalicas3D(orc.x, orc.y, 12);
             spawnParticles(orc.x, orc.y, 9, ["#70cbff", "#ffe066", "#ffffff"]);
             addFloatingText(orc.x, orc.y, "¡Bloqueado!", "#9ed8ff", 14);
           }
           return false;
         }
       }
-      if (orc.staggerTimer > 0 && source === "sword") {
-        finalAmt = Math.round(amount * 2.15);
+      // FASE 9B · Remate / Riposte: ataque a corta distancia (< 2.4m) sobre enemigo aturdido -> daño x2.5, zoom cámara + hitstop 0.075s
+      const distAragornOrc = Math.hypot(orc.x - aragorn.x, orc.y - aragorn.y);
+      if (orc.staggerTimer > 0 && source === "sword" && distAragornOrc <= (COMBATE_SOULS.riposteRange || 60) + (orc.radius || 18)) {
+        finalAmt = Math.round(amount * (COMBATE_SOULS.riposteMult || 2.5));
+        if (!orc.isBoss && orc.role !== "troll" && orc.role !== "brute" && orc.role !== "mumakil") {
+          finalAmt = Math.max(finalAmt, orc.hp); // Muerte garantizada en enemigos menores
+        }
         orc.staggerTimer = 0;
         orc.poise = orc.maxPoise;
         riposte = true;
         isCrit = true;
+        state.hitstopTimer = Math.max(state.hitstopTimer || 0, COMBATE_SOULS.hitstopRiposte || 0.075);
+        activarZoomRemate(COMBATE_SOULS.riposteZoomDur || 0.35);
+        activarEstelaAnduril(true);
+        dispararChispasMetalicas3D(orc.x, orc.y, 16);
+        triggerShake(10);
+        showBanner("¡RIPOSTE!", `¡REMATE LETAL (-${finalAmt})!`, 1.15);
       } else if (orc.staggerTimer <= 0) {
+        if (source === "sword" && isCrit) {
+          // Ataque pesado conectado: micro-pausa de impacto (0.045s) + sacudida
+          state.hitstopTimer = Math.max(state.hitstopTimer || 0, COMBATE_SOULS.hitstopHeavy || 0.045);
+          triggerShake(5);
+        }
         orc.poise = Math.max(0, (orc.poise || 40) - poiseDmg);
         if (orc.poise <= 0) {
           orc.staggerTimer = orc.isBoss ? 1.85 : 1.5;
@@ -303,11 +322,13 @@ export {
         return;
       }
       if (aragorn.isBlocking && aragorn.weapon === "sword") {
-        // PARRY PERFECTO si bloqueas justo antes del golpe (~0.22s): destello dorado, 0 daño, 0 coste estamina, aturde 1.6s
+        // PARRY PERFECTO si bloqueas justo antes del golpe (~0.22s): destello dorado, 0 daño, hitstop 0.075s, chispas metálicas, aturde 1.6s
         if (aragorn.parryWindowTimer > 0) {
+          state.hitstopTimer = Math.max(state.hitstopTimer || 0, COMBATE_SOULS.hitstopParry || 0.075);
+          dispararChispasMetalicas3D(aragorn.x, aragorn.y, 16);
           spawnParticles(aragorn.x, aragorn.y, 22, ["#ffd966", "#ffffff", "#70cbff"]);
           addFloatingText(aragorn.x, aragorn.y, "¡PARRY PERFECTO!", "#ffd966", 17);
-          triggerShake(7);
+          triggerShake(8);
           aragorn.stamina = Math.min(aragorn.maxStamina, aragorn.stamina + 25);
           aragorn.invulnTimer = 0.35;
           if (attackerOrc) {
@@ -327,10 +348,11 @@ export {
           }
           return;
         }
-        // Bloqueo normal consumiendo resistencia
+        // Bloqueo normal consumiendo resistencia + chispas metálicas con gravedad
         if (aragorn.stamina >= 14) {
           aragorn.stamina = Math.max(0, aragorn.stamina - 16);
           aragorn.staminaDelay = 0.65;
+          dispararChispasMetalicas3D(aragorn.x, aragorn.y, 10);
           spawnParticles(aragorn.x, aragorn.y, 12, ["#70cbff", "#ffe066", "#ffffff"]);
           addFloatingText(aragorn.x, aragorn.y, "Bloqueado", "#9ed8ff", 12);
           if (attackerOrc) {
@@ -412,6 +434,10 @@ export {
       }
 
       if (aragorn.swordTimer > 0) {
+        if (aragorn.isHeavyAttack && aragorn._lastTrailSwingId !== aragorn.swordSwingId) {
+          aragorn._lastTrailSwingId = aragorn.swordSwingId;
+          activarEstelaAnduril(false);
+        }
         for (let i = room.crates.length - 1; i >= 0; i--) {
           const c = room.crates[i];
           if (Math.hypot(c.x + c.w / 2 - aragorn.x, c.y + c.h / 2 - aragorn.y) < getSwordReach() + 20) breakCrate(room, i);

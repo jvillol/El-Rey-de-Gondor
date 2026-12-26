@@ -44,7 +44,13 @@ function gameLoop(ts) {
     }
   }
 
-  if (!state.nivelCargandoGPU) {
+  // Fase 9B · Hitstop (micro-pausa de impacto): congela física y animaciones manteniendo cámara/sacudida y render
+  const enHitstop = (state.hitstopTimer || 0) > 0;
+  if (enHitstop) {
+    state.hitstopTimer = Math.max(0, state.hitstopTimer - dt);
+  }
+
+  if (!state.nivelCargandoGPU && !enHitstop) {
     pollXboxGamepad(dt);
 
     if (state.gameState === "playing") {
@@ -55,9 +61,9 @@ function gameLoop(ts) {
       updateBossHazards(dt);
     }
   }
-  updatePickupsAndFx(dt);
+  if (!enHitstop) updatePickupsAndFx(dt);
 
-  sync3DScene(dt);
+  sync3DScene(enHitstop ? 0 : dt);
   renderer.render(scene, camera);
   drawHUD();
 

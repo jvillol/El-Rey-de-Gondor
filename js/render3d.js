@@ -1,11 +1,11 @@
 import * as THREE from "three";
-import { CONFIG } from "./datos.js";
+import { CONFIG, COMBATE_SOULS } from "./datos.js";
 import { state, aragorn, S, getCurrentRoom, getBowMaxCharge } from "./estado.js";
 import {
   to3DX, to3DZ, WATER_Y, getTerrainHeight3D, getTerrainHeight2D,
   scene, camera, camState, ambientLight, hemiLight, dirLight, fillLight, heroLight,
   skyGroup, ambCount, ambPositions, ambPhases, ambGeo, ambParticles,
-  sharedWaterBumpTex, sharedFogGateTex, torchLights, campBonfire3D, aragornMesh, grupoEscenario
+  sharedWaterBumpTex, sharedFogGateTex, torchLights, campBonfire3D, aragornMesh, grupoEscenario, fxGroup
 } from "./escena.js";
 import { isSprintHeld } from "./controles.js";
 import { activarImpactoEnemigo, desactivarImpactoEnemigo, clavarPiesEnSuelo } from "./modelosLoader.js";
@@ -16,6 +16,99 @@ import {
 } from "./materialesPBR.js";
 import { obtenerMallasOclusorasCamara, actualizarCamara3D } from "./camara.js";
 import { obtenerAlturaSuelo2D } from "./colisiones.js";
+
+// =========================================================================
+// FASE 9B · ESTELA DE ANDÚRIL (0.18s) Y POOL DE CHISPAS METÁLICAS CON GRAVEDAD
+// =========================================================================
+let _andurilTrailMesh = null;
+let _andurilTrailTimer = 0;
+let _andurilTrailDur = 0.18;
+
+export function activarEstelaAnduril(esRemate = false) {
+  if (!_andurilTrailMesh) {
+    const geo = new THREE.RingGeometry(0.95, 2.05, 18, 1, -Math.PI * 0.62, Math.PI * 1.24);
+    geo.rotateX(-Math.PI / 2);
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0xbce8ff, transparent: true, opacity: 0.0,
+      blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false
+    });
+    _andurilTrailMesh = new THREE.Mesh(geo, mat);
+    _andurilTrailMesh.position.set(0, 1.32, 0.25);
+    _andurilTrailMesh.visible = false;
+    _andurilTrailMesh.renderOrder = 6;
+    aragornMesh.add(_andurilTrailMesh);
+  }
+  _andurilTrailDur = COMBATE_SOULS.slashTrailDur || 0.18;
+  _andurilTrailTimer = _andurilTrailDur;
+  _andurilTrailMesh.visible = true;
+  _andurilTrailMesh.material.color.setHex(esRemate ? 0xffe484 : 0xbce8ff);
+  const sc = esRemate ? 1.32 : 1.12;
+  _andurilTrailMesh.scale.set(sc, 1, sc);
+  _andurilTrailMesh.rotation.set(esRemate ? 0.12 : -0.08, -0.75, 0.18);
+}
+
+const METAL_SPARK_POOL_SIZE = 28;
+const METAL_SPARK_GEO = new THREE.BoxGeometry(0.032, 0.032, 0.16);
+const METAL_SPARK_MAT_GOLD = new THREE.MeshBasicMaterial({ color: 0xffdf73, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
+const METAL_SPARK_MAT_WHITE = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
+const metalSparksPool = [];
+for (let i = 0; i < METAL_SPARK_POOL_SIZE; i++) {
+  const m = new THREE.Mesh(METAL_SPARK_GEO, i % 2 === 0 ? METAL_SPARK_MAT_GOLD : METAL_SPARK_MAT_WHITE);
+  m.visible = false;
+  m.renderOrder = 6;
+  fxGroup.add(m);
+  metalSparksPool.push({ mesh: m, active: false, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0.32 });
+}
+
+export function dispararChispasMetalicas3D(x2D, y2D, count = 12) {
+  const wx = to3DX(x2D), wz = to3DZ(y2D);
+  const wy = obtenerAlturaSuelo2D(x2D, y2D, 0) + 1.35;
+  let spawned = 0;
+  for (let i = 0; i < metalSparksPool.length && spawned < count; i++) {
+    const sp = metalSparksPool[i];
+    if (sp.active) continue;
+    sp.active = true;
+    const ang = Math.random() * Math.PI * 2;
+    const spd = 3.2 + Math.random() * 5.4;
+    sp.vx = Math.cos(ang) * spd;
+    sp.vy = 2.4 + Math.random() * 4.2;
+    sp.vz = Math.sin(ang) * spd;
+    sp.maxLife = 0.24 + Math.random() * 0.18;
+    sp.life = sp.maxLife;
+    sp.mesh.position.set(wx, wy, wz);
+    sp.mesh.scale.setScalar(0.85 + Math.random() * 0.45);
+    sp.mesh.visible = true;
+    spawned++;
+  }
+}
+
+function actualizarEfectosCombate3D(dt) {
+  if (_andurilTrailMesh && _andurilTrailTimer > 0) {
+    _andurilTrailTimer = Math.max(0, _andurilTrailTimer - dt);
+    const p = 1 - _andurilTrailTimer / Math.max(0.01, _andurilTrailDur);
+    _andurilTrailMesh.rotation.y = -0.85 + p * 1.9;
+    _andurilTrailMesh.material.opacity = Math.sin(p * Math.PI) * 0.78;
+    if (_andurilTrailTimer <= 0) _andurilTrailMesh.visible = false;
+  }
+  for (let i = 0; i < metalSparksPool.length; i++) {
+    const sp = metalSparksPool[i];
+    if (!sp.active) continue;
+    sp.life -= dt;
+    if (sp.life <= 0) {
+      sp.active = false;
+      sp.mesh.visible = false;
+      continue;
+    }
+    sp.vy -= 18.5 * dt; // Gravedad realista sobre las chispas metálicas
+    const nx = sp.mesh.position.x + sp.vx * dt;
+    const ny = sp.mesh.position.y + sp.vy * dt;
+    const nz = sp.mesh.position.z + sp.vz * dt;
+    sp.mesh.lookAt(nx, ny, nz);
+    sp.mesh.position.set(nx, ny, nz);
+    const ratio = sp.life / sp.maxLife;
+    sp.mesh.scale.set(ratio, ratio, 0.5 + ratio * 0.8);
+  }
+}
 
 // Re-exporta los helpers extraídos a materialesPBR.js y camara.js para mantener compatibilidad total con otros módulos
 export {
@@ -64,6 +157,8 @@ function aplicarArmaActivaAragorn(u) {
 
       // Fase 3: anima llamas/chispas reales y recoloca el pool fijo de 4 PointLight en los 4 fuegos más cercanos a Aragorn
       actualizarFuegosActivos();
+      // Fase 9B: actualiza estela de Andúril y chispas metálicas con gravedad
+      actualizarEfectosCombate3D(dt > 0 ? dt : 0.016);
       if (state.roomPortalMesh && state.roomPortalMesh.visible) {
         if (state.roomPortalMesh.userData && state.roomPortalMesh.userData.portalRing) {
           state.roomPortalMesh.userData.portalRing.rotation.z = state.worldTime * 2.1;
