@@ -1,0 +1,197 @@
+import * as THREE from "three";
+import { CONFIG } from "./datos.js";
+import { state, aragorn, S, getCurrentRoom } from "./estado.js";
+import {
+  to3DX, to3DZ, WATER_Y, getTerrainHeight3D,
+  camera, camState, grupoEscenario
+} from "./escena.js";
+import { isSprintHeld } from "./controles.js";
+
+const _camDesiredPos = new THREE.Vector3();
+const _camDesiredLook = new THREE.Vector3();
+// Raycaster anti-clipping de cámara con caché ligera de mallas oclusoras (muros, columnas, props grandes)
+const _camRaycaster = new THREE.Raycaster();
+const _camRayOrigin = new THREE.Vector3();
+const _camRayDir = new THREE.Vector3();
+const _camOccluderBox = new THREE.Box3();
+let _camOccluderMeshes = [];
+let _camOccluderToken = -1;
+let _camOccluderChildCount = -1;
+
+export function obtenerMallasOclusorasCamara() {
+  if (!grupoEscenario) return _camOccluderMeshes;
+  const curToken = state.tokenCargaNivel || 0;
+  const curCount = grupoEscenario.children.length;
+  if (_camOccluderToken === curToken && _camOccluderChildCount === curCount) return _camOccluderMeshes;
+
+  _camOccluderToken = curToken;
+  _camOccluderChildCount = curCount;
+  const lista = [];
+  grupoEscenario.updateMatrixWorld(true);
+  grupoEscenario.traverse((n) => {
+    if (!n.isMesh || !n.visible || !n.geometry) return;
+    if (n.material && (n.material.transparent || n.material.isMeshBasicMaterial)) return;
+    let p = n;
+    while (p) {
+      if (p.userData && p.userData.isVisualBackdropOnly) return;
+      p = p.parent;
+    }
+    const gt = n.geometry.type || "";
+    if (gt === "PlaneGeometry" || gt === "RingGeometry") return;
+    _camOccluderBox.setFromObject(n);
+    const h = _camOccluderBox.max.y - _camOccluderBox.min.y;
+    if (h >= 1.75) lista.push(n);
+  });
+  _camOccluderMeshes = lista;
+  return _camOccluderMeshes;
+}
+
+// Seguimiento suave de Aragorn, fijación de objetivo, FOV dinámico, colisión AABB + Raycaster anti-clipping y sacudidas
+export function actualizarCamara3D(dt, ax, az) {
+  camState.zSmooth += (aragorn.z - camState.zSmooth) * Math.min(1, dt * 6.5);
+
+  // Si hay objetivo fijado (F/Tab), orienta suavemente la cámara hacia el enemigo
+  if (state.lockedTarget && state.lockedTarget.hp > 0) {
+    const desiredYaw = Math.atan2(state.lockedTarget.x - aragorn.x, -(state.lockedTarget.y - aragorn.y));
+    let diff = desiredYaw - camState.targetYaw;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    camState.targetYaw += diff * Math.min(1, dt * 3.0);
+  }
+
+  // Interpolación suave de cámara con ratón de baja sensibilidad
+  let yawDiff = camState.targetYaw - camState.yaw;
+  while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+  while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+  camState.yaw += yawDiff * Math.min(1, dt * 10.0);
+  camState.pitch += (camState.targetPitch - camState.pitch) * Math.min(1, dt * 10.0);
+
+  const isMovingNow = Math.hypot(aragorn.vx, aragorn.vy) > 30;
+  const isBowAim = aragorn.weapon === "bow" && (aragorn.isChargingBow || aragorn.isAimingBow);
+  // FOV dinámico: zoom cómodo al apuntar con el arco, amplitud al correr
+  const targetFov = isBowAim ? 43.5 : (isSprintHeld() && isMovingNow ? 57.5 : 54);
+  if (Math.abs(camera.fov - targetFov) > 0.05) {
+    camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 6.5);
+    camera.updateProjectionMatrix();
+  }
+
+  const fwdX = Math.sin(camState.yaw), fwdZ = -Math.cos(camState.yaw);
+  const rgtX = Math.cos(camState.yaw), rgtZ = Math.sin(camState.yaw);
+  const targetDist = isBowAim ? 6.4 : camState.dist;
+  const horizDist = targetDist * Math.cos(camState.pitch);
+  const camY = 2.32 + camState.zSmooth * 0.92 + targetDist * Math.sin(camState.pitch);
+  const shoulderOffset = isBowAim ? 1.05 : 0.36;
+
+  _camDesiredPos.set(
+    ax - fwdX * horizDist + rgtX * shoulderOffset,
+    camY,
+    az - fwdZ * horizDist + rgtZ * shoulderOffset
+  );
+  const limX = CONFIG.worldWidth * S * 0.49;
+  const limZ = CONFIG.worldHeight * S * 0.49;
+  _camDesiredPos.x = Math.max(-limX, Math.min(limX, _camDesiredPos.x));
+  _camDesiredPos.z = Math.max(-limZ, Math.min(limZ, _camDesiredPos.z));
+
+  // Colisión de cámara contra muros/colisionadores y Raycaster anti-clipping
+  {
+    const camRoom = getCurrentRoom();
+    const pivotX = ax;
+    const pivotY = 1.95 + camState.zSmooth * 0.92;
+    const pivotZ = az;
+    const dirX = _camDesiredPos.x - pivotX;
+    const dirY = _camDesiredPos.y - pivotY;
+    const dirZ = _camDesiredPos.z - pivotZ;
+    let bestT = 1.0;
+
+    if (camRoom && camRoom.biomeColliders) {
+      for (let i = 0; i < camRoom.biomeColliders.length; i++) {
+        const c = camRoom.biomeColliders[i];
+        if (!c || (c.h3D !== undefined && c.h3D < 2.3)) continue;
+        const minX = to3DX(c.x) - 0.35;
+        const maxX = to3DX(c.x + c.w) + 0.35;
+        const minZ = to3DZ(c.y) - 0.35;
+        const maxZ = to3DZ(c.y + c.h) + 0.35;
+        const minY = (c.baseY || 0) - 0.5;
+        const maxY = (c.baseY || 0) + (c.h3D !== undefined ? c.h3D : 8.0);
+
+        let tmin = 0.0;
+        let tmax = bestT;
+        if (Math.abs(dirX) < 1e-6) {
+          if (pivotX < minX || pivotX > maxX) continue;
+        } else {
+          const inv = 1 / dirX;
+          let t1 = (minX - pivotX) * inv, t2 = (maxX - pivotX) * inv;
+          if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+          tmin = Math.max(tmin, t1); tmax = Math.min(tmax, t2);
+          if (tmin > tmax) continue;
+        }
+        if (Math.abs(dirZ) < 1e-6) {
+          if (pivotZ < minZ || pivotZ > maxZ) continue;
+        } else {
+          const inv = 1 / dirZ;
+          let t1 = (minZ - pivotZ) * inv, t2 = (maxZ - pivotZ) * inv;
+          if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+          tmin = Math.max(tmin, t1); tmax = Math.min(tmax, t2);
+          if (tmin > tmax) continue;
+        }
+        if (Math.abs(dirY) < 1e-6) {
+          if (pivotY < minY || pivotY > maxY) continue;
+        } else {
+          const inv = 1 / dirY;
+          let t1 = (minY - pivotY) * inv, t2 = (maxY - pivotY) * inv;
+          if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+          tmin = Math.max(tmin, t1); tmax = Math.min(tmax, t2);
+          if (tmin > tmax) continue;
+        }
+        if (tmin > 0.04 && tmin < bestT) bestT = tmin;
+      }
+    }
+
+    // Raycaster corto desde hombro/cabeza de Aragorn hacia la cámara contra muros, columnas y props grandes
+    const rayDist = Math.hypot(dirX, dirY, dirZ);
+    if (rayDist > 0.5) {
+      const oclusoras = obtenerMallasOclusorasCamara();
+      if (oclusoras.length > 0) {
+        _camRayOrigin.set(pivotX, pivotY, pivotZ);
+        _camRayDir.set(dirX / rayDist, dirY / rayDist, dirZ / rayDist);
+        _camRaycaster.set(_camRayOrigin, _camRayDir);
+        _camRaycaster.near = 0.25;
+        _camRaycaster.far = rayDist;
+        const hits = _camRaycaster.intersectObjects(oclusoras, false);
+        if (hits.length > 0) {
+          const distSegura = Math.max(1.55, hits[0].distance - 0.55);
+          const tRay = distSegura / rayDist;
+          if (tRay < bestT) bestT = tRay;
+        }
+      }
+    }
+
+    if (bestT < 1.0) {
+      const safeT = Math.max(0.22, bestT - 0.04);
+      _camDesiredPos.set(pivotX + dirX * safeT, pivotY + dirY * safeT, pivotZ + dirZ * safeT);
+    }
+  }
+
+  // Evita que la cámara atraviese colinas o acantilados
+  const terrUnderCam = Math.max(WATER_Y, getTerrainHeight3D(_camDesiredPos.x, _camDesiredPos.z));
+  _camDesiredPos.y = Math.max(terrUnderCam + 1.35, _camDesiredPos.y);
+
+  const lookDist = isBowAim ? 18.0 : 6.8;
+  const pitchLookOffset = (0.30 - camState.pitch) * (isBowAim ? 19.5 : 6.2);
+  let lookX = ax + fwdX * lookDist + rgtX * (isBowAim ? 0.98 : 0);
+  let lookY = 1.88 + camState.zSmooth * 0.92 + pitchLookOffset;
+  let lookZ = az + fwdZ * lookDist + rgtZ * (isBowAim ? 0.98 : 0);
+  if (state.lockedTarget && state.lockedTarget.hp > 0) {
+    const tx = to3DX(state.lockedTarget.x), tz = to3DZ(state.lockedTarget.y);
+    const ty = Math.max(WATER_Y, getTerrainHeight3D(tx, tz));
+    lookX = ax * 0.38 + tx * 0.62;
+    lookZ = az * 0.38 + tz * 0.62;
+    lookY = ty + (state.lockedTarget.role === "mumakil" || state.lockedTarget.role === "balrog" ? 3.2 : 2.0);
+  }
+
+  const smooth = Math.min(1, dt * 9.5);
+  camState.curPos.lerp(_camDesiredPos, smooth);
+  camState.curLook.lerp(_camDesiredLook.set(lookX, lookY, lookZ), smooth);
+  camera.position.copy(camState.curPos);
+  camera.lookAt(camState.curLook);
+}
