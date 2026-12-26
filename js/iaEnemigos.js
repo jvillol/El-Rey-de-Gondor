@@ -10,14 +10,14 @@ import {
   getCurrentLevel, getCurrentRoom, getSwordDamage, getSwordReach,
   triggerShake, showBanner
 } from "./estado.js";
-import { to3DX, to3DZ, WATER_Y, getTerrainHeight2D } from "./escena.js";
+import { to3DX, to3DZ, WATER_Y, getTerrainHeight2D, camState } from "./escena.js";
 import {
   releaseShockwaveEntry, releaseBossAoEEntry, spawnParticles, addFloatingText,
   spawnWaterOrAirRing, openLevelUpMenu,
   spawnBossExpandingShockwave, spawnBossAoE, createProjectileMesh
 } from "./pools.js";
-import { actualizarVisualPuertaSala3 } from "./biomas.js";
-import { spawnSala2Enemies, spawnSala3Boss } from "./niveles.js";
+import { actualizarVisualPuertaSala3, activarBarrerasMuroDelBajo } from "./biomas.js";
+import { spawnSala2Enemies, spawnSala3Boss, contarEnemigosRestantesNivel, spawnUrukOleadaMuro } from "./niveles.js";
 import { resolveObstacles, resolverColisionesSolidasConProps, acotarEnemigoASala, obtenerAlturaSuelo2D } from "./colisiones.js";
 import { damageOrc, damageAragorn, damageCompanion, spawnEnemyShot } from "./combate.js";
 
@@ -36,6 +36,84 @@ export function emitirDialogoCompanero(evento) {
     maxTimer: 3.5
   };
   state.companionDialogueCooldown = 10.0;
+}
+
+// =========================================================================
+// FASE 23B · EVENTO CINEMATOGRÁFICO DE HORDA EN EL MURO DEL BAJO (ABISMO DE HELM)
+// =========================================================================
+function encolarOleadaMuroHelm(siege, numOleada) {
+  siege.wave = numOleada;
+  siege.spawnTimer = 0.25;
+  const xEscalas = [-18.0, -7.5, 4.0, 11.5];
+  const cola = [];
+  if (numOleada === 1) {
+    // Oleada 1: 4 Uruk-hai asaltantes
+    for (let i = 0; i < 4; i++) {
+      cola.push({ wx: xEscalas[i % xEscalas.length] + (i % 2 ? 0.8 : -0.8), wz: 73.2, role: "warrior", name: "Uruk-hai Asaltante", glbKey: i % 2 === 0 ? "uruk_hai" : "uruk", arq: null });
+    }
+  } else if (numOleada === 2) {
+    // Oleada 2: 5 Uruk-hai + 1 Escudero Uruk-hai
+    for (let i = 0; i < 5; i++) {
+      cola.push({ wx: xEscalas[i % xEscalas.length] + ((i % 3) - 1) * 0.9, wz: 73.1, role: "warrior", name: "Uruk-hai de Asalto", glbKey: i % 2 === 0 ? "uruk_hai" : "uruk", arq: null });
+    }
+    cola.push({ wx: 4.0, wz: 72.8, role: "warrior", name: "Escudero del Asalto", glbKey: "uruk_hai", arq: "escudero" });
+  } else {
+    // Oleada 3: 5 Uruk-hai + 1 Berserker Uruk-hai
+    for (let i = 0; i < 5; i++) {
+      cola.push({ wx: xEscalas[i % xEscalas.length] + ((i % 3) - 1) * 0.9, wz: 73.1, role: "warrior", name: "Uruk-hai de Élite", glbKey: i % 2 === 0 ? "uruk_hai" : "uruk", arq: null });
+    }
+    cola.push({ wx: -5.5, wz: 72.8, role: "berserker", name: "Berserker del Asalto", glbKey: "uruk_hai", arq: null });
+  }
+  siege.spawnQueue = cola;
+}
+
+export function avanzarCinematicaMuroHelm(room = getCurrentRoom()) {
+  const cine = state.helmCinematic;
+  if (!cine || !cine.active) return false;
+  if (cine.idx + 1 < cine.lines.length) {
+    cine.idx += 1;
+    cine.timer = 3.5;
+    return true;
+  }
+  const phase = cine.phase;
+  state.helmCinematic = null;
+  if (!room || !room.helmSiege) return true;
+
+  if (phase === "intro") {
+    room.helmSiege.phase = "combat";
+    // Asegura que Aragorn quede dentro del tramo defendido antes de levantar las barreras
+    const awx = to3DX(aragorn.x);
+    if (awx < -20.5) aragorn.x = to2DX(-20.5);
+    else if (awx > 14.5) aragorn.x = to2DX(14.5);
+    activarBarrerasMuroDelBajo(room, true);
+    encolarOleadaMuroHelm(room.helmSiege, 1);
+    showBanner("ASALTO AL MURO DEL BAJO", "Resiste las 3 oleadas de Uruk-hai sobre el parapeto", 2.4);
+  } else if (phase === "outro") {
+    room.helmSiege.phase = "done";
+    room.helmSiege.completed = true;
+    room.helmSiege.pendingCount = 0;
+    aragorn.flasks = Math.min(aragorn.maxFlasks, aragorn.flasks + 1);
+    aragorn.hp = Math.min(aragorn.maxHp, aragorn.hp + 30);
+    spawnParticles(aragorn.x, aragorn.y, 18, ["#51cf66", "#ffe066", "#ffffff"]);
+    addFloatingText(aragorn.x, aragorn.y, "+1 Athelas · +30 Vida", "#8ce99a", 15);
+  }
+  return true;
+}
+
+export function actualizarCinematicaMuroHelm(dt) {
+  const cine = state.helmCinematic;
+  if (!cine || !cine.active) return;
+  // Encuadre suave mirando hacia las escalas y el parapeto exterior (+Z => yaw = Math.PI)
+  let diffYaw = Math.PI - camState.targetYaw;
+  while (diffYaw > Math.PI) diffYaw -= Math.PI * 2;
+  while (diffYaw < -Math.PI) diffYaw += Math.PI * 2;
+  camState.targetYaw += diffYaw * Math.min(1, dt * 3.2);
+  camState.targetPitch += (0.26 - camState.targetPitch) * Math.min(1, dt * 3.0);
+
+  cine.timer -= dt;
+  if (cine.timer <= 0) {
+    avanzarCinematicaMuroHelm();
+  }
 }
 
 // =========================================================================
@@ -880,6 +958,81 @@ export function updateOrcs(dt) {
         room.optionalChestOpened = false;
       } else {
         room.optionalChestOpened = true;
+      }
+    }
+
+    // Fase 23B · Sello de la Puerta de Niebla: exige derrotar a TODOS los enemigos regulares del nivel antes de enfrentar al Jefe
+    if (!room.bossDefeated) {
+      const restantes = contarEnemigosRestantesNivel(room);
+      const caminoAbierto = restantes === 0 && (!room.helmSiege || room.helmSiege.completed);
+      if (room.room2Cleared !== caminoAbierto) {
+        room.room2Cleared = caminoAbierto;
+        actualizarVisualPuertaSala3(room);
+        if (caminoAbierto && !room.fogSealOpened) {
+          room.fogSealOpened = true;
+          showBanner("EL CAMINO AL JEFE ESTÁ ABIERTO", "Todos los enemigos han caído · La Puerta de Niebla te aguarda", 3.4);
+        }
+      }
+    }
+
+    // Fase 23B · Evento Cinematográfico de Horda en el Muro del Bajo (Nivel 4 - Abismo de Helm)
+    if (state.activeBiomeType === "helm" && room.helmSiege && !room.helmSiege.completed) {
+      const siege = room.helmSiege;
+      const awx = to3DX(aragorn.x), awz = to3DZ(aragorn.y);
+      if (siege.phase === "idle" && (aragorn.z || 0) >= 1.8 && awz >= 62.0 && awz <= 76.5 && awx >= -14.0 && awx <= 14.0) {
+        siege.phase = "intro_cine";
+        aragorn.vx = 0; aragorn.vy = 0;
+        state.helmCinematic = {
+          active: true,
+          phase: "intro",
+          title: "ASALTO AL MURO DEL BAJO",
+          idx: 0,
+          timer: 3.5,
+          lines: [
+            { speaker: "Legolas", text: "¡Aragorn! ¡Las escalas alcanzan el parapeto! ¡Están subiendo por el Muro del Bajo!" },
+            { speaker: "Aragorn", text: "¡Mantén la posición, Legolas! ¡Que ningún Uruk-hai cruce esta muralla!" }
+          ]
+        };
+        return;
+      } else if (siege.phase === "combat") {
+        if (siege.spawnQueue.length > 0) {
+          siege.spawnTimer -= dt;
+          if (siege.spawnTimer <= 0) {
+            const spec = siege.spawnQueue.shift();
+            siege.spawnTimer = 0.38;
+            siege.pendingCount = Math.max(0, (siege.pendingCount || 0) - 1);
+            const spawned = spawnUrukOleadaMuro(room, spec.wx, spec.wz, spec.role, spec.name, spec.glbKey, spec.arq);
+            if (spawned) {
+              spawnParticles(spawned.x, spawned.y, 12, ["#c9c2b2", "#8e887b", "#ffffff"]);
+              spawnWaterOrAirRing(spawned.x, spawned.y, 2.58, 0xffaa44, 1.4);
+            }
+          }
+        } else {
+          const vivosHorda = room.orcs.filter((o) => o._fromHelmSiege && o.hp > 0).length;
+          if (vivosHorda === 0) {
+            if (siege.wave < 3) {
+              encolarOleadaMuroHelm(siege, siege.wave + 1);
+              showBanner(`OLEADA ${siege.wave}/3`, siege.wave === 3 ? "¡Un Berserker Uruk-hai trepa por las escalas!" : "¡Más Uruk-hai asaltan el parapeto!", 2.2);
+            } else {
+              activarBarrerasMuroDelBajo(room, false);
+              siege.phase = "outro_cine";
+              siege.pendingCount = 0;
+              aragorn.vx = 0; aragorn.vy = 0;
+              state.helmCinematic = {
+                active: true,
+                phase: "outro",
+                title: "MURO DEL BAJO DEFENDIDO",
+                idx: 0,
+                timer: 3.5,
+                lines: [
+                  { speaker: "Legolas", text: "Las escalas han caído... ¡hemos resistido la embestida!" },
+                  { speaker: "Aragorn", text: "No hay descanso todavía. Hacia la Brecha y Cuernavilla." }
+                ]
+              };
+              return;
+            }
+          }
+        }
       }
     }
   }

@@ -99,7 +99,72 @@ window.addEventListener("keydown", (e) => {
       currentTreePlacements = [];
       state.roomCrateMeshes = [];
       state.roomDoorBars = [];
+      state.helmSiegeBarriers = null;
       mtShortcutGateRef = null;
+    }
+
+    // Fase 23B · Barreras temporales translúcidas con colisión sólida en los extremos del tramo del Muro del Bajo (wx = -22.5 y +16.5)
+    export function activarBarrerasMuroDelBajo(room, activo) {
+      if (!room) return;
+      if (room.biomeColliders) {
+        room.biomeColliders = room.biomeColliders.filter((c) => !c.isHelmSiegeBarrier);
+      }
+      if (!activo) {
+        if (state.helmSiegeBarriers) state.helmSiegeBarriers.visible = false;
+        return;
+      }
+      if (!state.helmSiegeBarriers) {
+        const grp = new THREE.Group();
+        grp.name = "HelmSiegeBarriers";
+        const barMat = new THREE.MeshBasicMaterial({
+          color: 0xffb347,
+          transparent: true,
+          opacity: 0.22,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        });
+        const edgeMat = new THREE.MeshBasicMaterial({
+          color: 0xffdf8e,
+          transparent: true,
+          opacity: 0.52,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        });
+        for (const bx of [-22.5, 16.5]) {
+          const wall = new THREE.Mesh(new THREE.PlaneGeometry(15.2, 3.8), barMat);
+          wall.rotation.y = Math.PI / 2;
+          wall.position.set(bx, 2.5 + 1.9, 69.0);
+          wall.renderOrder = 5;
+          grp.add(wall);
+          for (const ez of [61.6, 76.4]) {
+            const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 3.9, 6), edgeMat);
+            post.position.set(bx, 2.5 + 1.95, ez);
+            post.renderOrder = 5;
+            grp.add(post);
+          }
+          const topStrip = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 15.2), edgeMat);
+          topStrip.position.set(bx, 2.5 + 3.8, 69.0);
+          topStrip.renderOrder = 5;
+          grp.add(topStrip);
+        }
+        grp.userData = { barMat, edgeMat };
+        grupoEscenario.add(grp);
+        state.helmSiegeBarriers = grp;
+      }
+      state.helmSiegeBarriers.visible = true;
+      if (room.biomeColliders) {
+        for (const bx of [-22.5, 16.5]) {
+          const x1 = to2DX(bx - 0.6), x2 = to2DX(bx + 0.6);
+          const y1 = to2DY(61.0), y2 = to2DY(77.0);
+          room.biomeColliders.push({
+            x: Math.min(x1, x2), y: Math.min(y1, y2),
+            w: Math.abs(x2 - x1), h: Math.abs(y2 - y1),
+            h3D: 12.0, baseY: 1.5, isHelmSiegeBarrier: true
+          });
+        }
+      }
     }
 
     export function actualizarVisualPuertaSala3(room = getCurrentRoom()) {
@@ -109,13 +174,13 @@ window.addEventListener("keydown", (e) => {
       const lockedInside = Boolean(room && room.fogGateLocked);
       if (u.portcullis) u.portcullis.visible = !unlocked;
       if (u.fogMatFront) {
-        // Fase 14B · Bruma translúcida gris-plateada con matiz marfil sutil (sin amarillo opaco)
-        u.fogMatFront.color.setHex(unlocked ? 0xd2d6dc : 0x525760);
-        u.fogMatFront.opacity = lockedInside ? 0.62 : (unlocked ? 0.56 : 0.36);
+        // Fase 23B · Sello ámbar-rojizo apagado mientras queden enemigos; dorado-plateado translúcido al abrirse el camino al Jefe
+        u.fogMatFront.color.setHex(unlocked ? 0xe2decb : 0x8c3a24);
+        u.fogMatFront.opacity = lockedInside ? 0.68 : (unlocked ? 0.56 : 0.50);
       }
       if (u.fogMatGlow) {
-        u.fogMatGlow.color.setHex(unlocked ? 0xdfd3b8 : 0x454952);
-        u.fogMatGlow.opacity = lockedInside ? 0.28 : (unlocked ? 0.24 : 0.14);
+        u.fogMatGlow.color.setHex(unlocked ? 0xffdf91 : 0xb84e26);
+        u.fogMatGlow.opacity = lockedInside ? 0.34 : (unlocked ? 0.30 : 0.26);
       }
       if (u.sillMat) {
         u.sillMat.color.setHex(unlocked ? 0x9e9580 : 0x2d3036);

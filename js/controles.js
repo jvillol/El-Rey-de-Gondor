@@ -17,8 +17,9 @@ import {
 } from "./pools.js";
 import { actualizarVisualPuertaSala3 } from "./biomas.js";
 import {
-  spawnSala3Boss, setCompanion, enterNextDungeonLevel, advanceToNextLevel, irANivelDePrueba, resetGame, respawnAtCheckpoint
+  spawnSala3Boss, setCompanion, enterNextDungeonLevel, advanceToNextLevel, irANivelDePrueba, resetGame, respawnAtCheckpoint, contarEnemigosRestantesNivel
 } from "./niveles.js";
+import { avanzarCinematicaMuroHelm } from "./iaEnemigos.js";
 import { reaparecerEnHogueraConservandoProgreso } from "./combate.js";
 import { aplicarCalidadGrafica } from "./render3d.js";
 import { rebloquearPunteroCamara } from "./camara.js";
@@ -228,6 +229,20 @@ export function ejecutarAccionPausa(idx) {
           }
         }
       } else if (state.gameState === "playing") {
+        // Fase 23B · Durante la cinemática del Muro del Bajo, A avanza el diálogo y congela acciones de combate
+        if (state.helmCinematic && state.helmCinematic.active) {
+          if (jumpHeld && !gpState.prevJump) avanzarCinematicaMuroHelm();
+          gpState.prevJump = jumpHeld;
+          gpState.prevRoll = rollHeld;
+          gpState.prevAttack = attackHeld;
+          gpState.prevBlock = blockHeld;
+          gpState.prevSwap = swapHeld;
+          gpState.prevStart = startHeld;
+          gpState.prevLockOn = lockOnHeld;
+          gpState.prevBtnX = btn(2);
+          gpState.prevBtnY = btn(3);
+          return;
+        }
         // Botón A: Atravesar Puerta de Niebla o Descansar en la Gracia si estás junto a ellas; si no, Saltar
         if (jumpHeld && !gpState.prevJump) {
           if (!tryContextInteraction("A")) {
@@ -474,7 +489,13 @@ export function ejecutarAccionPausa(idx) {
     }
 
     export function crossFogGate(room = getCurrentRoom()) {
-      if (!room || !room.room2Cleared || room.fogGateCrossed) return false;
+      const restantes = contarEnemigosRestantesNivel(room);
+      if (!room || !room.room2Cleared || restantes > 0 || (room.helmSiege && !room.helmSiege.completed) || room.fogGateCrossed) {
+        if (room && !room.fogGateCrossed && !room.bossDefeated && (restantes > 0 || (room.helmSiege && !room.helmSiege.completed))) {
+          showBanner("SELLO ACTIVO", `Quedan ${Math.max(1, restantes)} enemigos por derrotar antes de enfrentar al Jefe`, 2.2);
+        }
+        return false;
+      }
       room.fogGateCrossed = true;
       room.fogGateLocked = true;
       room.currentStage = 3;
@@ -545,6 +566,11 @@ export function ejecutarAccionPausa(idx) {
       const room = getCurrentRoom();
       if (room && room.portalActive && room.portalDelay <= 0 && Math.hypot(aragorn.x - room.portalPos.x, aragorn.y - room.portalPos.y) < 92 && (sourceBtn === "E" || sourceBtn === "A")) {
         advanceToNextLevel();
+        return true;
+      }
+      if (isNearLockedFogGate(room) && (sourceBtn === "E" || sourceBtn === "A")) {
+        const rest = contarEnemigosRestantesNivel(room);
+        showBanner("SELLO ACTIVO", `Quedan ${Math.max(1, rest)} enemigos por derrotar antes de enfrentar al Jefe`, 2.2);
         return true;
       }
       if (isNearFogGate(room) && (sourceBtn === "E" || sourceBtn === "A")) {
@@ -943,6 +969,13 @@ export function ejecutarAccionPausa(idx) {
           irANivelDePrueba(testLevelKeys[e.code]);
           return;
         }
+      }
+      if (state.helmCinematic && state.helmCinematic.active) {
+        if (!e.repeat && (e.code === "Enter" || e.code === "Space" || e.code === "KeyE")) {
+          e.preventDefault();
+          avanzarCinematicaMuroHelm();
+        }
+        return;
       }
       if ((e.code === "KeyF" || e.code === "Tab") && !e.repeat && state.gameState === "playing") toggleLockOn();
       if (e.code === "F9" && !e.repeat) {

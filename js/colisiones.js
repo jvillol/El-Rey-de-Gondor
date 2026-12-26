@@ -146,6 +146,14 @@ export function resolverColisionesSolidasConProps(entity, room) {
   }
 
   // Fase 18B · Sin barreras rígidas entre zonas abiertas (solo se mantiene el perímetro físico real con crearMuroSolido)
+  // Fase 23B · Durante la defensa del Muro del Bajo (Abismo de Helm), acota el tramo defendido entre ambas barreras (-21.4..15.4)
+  if (state.activeBiomeType === "helm" && room.helmSiege && room.helmSiege.phase === "combat") {
+    const ewxH = to3DX(entity.x), ewzH = to3DZ(entity.y);
+    if (ewzH >= 61.0 && ewzH <= 77.0 && ez >= 1.8) {
+      if (ewxH < -21.4) entity.x = to2DX(-21.4);
+      else if (ewxH > 15.4) entity.x = to2DX(15.4);
+    }
+  }
 
   // Fase 22D · Salvaguarda de lava en Mordor: si cualquier entidad cayese por debajo de y < -1.5, recibe daño de fuego y regresa a suelo válido
   if (state.activeBiomeType === "mordor") {

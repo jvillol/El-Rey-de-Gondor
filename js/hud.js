@@ -12,11 +12,14 @@ import {
   getCurrentZoneInfo, isNearGrace, isNearLockedRoom1Gate, isNearLockedFogGate,
   isNearFogGate, computeBowAim3D, getTitleStartButtonRect, getPauseMenuRects
 } from "./controles.js";
+import { contarEnemigosRestantesNivel } from "./niveles.js";
 
     export function drawMinimap() {
-      if (!aragorn.hasMinimap) return;
-      const mapW = 186, mapH = 198, mapX = CONFIG.width - mapW - 14, mapY = 64;
       const room = getCurrentRoom();
+      const restantes = contarEnemigosRestantesNivel(room);
+      const modoRezagados = Boolean(room && !room.bossDefeated && restantes > 0 && restantes <= 5);
+      if (!aragorn.hasMinimap && !modoRezagados) return;
+      const mapW = 186, mapH = 198, mapX = CONFIG.width - mapW - 14, mapY = 78;
 
       ctx.save();
       ctx.fillStyle = "rgba(12, 16, 14, 0.86)";
@@ -76,11 +79,11 @@ import {
         ctx.fillRect(mx(to2DX(7)), mapY + 18, 4, mapH - 36);
       }
 
-      // Umbral de la Puerta de Niebla del Jefe en el minimapa (única barrera activa)
+      // Umbral de la Puerta de Niebla del Jefe en el minimapa (ámbar-rojizo sellado, dorado abierto)
       const div2Y = my(to2DY(-26));
       if (!room.bossDefeated) {
-        ctx.strokeStyle = "#ffe066";
-        ctx.lineWidth = 2.2;
+        ctx.strokeStyle = room.room2Cleared ? "#ffe066" : "#ff6b4a";
+        ctx.lineWidth = 2.4;
         ctx.beginPath();
         ctx.moveTo(mx(to2DX(-4.4)), div2Y);
         ctx.lineTo(mx(to2DX(4.4)), div2Y);
@@ -108,10 +111,23 @@ import {
         ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.arc(mx(room.bossMarkerPos.x), my(room.bossMarkerPos.y), 4.5, 0, Math.PI * 2); ctx.stroke();
       }
-      // Enemigos y Jefe
+      // Enemigos y Jefe (Fase 23B: pulso rojo brillante en minimapa cuando quedan <= 5 rezagados)
+      const pulseWave = (state.worldTime * 2.4) % 1;
       for (const o of room.orcs) {
-        ctx.fillStyle = o.isBoss ? "#ff4747" : "#c96a4b";
-        ctx.beginPath(); ctx.arc(mx(o.x), my(o.y), o.isBoss ? 4.8 : 2.4, 0, Math.PI * 2); ctx.fill();
+        if (!o || o.hp <= 0) continue;
+        const oxm = mx(o.x), oym = my(o.y);
+        if (!o.isBoss && modoRezagados) {
+          ctx.strokeStyle = `rgba(255, 48, 48, ${(1 - pulseWave) * 0.92})`;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.arc(oxm, oym, 3.8 + pulseWave * 7.2, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = "#ff2a2a";
+          ctx.beginPath(); ctx.arc(oxm, oym, 3.6, 0, Math.PI * 2); ctx.fill();
+        } else {
+          ctx.fillStyle = o.isBoss ? "#ff4747" : "#c96a4b";
+          ctx.beginPath(); ctx.arc(oxm, oym, o.isBoss ? 4.8 : 2.4, 0, Math.PI * 2); ctx.fill();
+        }
       }
       // Portal activo
       if (room.portalActive) {
@@ -634,6 +650,9 @@ import {
           promptText = nearShortcutPrompt;
         } else if (nearChest) {
           promptText = `Abrir Cofre de Gondor [${btnInteract}]`;
+        } else if (isNearLockedFogGate(room)) {
+          const restSeal = Math.max(1, contarEnemigosRestantesNivel(room));
+          promptText = `SELLO ACTIVO — Quedan ${restSeal} enemigos por derrotar`;
         } else if (isNearFogGate(room)) {
           promptText = `Atravesar la niebla [${btnInteract}]`;
         } else if (isNearGrace(room)) {
@@ -682,12 +701,13 @@ import {
         }
       }
 
-      // Fase 18B · Etiqueta dinámica de nivel y nombre de zona/distrito actual (adiós "Sala X/Y" rígido)
+      // Fase 18B + 23B · Etiqueta dinámica de nivel, zona actual y contador discreto de enemigos restantes para el sello del Jefe
       const lvl = getCurrentLevel();
       const zonaDinamica = detectarZonaActual(lvl.bioma, to3DX(aragorn.x), to3DZ(aragorn.y), aragorn.z || 0, room);
       const zoneLabel = zonaDinamica.esJefe ? `${zonaDinamica.nombre} · Jefe` : zonaDinamica.nombre;
       const zoneColor = zonaDinamica.esJefe ? "#ff857a" : "#e8d8b0";
-      const badgeW = 342, badgeH = 44, badgeX = CONFIG.width - badgeW - 14, badgeY = 14;
+      const restBadge = contarEnemigosRestantesNivel(room);
+      const badgeW = 342, badgeH = 58, badgeX = CONFIG.width - badgeW - 14, badgeY = 14;
       ctx.fillStyle = "rgba(8, 14, 24, 0.84)";
       ctx.fillRect(badgeX, badgeY, badgeW, badgeH);
       ctx.strokeStyle = "rgba(226, 207, 162, 0.48)";
@@ -695,10 +715,72 @@ import {
       ctx.font = "600 12.5px 'Segoe UI', sans-serif";
       ctx.textAlign = "center";
       ctx.fillStyle = "#e2cfa2";
-      ctx.fillText(`Nivel ${lvl.id} · ${lvl.name}`, badgeX + badgeW / 2, badgeY + 18);
+      ctx.fillText(`Nivel ${lvl.id} · ${lvl.name}`, badgeX + badgeW / 2, badgeY + 17);
       ctx.font = "600 11px 'Segoe UI', sans-serif";
       ctx.fillStyle = zoneColor;
-      ctx.fillText(zoneLabel, badgeX + badgeW / 2, badgeY + 35);
+      ctx.fillText(zoneLabel, badgeX + badgeW / 2, badgeY + 34);
+      if (!room.bossDefeated) {
+        ctx.font = "600 10.5px 'Segoe UI', sans-serif";
+        ctx.fillStyle = restBadge > 0 ? (restBadge <= 5 ? "#ff6b6b" : "#c8d6e5") : "#8ce99a";
+        ctx.fillText(
+          restBadge > 0 ? `Enemigos restantes: ${restBadge}${restBadge <= 5 ? " (marcados en minimapa)" : ""}` : "Camino al Jefe abierto ✓",
+          badgeX + badgeW / 2,
+          badgeY + 50
+        );
+      }
+
+      // Fase 23B · Contador superior de defensa del Muro del Bajo durante las 3 oleadas de Abismo de Helm
+      if (state.gameState === "playing" && room.helmSiege && room.helmSiege.phase === "combat") {
+        const vivosWave = room.orcs.filter((o) => o._fromHelmSiege && o.hp > 0).length + (room.helmSiege.spawnQueue ? room.helmSiege.spawnQueue.length : 0);
+        const hTxt = `DEFIENDE EL MURO — Oleada ${room.helmSiege.wave}/3 (Quedan ${vivosWave})`;
+        ctx.save();
+        ctx.font = "700 14.5px Georgia, 'Segoe UI', serif";
+        const hw = Math.max(380, ctx.measureText(hTxt).width + 44);
+        const hx = CONFIG.width / 2 - hw / 2, hy = 16;
+        ctx.fillStyle = "rgba(18, 10, 8, 0.88)";
+        ctx.fillRect(hx, hy, hw, 36);
+        ctx.strokeStyle = "rgba(255, 179, 71, 0.85)";
+        ctx.lineWidth = 1.6;
+        ctx.strokeRect(hx, hy, hw, 36);
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#ffe08a";
+        ctx.fillText(hTxt, CONFIG.width / 2, hy + 23);
+        ctx.restore();
+      }
+
+      // Fase 23B · Bandas negras cinematográficas y diálogo de 2 líneas (Asalto al Muro del Bajo)
+      if (state.helmCinematic && state.helmCinematic.active) {
+        const cine = state.helmCinematic;
+        const curLine = cine.lines[cine.idx] || cine.lines[0];
+        ctx.save();
+        ctx.fillStyle = "rgba(4, 5, 8, 0.94)";
+        ctx.fillRect(0, 0, CONFIG.width, 72);
+        ctx.fillRect(0, CONFIG.height - 112, CONFIG.width, 112);
+        ctx.strokeStyle = "rgba(218, 186, 118, 0.45)";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(0, 72); ctx.lineTo(CONFIG.width, 72);
+        ctx.moveTo(0, CONFIG.height - 112); ctx.lineTo(CONFIG.width, CONFIG.height - 112);
+        ctx.stroke();
+
+        ctx.textAlign = "center";
+        ctx.font = "700 13px Georgia, serif";
+        ctx.fillStyle = "#d9b976";
+        ctx.fillText(cine.title || "ASALTO AL MURO DEL BAJO", CONFIG.width / 2, 42);
+
+        if (curLine) {
+          ctx.font = "700 15px Georgia, serif";
+          ctx.fillStyle = curLine.speaker === "Legolas" ? "#8ce99a" : "#ffe08a";
+          ctx.fillText(curLine.speaker.toUpperCase(), CONFIG.width / 2, CONFIG.height - 84);
+          ctx.font = "italic 17px Georgia, 'Times New Roman', serif";
+          ctx.fillStyle = "#f5efe0";
+          ctx.fillText(`"${curLine.text}"`, CONFIG.width / 2, CONFIG.height - 54);
+        }
+        ctx.font = "500 11.5px 'Segoe UI', sans-serif";
+        ctx.fillStyle = "#9fb3c8";
+        ctx.fillText(gpState.connected ? "Pulsa [A] para continuar" : "Pulsa [Enter] o [Espacio] para continuar", CONFIG.width / 2, CONFIG.height - 20);
+        ctx.restore();
+      }
 
       // Contador de FPS en tiempo real (esquina superior derecha junto al cartel de nivel)
       const fpsW = 74, fpsH = 24, fpsX = badgeX - fpsW - 8, fpsY = 14;

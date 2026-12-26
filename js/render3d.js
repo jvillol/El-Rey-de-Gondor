@@ -17,6 +17,7 @@ import {
 } from "./materialesPBR.js";
 import { obtenerMallasOclusorasCamara, actualizarCamara3D } from "./camara.js";
 import { obtenerAlturaSuelo2D } from "./colisiones.js";
+import { contarEnemigosRestantesNivel } from "./niveles.js";
 import { spawnParticles } from "./pools.js";
 
 // =========================================================================
@@ -790,8 +791,17 @@ function aplicarArmaActivaAragorn(u) {
         }
       }
 
-      // Fase 19 · Visibilidad/spawn progresivo por distancia (oculta >32m no alertados, revela <28m con polvo, sombras solo <26m)
+      // Fase 23B · Parpadeo sutil en las barreras de defensa del Muro del Bajo cuando están activas
+      if (state.helmSiegeBarriers && state.helmSiegeBarriers.visible && state.helmSiegeBarriers.userData) {
+        const pulseB = 0.16 + Math.sin(state.worldTime * 4.5) * 0.06;
+        state.helmSiegeBarriers.userData.barMat.opacity = pulseB;
+        state.helmSiegeBarriers.userData.edgeMat.opacity = 0.42 + Math.sin(state.worldTime * 6.0) * 0.14;
+      }
+
+      // Fase 19 + 23B · Visibilidad/spawn progresivo por distancia (los últimos <= 5 rezagados siempre visibles para no bloquear el sello)
       const room = getCurrentRoom();
+      const restantesNivel = contarEnemigosRestantesNivel(room);
+      const forzarVisRezagados = restantesNivel > 0 && restantesNivel <= 5;
       const setCastShadowMeshes = (root, on) => {
         root.traverse((n) => { if (n.isMesh) n.castShadow = on; });
       };
@@ -804,15 +814,20 @@ function aplicarArmaActivaAragorn(u) {
           if (orc.isBoss) {
             vis = Boolean(room && room.fogGateCrossed);
           } else {
-            if (!orc._revealed && distM <= 28.0) {
+            if (forzarVisRezagados) {
               orc._revealed = true;
-              orc._revealFade = 0.01;
-              spawnParticles(orc.x, orc.y, 6, ["#d8d2c5", "#9aa2ad"]);
-            }
-            if (!orc.aggroed && distM > 32.0) {
-              vis = false;
+              vis = true;
             } else {
-              vis = Boolean(orc._revealed || orc.aggroed || distM <= 28.0);
+              if (!orc._revealed && distM <= 28.0) {
+                orc._revealed = true;
+                orc._revealFade = 0.01;
+                spawnParticles(orc.x, orc.y, 6, ["#d8d2c5", "#9aa2ad"]);
+              }
+              if (!orc.aggroed && distM > 32.0) {
+                vis = false;
+              } else {
+                vis = Boolean(orc._revealed || orc.aggroed || distM <= 28.0);
+              }
             }
           }
         }

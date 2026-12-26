@@ -6,6 +6,7 @@ import {
   updateAragorn, updateCompanion, updateProjectiles,
   updateOrcs, updateBossHazards, updatePickupsAndFx
 } from "./combate.js";
+import { actualizarCinematicaMuroHelm } from "./iaEnemigos.js";
 import { sync3DScene } from "./render3d.js";
 import { rebloquearPunteroCamara } from "./camara.js";
 import { drawHUD } from "./hud.js";
@@ -73,10 +74,13 @@ function gameLoop(ts) {
     state.hitstopTimer = Math.max(0, state.hitstopTimer - dt);
   }
 
+  const esCinematica = Boolean(state.helmCinematic && state.helmCinematic.active);
   if (!enHitstop) {
     pollXboxGamepad(dt);
 
-    if (!state.nivelCargandoGPU && state.gameState === "playing") {
+    if (esCinematica) {
+      actualizarCinematicaMuroHelm(dt);
+    } else if (!state.nivelCargandoGPU && state.gameState === "playing") {
       updateAragorn(dt);
       updateCompanion(dt);
       updateProjectiles(dt);
@@ -84,7 +88,7 @@ function gameLoop(ts) {
       updateBossHazards(dt);
     }
   }
-  if (!enHitstop && !esPausa && !esTitulo) updatePickupsAndFx(dt);
+  if (!enHitstop && !esPausa && !esTitulo && !esCinematica) updatePickupsAndFx(dt);
 
   sync3DScene((enHitstop || esPausa) ? 0 : dt);
   renderer.render(scene, camera);

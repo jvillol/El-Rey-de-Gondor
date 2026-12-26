@@ -22,7 +22,7 @@ import {
   acquireProjectileMesh, releaseProjectileMesh, acquireArrow3DMesh, releaseArrow3DMesh,
   acquireShockwaveEntry, releaseShockwaveEntry, acquireBossAoEEntry, releaseBossAoEEntry
 } from "./pools.js";
-import { cargarBioma, buildRoom3D, actualizarVisualPuertaSala3 } from "./biomas.js";
+import { cargarBioma, buildRoom3D, actualizarVisualPuertaSala3, activarBarrerasMuroDelBajo } from "./biomas.js";
 import {
   aplicarMaterialesPBRAlEscenario, aplicarAtmosferaEpicaNivel,
   crearLlamaYChispas3D, limpiarFuegosActivos,
@@ -605,6 +605,41 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
     }
 
 
+    // Fase 23B · Cuenta TODOS los enemigos regulares vivos del nivel (sin depender de visibilidad por distancia) + pendientes de horda en Helm
+    export function contarEnemigosRestantesNivel(room = getCurrentRoom()) {
+      if (!room) return 0;
+      let vivos = 0;
+      if (room.orcs) {
+        for (let i = 0; i < room.orcs.length; i++) {
+          const o = room.orcs[i];
+          if (o && !o.isBoss && o.hp > 0) vivos++;
+        }
+      }
+      if (room.helmSiege && !room.helmSiege.completed) {
+        vivos += Math.max(0, room.helmSiege.pendingCount || 0);
+      }
+      return vivos;
+    }
+
+    // Fase 23B · Invoca un Uruk-hai de las oleadas del Muro del Bajo junto al parapeto exterior sobre walkableSurface válida (y=2.5)
+    export function spawnUrukOleadaMuro(room, wx, wz, role = "warrior", name = "Uruk-hai Asaltante", glbKey = "uruk_hai", arquetipo = null) {
+      if (!room) return null;
+      const levelData = getCurrentLevel();
+      const safeX = Math.max(-20.5, Math.min(14.5, wx));
+      const safeZ = Math.max(64.0, Math.min(73.6, wz));
+      const o = spawnEnemyInRoomStage(room, levelData, 1, safeX, safeZ, role, null, name, 40, glbKey, true);
+      o.arquetipo = arquetipo;
+      o.z = 2.85;
+      o.vz = 5.4;
+      o.grounded = false;
+      o.aggroed = true;
+      o._revealed = true;
+      o._fromHelmSiege = true;
+      o.spawnX = safeX;
+      o.spawnZ = 69.0;
+      return o;
+    }
+
     export function syncRoomEntities3D() {
       limpiarEntidadesYEfectosConDispose();
 
@@ -1100,7 +1135,18 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
         fogGatePos: { x: to2DX(0.0), y: to2DY(-26.0) },
         fogGateCrossed: false,
         fogGateLocked: false,
+        room2Cleared: false,
+        fogSealOpened: false,
         bossDefeated: false,
+        // Fase 23B · Estado del evento cinematográfico de horda en el Muro del Bajo (Nivel 4 - Abismo de Helm)
+        helmSiege: esHelm ? {
+          phase: "idle", // "idle" | "intro_cine" | "combat" | "outro_cine" | "done"
+          wave: 0,
+          spawnQueue: [],
+          spawnTimer: 0,
+          pendingCount: 16, // Oleada 1 (4) + Oleada 2 (5+1) + Oleada 3 (5+1)
+          completed: false
+        } : null,
         bossMarkerPos: { x: to2DX(0.0), y: to2DY(esMoria ? -48.0 : (esIsengard ? -49.0 : (esMordor ? -53.0 : -50.0))) },
         // Nueva Gracia / Portal dorado en el suelo de la Arena al derrotar al Jefe
         portalPos: { x: to2DX(0.0), y: to2DY(esMoria ? -58.0 : (esIsengard ? -59.0 : (esMordor ? -64.0 : -60.0))) },
@@ -1152,6 +1198,7 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
       state.bossUiComboTimer = 0;
       state.bossPhase2Subtitle = "";
       state.bossPhase2SubTimer = 0;
+      state.helmCinematic = null;
       effects.length = 0;
 
       limpiarFuegosActivos();
@@ -1374,6 +1421,26 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
       camState.curPos.set(to3DX(aragorn.x), cpH + 4.4, to3DZ(aragorn.y) + 9.2);
       camState.curLook.set(to3DX(aragorn.x), cpH + 2.0, to3DZ(aragorn.y) - 6.0);
 
+      // Fase 23B · Si muere antes de completar el Asalto al Muro del Bajo, reinicia limpiamente el evento y quita barreras
+      if (room.helmSiege && !room.helmSiege.completed) {
+        room.helmSiege.phase = "idle";
+        room.helmSiege.wave = 0;
+        room.helmSiege.spawnQueue = [];
+        room.helmSiege.spawnTimer = 0;
+        room.helmSiege.pendingCount = 16;
+        state.helmCinematic = null;
+        activarBarrerasMuroDelBajo(room, false);
+        for (let i = room.orcs.length - 1; i >= 0; i--) {
+          if (room.orcs[i]._fromHelmSiege) {
+            if (room.orcs[i].mesh) {
+              entityGroup.remove(room.orcs[i].mesh);
+              disposeObjeto3D(room.orcs[i].mesh);
+            }
+            room.orcs.splice(i, 1);
+          }
+        }
+      }
+
       // Si murió dentro de la Arena del Jefe, reabre la Puerta de Niebla y restaura la vida del Jefe para reintentarlo
       if (room.fogGateCrossed && !room.bossDefeated) {
         room.fogGateCrossed = false;
@@ -1421,6 +1488,9 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
 
       const antes = room.orcs.length;
       spawnSala1Enemies(room, levelData);
+      room.room2Cleared = false;
+      room.fogSealOpened = false;
+      actualizarVisualPuertaSala3(room);
       for (const o of room.orcs) {
         if (!o.mesh && !o.isBoss) {
           resolveObstacles(o, room);
