@@ -12,7 +12,9 @@ export { circleRectCollision, resolveObstacles };
 // =========================================================================
 export function obtenerAlturaSuelo(wx, wz, yActual = 0, roomOverride = null) {
   const room = roomOverride || getCurrentRoom();
-  const baseTerrain = (state.activeBiomeType === "minas_tirith" && room && room.walkableSurfaces && room.walkableSurfaces.length > 0)
+  const usaPlanoBase0 = (state.activeBiomeType === "minas_tirith" || state.activeBiomeType === "moria") &&
+    room && room.walkableSurfaces && room.walkableSurfaces.length > 0;
+  const baseTerrain = usaPlanoBase0
     ? 0
     : Math.max(WATER_Y - 0.16, getTerrainHeight3D(wx, wz));
   let bestY = baseTerrain;
@@ -21,9 +23,11 @@ export function obtenerAlturaSuelo(wx, wz, yActual = 0, roomOverride = null) {
     return bestY;
   }
 
-  // Fase 18B + 19 · Al cruzar la Puerta de Niebla en Minas Tirith, asegura apoyo inmediato sobre la Plaza de la Ciudadela (y = 4.5, sin hueco en el umbral)
+  // Fase 18B + 19 + 22A · Al cruzar la Puerta de Niebla en Minas Tirith (y=4.5) o Moria (y=2.5), asegura apoyo inmediato sobre la arena
   if (state.activeBiomeType === "minas_tirith" && wz <= -25.0 && Math.abs(wx) <= 24.5 && ((room && room.fogGateCrossed) || yActual >= 2.8)) {
     bestY = Math.max(bestY, 4.5);
+  } else if (state.activeBiomeType === "moria" && wz <= -25.0 && Math.abs(wx) <= 22.5 && ((room && room.fogGateCrossed) || yActual >= 1.5)) {
+    bestY = Math.max(bestY, 2.5);
   }
 
   const maxStepUp = (yActual !== undefined ? yActual : 0) + 0.95;
@@ -150,13 +154,14 @@ export function resolverColisionesSolidasConProps(entity, room) {
     }
   }
 
-  // Fase 19 · Al cruzar la Puerta de Niebla en Minas Tirith, garantiza que Aragorn quede dentro del plano superior (y=4.5) y jamás caiga dentro de la base de piedra
-  if (state.activeBiomeType === "minas_tirith" && room.fogGateCrossed && (entity.isPlayer || entity.weapon !== undefined)) {
+  // Fase 19 + 22A · Al cruzar la Puerta de Niebla en Minas Tirith (y=4.5) o Moria (y=2.5), garantiza que Aragorn quede en el plano superior de la arena
+  if ((state.activeBiomeType === "minas_tirith" || state.activeBiomeType === "moria") && room.fogGateCrossed && (entity.isPlayer || entity.weapon !== undefined)) {
+    const arenaY = state.activeBiomeType === "minas_tirith" ? 4.5 : 2.5;
     if (to3DZ(entity.y) > -30.5) {
       entity.y = to2DY(-31.8);
     }
-    if (entity.z !== undefined && entity.z < 4.5) {
-      entity.z = 4.5;
+    if (entity.z !== undefined && entity.z < arenaY) {
+      entity.z = arenaY;
       if (entity.vz && entity.vz < 0) entity.vz = 0;
     }
   }
@@ -199,6 +204,10 @@ export function acotarEnemigoASala(orc) {
       // Fase 18B · Plaza de la Ciudadela y el Árbol Blanco (48m x 48m centrada en x=0, wz ∈ [-74, -26])
       orc.x = Math.max(to2DX(-22.2), Math.min(to2DX(22.2), orc.x));
       orc.y = Math.max(to2DY(-72.2), Math.min(to2DY(-28.0), orc.y));
+    } else if (state.activeBiomeType === "moria") {
+      // Fase 22A · Abismo de la Llama de Udûn (44m x 44m, wx ∈ [-22, 22], wz ∈ [-70, -26])
+      orc.x = Math.max(to2DX(-20.5), Math.min(to2DX(20.5), orc.x));
+      orc.y = Math.max(to2DY(-68.5), Math.min(to2DY(-28.0), orc.y));
     } else {
       orc.x = Math.max(to2DX(-20.2), Math.min(to2DX(20.2), orc.x));
       orc.y = Math.max(to2DY(-71.5), Math.min(to2DY(-28.4), orc.y));
@@ -207,6 +216,10 @@ export function acotarEnemigoASala(orc) {
     // Fase 18B · Distrito abierto de Minas Tirith (incluye Atalaya Oeste hasta wx=-55 y Plaza Baja hasta wz=82)
     orc.x = Math.max(to2DX(-53.5), Math.min(to2DX(22.0), orc.x));
     orc.y = Math.max(to2DY(-24.4), Math.min(to2DY(80.5), orc.y));
+  } else if (state.activeBiomeType === "moria") {
+    // Fase 22A · Cruz Subterránea de Moria (Oeste Vestíbulo hasta -62, Este Forja hasta +44, Norte Puente hasta -24.4)
+    orc.x = Math.max(to2DX(-60.5), Math.min(to2DX(42.5), orc.x));
+    orc.y = Math.max(to2DY(-24.4), Math.min(to2DY(64.5), orc.y));
   } else {
     // Zonas abiertas sin barrera intermedia rígida (solo tope antes de la Puerta de Niebla)
     orc.y = Math.max(to2DY(-24.4), Math.min(to2DY(70.5), orc.y));

@@ -559,6 +559,29 @@ export function obtenerMaterialSilleriaGondor(esTrim = false) {
   return mat;
 }
 
+// Fase 22A · Material PBR compartido de piedra tallada oscura enana de Moria (para usar con aplicarUVMundoCaja)
+let _moriaStoneMat = null;
+let _moriaTrimMat = null;
+export function obtenerMaterialPiedraMoria(esTrim = false) {
+  if (esTrim && _moriaTrimMat) return _moriaTrimMat;
+  if (!esTrim && _moriaStoneMat) return _moriaStoneMat;
+  const { map, bumpMap, roughnessMap } = obtenerTexturasPiedraProcedural("moria", 1, 1);
+  const mat = new THREE.MeshStandardMaterial({
+    color: esTrim ? 0x8690a6 : 0x6d7487,
+    map,
+    bumpMap,
+    bumpScale: 0.25,
+    roughnessMap,
+    roughness: 0.86,
+    metalness: 0.08,
+    envMapIntensity: 0.9
+  });
+  marcarActivoCompartido(mat);
+  if (esTrim) _moriaTrimMat = mat;
+  else _moriaStoneMat = mat;
+  return mat;
+}
+
 // Calcula UVs por cara de cualquier BoxGeometry en escala real (tileSize = 4m) para que muros largos, escaleras y suelos nunca se estiren
 export function aplicarUVMundoCaja(mesh, tileSize = 4.0) {
   if (!mesh || !mesh.geometry) return mesh;
@@ -926,9 +949,9 @@ export function aplicarMaterialesPBRAlEscenario(bioma, grupoEsc) {
     if (geoType === "PlaneGeometry") {
       n.frustumCulled = false;
       if (m.vertexColors) {
-        // Suelo principal subdividido: en Minas Tirith permanece 100% plano (y exacto sin montículos)
+        // Suelo principal subdividido: en Minas Tirith y Moria permanece 100% plano (y exacto sin montículos)
         n.material = matSuelo;
-        if (bioma !== "minas_tirith" && !n.userData._relieveAplicado) {
+        if (bioma !== "minas_tirith" && bioma !== "moria" && !n.userData._relieveAplicado) {
           n.userData._relieveAplicado = true;
           aplicarRelieveOrganicoMalla(n, 0.05, 0.34, "suelo", true);
         }

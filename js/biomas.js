@@ -20,7 +20,7 @@ import {
   sharedLavaFloorTex, sharedLavaBumpTex, addBiomePointLight
 } from "./escena.js";
 import { crearLlamaYChispas3D } from "./render3d.js";
-import { crearTexturaNieblaDarkSouls, obtenerMaterialSilleriaGondor, aplicarUVMundoCaja, crearMaterialAguaFuente } from "./materialesPBR.js";
+import { crearTexturaNieblaDarkSouls, obtenerMaterialSilleriaGondor, obtenerMaterialPiedraMoria, aplicarUVMundoCaja, crearMaterialAguaFuente } from "./materialesPBR.js";
 
 let modeloArbolBase = null;
 let roomTreesGroup = null;
@@ -347,17 +347,11 @@ window.addEventListener("keydown", (e) => {
       const tmpC = new THREE.Color();
 
       if (bioma === "moria") {
-        const cSlabDark = new THREE.Color(0x232630);
-        const cSlabMid = new THREE.Color(0x323645);
-        const cAvenue = new THREE.Color(0x3f4454);
+        // Fase 22A · Fondo abisal plano muy por debajo de los salones (y = -10.5) para el foso del Puente de Khazad-dûm (cero bultos bajo el suelo)
+        const cAbyss = new THREE.Color(0x0b0c12);
         for (let i = 0; i < posArr.count; i++) {
-          const vx = posArr.getX(i), vz = posArr.getZ(i);
-          const vy = getTerrainHeight3D(vx, vz);
-          posArr.setY(i, vy);
-          const checker = ((Math.floor(vx * 0.25) + Math.floor(vz * 0.25)) & 1) ? 0.22 : 0.0;
-          tmpC.copy(cSlabDark).lerp(cSlabMid, 0.35 + checker);
-          if (Math.abs(vx) < 6.5) tmpC.lerp(cAvenue, (1 - Math.abs(vx) / 6.5) * 0.55);
-          colors[i * 3] = tmpC.r; colors[i * 3 + 1] = tmpC.g; colors[i * 3 + 2] = tmpC.b;
+          posArr.setY(i, -10.5);
+          colors[i * 3] = cAbyss.r; colors[i * 3 + 1] = cAbyss.g; colors[i * 3 + 2] = cAbyss.b;
         }
       } else if (bioma === "isengard") {
         // Fase 15A · Color uniforme de tierra/barro húmedo (elimina el patrón sin+cos que dibujaba manchas negras ovaladas)
@@ -555,13 +549,17 @@ window.addEventListener("keydown", (e) => {
         });
       };
 
-      // Fase 16 + 20A · Regla de oro (Visual + Colisión siempre acoplados con el mismo Box3 real + UV en metros reales para Minas Tirith)
+      // Fase 16 + 20A + 22A · Regla de oro (Visual + Colisión siempre acoplados con el mismo Box3 real + UV en metros reales para Minas Tirith y Moria)
       const _solidBox3 = new THREE.Box3();
       const crearMuroSolido = (parent, w, h, d, x, y, z, mat, extraCol = {}) => {
-        const useMat = (bioma === "minas_tirith" && mat !== woodPlankMat) ? obtenerMaterialSilleriaGondor(mat === trimMat) : mat;
+        const esPiedraMoria = bioma === "moria" && mat !== woodPlankMat && mat !== darkIronMat && mat !== obsidianMat;
+        const esPiedraMT = bioma === "minas_tirith" && mat !== woodPlankMat;
+        const useMat = esPiedraMT
+          ? obtenerMaterialSilleriaGondor(mat === trimMat)
+          : (esPiedraMoria ? obtenerMaterialPiedraMoria(mat === trimMat) : mat);
         const m = addBox(parent, w, h, d, x, y, z, useMat);
-        if (bioma === "minas_tirith" && mat !== woodPlankMat) aplicarUVMundoCaja(m, 4.0);
-        else if (mat === woodPlankMat) m.userData.skipPBR = true;
+        if (esPiedraMT || esPiedraMoria) aplicarUVMundoCaja(m, 4.0);
+        else if (mat === woodPlankMat || mat === darkIronMat) m.userData.skipPBR = true;
         m.castShadow = false;
         m.receiveShadow = true;
         m.frustumCulled = false;
@@ -632,8 +630,8 @@ window.addEventListener("keydown", (e) => {
       const isMoria = bioma === "moria";
       const isMT = bioma === "minas_tirith";
 
-      // 1-3. Cierres exteriores y Barrera Sala 1/2 (se omiten en Minas Tirith: Fase 17A construye sus 4 zonas abiertas desde cero sin puertas cerradas)
-      if (!isMT) {
+      // 1-3. Cierres exteriores legacy (se omiten en Minas Tirith y Moria: reconstruidos desde cero con crearMuroSolido)
+      if (!isMT && !isMoria) {
       pushCollider3D(-32, 72.5, 32, 82, 16);
       pushCollider3D(-36, 32.5, -24.0, 74, 16);
       pushCollider3D(24.0, 32.5, 36, 74, 16);
@@ -720,16 +718,15 @@ window.addEventListener("keydown", (e) => {
           }
         }
       }
-      } // fin !isMT
-      // Fase 18A · En Minas Tirith mantiene un contenedor vacío oculto para evitar que niveles.js genere Arch_bars en medio del patio
-      if (isMT) {
+      } // fin !isMT && !isMoria
+      if (isMT || isMoria) {
         state.roomGate1Mesh = new THREE.Group();
         state.roomGate1Mesh.visible = false;
       }
 
-      // 4. BARRERA DEL JEFE (wz = -26, centrada en x=0 en TODOS los niveles incluida Minas Tirith a y=4.5)
+      // 4. BARRERA DEL JEFE (wz = -26, centrada en x=0 en TODOS los niveles: y=4.5 en Minas Tirith, y=2.5 en Moria)
       const fogGateCX = 0.0;
-      const fogGateBaseY = bioma === "minas_tirith" ? 4.5 : getTerrainHeight3D(0, -26);
+      const fogGateBaseY = bioma === "minas_tirith" ? 4.5 : (bioma === "moria" ? 2.5 : getTerrainHeight3D(0, -26));
       pushCollider3D(-78, -27.7, fogGateCX - 4.2, -24.3, 17);
       pushCollider3D(fogGateCX + 4.2, -27.7, 78, -24.3, 17);
       if (!room || !room.bossDefeated) {
@@ -813,25 +810,9 @@ window.addEventListener("keydown", (e) => {
         grupoEscenario.add(state.roomFogGateMesh);
       }
 
-      // 5. SALA 3: ARENA DEL JEFE (wz ∈ [-76, -27])
+      // 5. SALA 3: ARENA DEL JEFE (wz ∈ [-76, -27]) — Moria y Minas Tirith construyen sus propias arenas cerradas en sus bloques dedicados
       if (isMoria) {
-        pushCollider3D(-34, -77, -23.5, -26.5, 22);
-        pushCollider3D(23.5, -77, 34, -26.5, 22);
-        pushCollider3D(-26, -84, 26, -75.5, 22);
-        for (const side of [-1, 1]) {
-          for (let z = -74; z <= -30; z += 5.5) {
-            addBox(grupoEscenario, 3.8, 26, 5.8, side * 25.0, 12, z, darkCliffMat);
-          }
-          const lavaTrench = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.12, 40), lavaGlowMat);
-          lavaTrench.position.set(side * 21.2, getTerrainHeight3D(side * 21.2, -52) + 0.05, -52);
-          grupoEscenario.add(lavaTrench);
-        }
-        for (let x = -22; x <= 22; x += 5.5) {
-          addBox(grupoEscenario, 5.8, 26, 3.8, x, 12, -76.8, wallMat);
-        }
-        for (const [bx, bz] of [[-12, -38], [12, -38], [-12, -52], [12, -52], [-12, -66], [12, -66]]) {
-          buildDwarvenBrazier3D(bx, bz, bx + bz);
-        }
+        // Fase 22A · Abismo de la Llama de Udûn se construye limpio en el bloque dedicado de Moria (0 colisionadores legacy)
       } else {
         const isMinasTirith = bioma === "minas_tirith";
         const arenaCX = 0, arenaCZ = -51.5, arenaR = 24.2;
@@ -874,8 +855,8 @@ window.addEventListener("keydown", (e) => {
       // Estrado rúnico central de la Arena del Jefe (centrado en x=0 en todos los niveles)
       {
         const bmx = 0;
-        const bmz = bioma === "minas_tirith" ? -49.0 : -51.5;
-        const bmy = bioma === "minas_tirith" ? 4.5 : getTerrainHeight3D(bmx, bmz);
+        const bmz = bioma === "moria" ? -48.0 : (bioma === "minas_tirith" ? -49.0 : -51.5);
+        const bmy = bioma === "minas_tirith" ? 4.5 : (bioma === "moria" ? 2.5 : getTerrainHeight3D(bmx, bmz));
         state.roomBossMarkerMesh = new THREE.Group();
         state.roomBossMarkerMesh.position.set(bmx, bmy, bmz);
 
@@ -907,7 +888,8 @@ window.addEventListener("keydown", (e) => {
         grupoEscenario.add(state.roomBossMarkerMesh);
       }
 
-      // Fase 18A · Siluetas lejanas oscuras difuminadas en FogExp2 (reemplaza las montañas blancas low-poly cortantes)
+      // Fase 18A · Siluetas lejanas oscuras difuminadas en FogExp2 (se omiten en Moria por ser 100% subterránea)
+      if (!isMoria) {
       const horizonSilMat = new THREE.MeshStandardMaterial({
         color: new THREE.Color(biomeAtmos.fog).multiplyScalar(0.65),
         roughness: 0.97,
@@ -918,13 +900,14 @@ window.addEventListener("keydown", (e) => {
         const ang = (i / 36) * Math.PI * 2;
         const rx = Math.cos(ang) * (W3 * 0.62 + (i % 3) * 4.5);
         const rz = Math.sin(ang) * (H3 * 0.62 + ((i + 1) % 3) * 4.5);
-        if (!isMoria && rz < -76 && Math.abs(rx) < 40) continue;
-        const rad = isMoria ? (8.5 + (i % 3) * 1.8) : (9.0 + (i % 4) * 2.2);
-        const sy = isMoria ? (2.2 + (i % 3) * 0.45) : (1.15 + (i % 3) * 0.35);
+        if (rz < -76 && Math.abs(rx) < 40) continue;
+        const rad = 9.0 + (i % 4) * 2.2;
+        const sy = 1.15 + (i % 3) * 0.35;
         const crag = addLowPolyIco(grupoEscenario, rad, rx, rad * sy * 0.36, rz, horizonSilMat, i * 17 + level.id, 1, 0.24, 1.35, sy, 1.15, true);
         crag.rotation.y = i * 0.73;
         crag.castShadow = false;
         crag.receiveShadow = false;
+      }
       }
 
       const structures3D = [];
@@ -953,107 +936,176 @@ window.addEventListener("keydown", (e) => {
       // AMBIENTACIÓN MONUMENTAL EXCLUSIVA DE CADA UNO DE LOS 5 NIVELES
       // =======================================================================
       if (bioma === "moria") {
-        // --- NIVEL 1: MINAS DE MORIA (Subterráneo oscuro, filas de enormes pilares enanos, cristales y braseros) ---
-        const moriaPillarMat = trimMat;
-        const moriaBaseMat = wallMat;
-        const mithrilCrystalMat = new THREE.MeshStandardMaterial({
-          color: 0x74c0fc, roughness: 0.18, metalness: 0.35, emissive: 0x339af0, emissiveIntensity: 1.85, flatShading: true
+        // =====================================================================
+        // FASE 22A · BORRÓN Y CUENTA NUEVA — MINAS DE MORIA (CRUZ SUBTERRÁNEA + GIRO)
+        // 100% subterránea (bóvedas a y=18m y fondos cerrados, sin cielo exterior),
+        // piedra tallada enana PBR con aplicarUVMundoCaja(m, 4.0) y suelos 100% planos:
+        //   1) Vestíbulo de las Puertas de Durin (34m x 28m, y=0, Oeste mirando al Este)
+        //   2) Gran Sala de Dwarrowdelf (46m x 44m, y=0, corazón monumental en cruz)
+        //      - Ala Norte-Oeste: Cámara de Mazarbul (24m x 22m, y=0, Tumba de Balin + rayo cenital)
+        //      - Ala Sur-Este: Forja Abandonada de Khazad (26m x 22m, y=0, Troll élite opcional)
+        //   3) Descenso a las Profundidades (14m ancho, giro Norte, rampa maciza y=0->2.5 + hoguera)
+        //   4) Puente de Khazad-dûm (11m x 34m, y=2.5, barandillas sólidas sobre abismo con lava)
+        //   5) Abismo de la Llama de Udûn (44m x 44m, y=2.5, Arena del Balrog)
+        // =====================================================================
+        const moriaStoneMat = obtenerMaterialPiedraMoria(false);
+        const moriaTrimMat = obtenerMaterialPiedraMoria(true);
+        const mithrilRunesMat = new THREE.MeshStandardMaterial({
+          color: 0x99d6ff, emissive: 0x4dabf7, emissiveIntensity: 1.65, roughness: 0.25, metalness: 0.4
         });
-        const amberCrystalMat = new THREE.MeshStandardMaterial({
-          color: 0xffb74d, roughness: 0.2, metalness: 0.25, emissive: 0xff6d00, emissiveIntensity: 1.9, flatShading: true
-        });
-
-        const buildMoriaColossusPillar = (px, pz) => {
-          const py = getTerrainHeight3D(px, pz);
-          addBox(grupoEscenario, 3.2, 1.4, 3.2, px, py + 0.4, pz, moriaBaseMat);
-          addBox(grupoEscenario, 2.5, 1.1, 2.5, px, py + 1.45, pz, moriaPillarMat);
-          addCyl(grupoEscenario, 1.05, 1.22, 21, px, py + 12.0, pz, moriaPillarMat, 8);
-          addBox(grupoEscenario, 2.45, 0.55, 2.45, px, py + 7.5, pz, darkIronMat);
-          addBox(grupoEscenario, 2.45, 0.55, 2.45, px, py + 15.0, pz, darkIronMat);
-          addCyl(grupoEscenario, 2.4, 1.15, 2.4, px, py + 22.8, pz, moriaBaseMat, 4);
-          pushCollider3D(px - 1.55, pz - 1.55, px + 1.55, pz + 1.55, 22);
+        const addDwarfStone = (w, h, d, x, y, z, mat = moriaStoneMat) => {
+          const m = addBox(grupoEscenario, w, h, d, x, y, z, mat);
+          if (mat === moriaStoneMat || mat === moriaTrimMat) aplicarUVMundoCaja(m, 4.0);
+          else m.userData.skipPBR = true;
+          m.castShadow = false;
+          m.receiveShadow = true;
+          m.frustumCulled = false;
+          return m;
+        };
+        const buildDwarfPillar = (px, pz, baseY = 0, topY = 18.0) => {
+          const h = Math.max(4.0, topY - baseY);
+          crearMuroSolido(grupoEscenario, 2.4, h, 2.4, px, baseY + h * 0.5, pz, moriaTrimMat, { h3D: h + 2 });
+          addDwarfStone(3.0, 0.9, 3.0, px, baseY + 0.45, pz, moriaStoneMat);
+          addDwarfStone(3.0, 1.1, 3.0, px, topY - 0.55, pz, moriaStoneMat);
+          addDwarfStone(2.6, 0.35, 2.6, px, baseY + h * 0.45, pz, darkIronMat);
         };
 
-        for (const pz of [62, 46]) {
-          for (const px of [-13.5, 13.5]) buildMoriaColossusPillar(px, pz);
-          addBox(grupoEscenario, 52, 1.8, 2.4, 0, 24.4, pz, moriaBaseMat);
+        // --- TECHO SUBTERRÁNEO ABOVEDADO A y = 18m + CIERRES PERIMETRALES (CERO CIELO EXTERIOR) ---
+        const ceilMesh = addDwarfStone(165, 1.4, 175, -6, 18.7, -2, moriaStoneMat);
+        ceilMesh.receiveShadow = false;
+        // Arcos/vigas abovedadas monumentales a y = 16.5..18m (cámara jamás choca con ellas)
+        for (let vz = -68; vz <= 64; vz += 12) {
+          addDwarfStone(136, 1.6, 1.8, -6, 17.4, vz, moriaTrimMat);
         }
-        for (const pz of [20, 6, -10]) {
-          for (const px of [-20.5, -9.8, 9.8, 20.5]) {
-            if (!overlapsStructure3D(px, pz, 0.5)) buildMoriaColossusPillar(px, pz);
+        // Cortinas de roca oscura rodeando el horizonte abisal de Moria (garantiza 0 cielo visible)
+        addDwarfStone(170, 34, 2.0, -6, 4.0, -82, darkCliffMat);
+        addDwarfStone(170, 34, 2.0, -6, 4.0, 76, darkCliffMat);
+        addDwarfStone(2.0, 34, 166, -74, 4.0, -3, darkCliffMat);
+        addDwarfStone(2.0, 34, 166, 62, 4.0, -3, darkCliffMat);
+
+        // --- ZONA 1: VESTÍBULO DE LAS PUERTAS DE DURIN (34m x 28m: wx ∈ [-62, -28], wz ∈ [30, 58], y = 0) ---
+        addDwarfStone(34.0, 0.40, 28.0, -45.0, -0.20, 44.0, moriaStoneMat);
+        // Muro Oeste (espalda) con el Arco Monumental de las Puertas de Durin
+        crearMuroSolido(grupoEscenario, 1.8, 18.0, 29.6, -62.9, 9.0, 44.0, moriaStoneMat, { h3D: 18 });
+        addDwarfStone(0.7, 9.5, 1.4, -61.8, 4.75, 39.2, moriaTrimMat);
+        addDwarfStone(0.7, 9.5, 1.4, -61.8, 4.75, 48.8, moriaTrimMat);
+        addDwarfStone(0.8, 1.6, 11.4, -61.8, 10.1, 44.0, moriaTrimMat);
+        addDwarfStone(0.25, 7.6, 0.25, -61.5, 4.2, 40.3, mithrilRunesMat);
+        addDwarfStone(0.25, 7.6, 0.25, -61.5, 4.2, 47.7, mithrilRunesMat);
+        addDwarfStone(0.25, 0.28, 7.6, -61.5, 8.1, 44.0, mithrilRunesMat);
+        // Muros Norte y Sur del Vestíbulo
+        crearMuroSolido(grupoEscenario, 35.6, 18.0, 1.8, -45.0, 9.0, 29.1, moriaStoneMat, { h3D: 18 });
+        crearMuroSolido(grupoEscenario, 35.6, 18.0, 1.8, -45.0, 9.0, 58.9, moriaStoneMat, { h3D: 18 });
+        // Muro Este del Vestíbulo flanqueando el paso amplio de 14m (wz ∈ [37, 51] abierto hacia Dwarrowdelf)
+        crearMuroSolido(grupoEscenario, 1.8, 18.0, 7.6, -28.0, 9.0, 33.2, moriaTrimMat, { h3D: 18 });
+        crearMuroSolido(grupoEscenario, 1.8, 18.0, 7.6, -28.0, 9.0, 54.8, moriaTrimMat, { h3D: 18 });
+        addDwarfStone(2.2, 4.5, 16.0, -28.0, 15.8, 44.0, moriaTrimMat); // Dintel monumental sobre el paso de 14m
+        buildDwarfPillar(-42.0, 35.5, 0, 18.0);
+        buildDwarfPillar(-42.0, 52.5, 0, 18.0);
+
+        // --- ZONA 2: GRAN SALA DE DWARROWDELF (46m x 44m: wx ∈ [-28, 18], wz ∈ [22, 66], y = 0) ---
+        addDwarfStone(46.0, 0.40, 44.0, -5.0, -0.20, 44.0, moriaStoneMat);
+        // Dos hileras de pilares gigantes muy espaciados (>= 14m entre filas para combate libre)
+        for (const px of [-16.0, 6.0]) {
+          for (const pz of [34.0, 54.0]) buildDwarfPillar(px, pz, 0, 18.0);
+        }
+        // Muro Sur continuo de Dwarrowdelf
+        crearMuroSolido(grupoEscenario, 48.0, 18.0, 1.8, -5.0, 9.0, 66.9, moriaStoneMat, { h3D: 18 });
+        // Muro Oeste de Dwarrowdelf (cerrado entre Vestíbulo y esquinas Norte/Sur)
+        crearMuroSolido(grupoEscenario, 1.8, 18.0, 8.6, -28.9, 9.0, 62.6, moriaStoneMat, { h3D: 18 });
+        crearMuroSolido(grupoEscenario, 1.8, 18.0, 8.6, -28.9, 9.0, 26.0, moriaStoneMat, { h3D: 18 });
+        // Muro Este de Dwarrowdelf con abertura amplia de 14m (wz ∈ [42, 56]) hacia Forja Abandonada de Khazad
+        crearMuroSolido(grupoEscenario, 1.8, 18.0, 20.6, 18.9, 9.0, 31.7, moriaStoneMat, { h3D: 18 });
+        crearMuroSolido(grupoEscenario, 1.8, 18.0, 11.4, 18.9, 9.0, 61.7, moriaStoneMat, { h3D: 18 });
+        // Muro Norte de Dwarrowdelf dividido alrededor de:
+        //   - Abertura Noroeste a Cámara de Mazarbul (wx ∈ [-28, -18])
+        //   - Abertura Central al Descenso a las Profundidades (wx ∈ [-7, +7])
+        crearMuroSolido(grupoEscenario, 11.2, 18.0, 1.8, -12.5, 9.0, 22.0, moriaStoneMat, { h3D: 18 });
+        crearMuroSolido(grupoEscenario, 12.6, 18.0, 1.8, 13.3, 9.0, 22.0, moriaStoneMat, { h3D: 18 });
+
+        // --- ALA LATERAL NORTE-OESTE: CÁMARA DE MAZARBUL (24m x 22m: wx ∈ [-42, -18], wz ∈ [2, 24], y = 0) ---
+        addDwarfStone(24.0, 0.40, 22.0, -30.0, -0.20, 13.0, moriaTrimMat);
+        crearMuroSolido(grupoEscenario, 25.6, 18.0, 1.8, -30.0, 9.0, 1.1, moriaStoneMat, { h3D: 18 });
+        crearMuroSolido(grupoEscenario, 1.8, 18.0, 23.6, -42.9, 9.0, 13.0, moriaStoneMat, { h3D: 18 });
+        crearMuroSolido(grupoEscenario, 1.8, 18.0, 22.6, -17.1, 9.0, 12.5, moriaStoneMat, { h3D: 18 });
+        crearMuroSolido(grupoEscenario, 15.0, 18.0, 1.8, -35.5, 9.0, 24.9, moriaStoneMat, { h3D: 18 });
+        // Tumba de Balin en el centro (-30, 13) + Rayo de luz vertical cenital desde el techo
+        crearMuroSolido(grupoEscenario, 3.6, 1.15, 2.0, -30.0, 0.58, 13.0, moriaTrimMat, { h3D: 1.8 });
+        addDwarfStone(3.2, 0.22, 1.6, -30.0, 1.24, 13.0, makeMat(0xadb5bd, 0.55, 0.1));
+        const sunShaftMat = new THREE.MeshBasicMaterial({
+          color: 0xcbe4ff, transparent: true, opacity: 0.13, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+        });
+        const sunShaft = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 2.8, 17.5, 14, 1, true), sunShaftMat);
+        sunShaft.position.set(-30.0, 9.2, 13.0);
+        sunShaft.renderOrder = 4;
+        grupoEscenario.add(sunShaft);
+
+        // --- ALA LATERAL SUR-ESTE: FORJA ABANDONADA DE KHAZAD (26m x 22m: wx ∈ [18, 44], wz ∈ [38, 60], y = 0) ---
+        addDwarfStone(26.0, 0.40, 22.0, 31.0, -0.20, 49.0, moriaTrimMat);
+        crearMuroSolido(grupoEscenario, 27.6, 18.0, 1.8, 31.0, 9.0, 37.1, moriaStoneMat, { h3D: 18 });
+        crearMuroSolido(grupoEscenario, 27.6, 18.0, 1.8, 31.0, 9.0, 60.9, moriaStoneMat, { h3D: 18 });
+        crearMuroSolido(grupoEscenario, 1.8, 18.0, 24.6, 44.9, 9.0, 49.0, moriaStoneMat, { h3D: 18 });
+        // Hornos apagados en el muro Este y yunques de hierro en la Forja
+        for (const fz of [43.0, 55.0]) {
+          crearMuroSolido(grupoEscenario, 2.6, 4.4, 3.8, 42.5, 2.2, fz, moriaTrimMat, { h3D: 5.5 });
+          addDwarfStone(1.0, 1.6, 2.0, 41.0, 1.1, fz, obsidianMat);
+        }
+        for (const [ax, az] of [[24.0, 40.5], [35.0, 40.5], [24.0, 57.5]]) {
+          crearMuroSolido(grupoEscenario, 1.4, 1.1, 0.9, ax, 0.55, az, darkIronMat, { h3D: 1.6 });
+        }
+
+        // --- ZONA 3: DESCENSO A LAS PROFUNDIDADES (14m ancho, giro Norte, subida maciza y = 0 -> 2.5 + rellano hoguera) ---
+        for (let i = 0; i < 10; i++) {
+          const t = (i + 0.5) / 10;
+          const sy = 2.5 * (1 - t); // y=2.5 en z=14 -> y=0 en z=22
+          const hBlock = Math.max(0.5, sy + 0.5);
+          const sz = 14.0 + (i + 0.5) * 0.8;
+          addDwarfStone(14.0, hBlock, 0.88, 0.0, sy - hBlock * 0.5, sz, i % 2 === 0 ? moriaStoneMat : moriaTrimMat);
+        }
+        crearMuroSolido(grupoEscenario, 1.6, 18.0, 9.0, -7.8, 9.0, 18.0, moriaStoneMat, { h3D: 18 });
+        crearMuroSolido(grupoEscenario, 1.6, 18.0, 9.0, 7.8, 9.0, 18.0, moriaStoneMat, { h3D: 18 });
+        // Rellano amplio con la Hoguera Intermedia (18m x 6m: wx ∈ [-9, 9], wz ∈ [8, 14], y = 2.5)
+        addDwarfStone(18.0, 3.0, 6.0, 0.0, 2.5 - 1.5, 11.0, moriaStoneMat);
+        crearMuroSolido(grupoEscenario, 1.6, 18.0, 7.0, -9.8, 9.0, 11.0, moriaStoneMat, { h3D: 18 });
+        crearMuroSolido(grupoEscenario, 1.6, 18.0, 7.0, 9.8, 9.0, 11.0, moriaStoneMat, { h3D: 18 });
+        // Muros frontales del rellano enmarcando la entrada al Puente de Khazad-dûm (wx ∈ [-5.5, 5.5] abierto)
+        crearMuroSolido(grupoEscenario, 4.0, 18.0, 1.6, -7.8, 9.0, 8.0, moriaTrimMat, { h3D: 18 });
+        crearMuroSolido(grupoEscenario, 4.0, 18.0, 1.6, 7.8, 9.0, 8.0, moriaTrimMat, { h3D: 18 });
+
+        // --- ZONA 4: PUENTE DE KHAZAD-DÛM (11m ancho x 34m largo: wx ∈ [-5.5, 5.5], wz ∈ [-26, 8], y = 2.5) ---
+        addDwarfStone(11.0, 1.4, 34.0, 0.0, 2.5 - 0.7, -9.0, moriaTrimMat);
+        // Pilares monumentales bajando al abismo bajo el puente
+        for (const pz of [2.0, -9.0, -20.0]) {
+          addDwarfStone(10.0, 12.5, 2.6, 0.0, -4.5, pz, moriaStoneMat);
+        }
+        // Barandillas / parapetos sólidos a ambos lados del puente (imposible caer o cruzar al abismo, con vista al foso)
+        crearMuroSolido(grupoEscenario, 1.1, 1.45, 34.6, -6.05, 2.5 + 0.72, -9.0, moriaTrimMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 1.1, 1.45, 34.6, 6.05, 2.5 + 0.72, -9.0, moriaTrimMat, { h3D: 16 });
+        // Resplandor lejano de lava en el fondo del abismo (y = -9.0, muy por debajo del puente)
+        const abyssLava = new THREE.Mesh(new THREE.PlaneGeometry(78, 36), lavaGlowMat);
+        abyssLava.rotation.x = -Math.PI / 2;
+        abyssLava.position.set(0, -9.0, -9.0);
+        abyssLava.userData.skipPBR = true;
+        grupoEscenario.add(abyssLava);
+
+        // --- ZONA 5: ABISMO DE LA LLAMA DE UDÛN (44m x 44m: wx ∈ [-22, 22], wz ∈ [-70, -26], y = 2.5) ---
+        addDwarfStone(44.0, 3.0, 44.0, 0.0, 2.5 - 1.5, -48.0, moriaStoneMat);
+        // Muros perimetrales cerrados no saltables (Box3 acoplado)
+        crearMuroSolido(grupoEscenario, 45.6, 18.0, 1.8, 0.0, 9.0, -70.9, moriaStoneMat, { h3D: 18 });
+        crearMuroSolido(grupoEscenario, 1.8, 18.0, 45.6, -22.9, 9.0, -48.0, moriaStoneMat, { h3D: 18 });
+        crearMuroSolido(grupoEscenario, 1.8, 18.0, 45.6, 22.9, 9.0, -48.0, moriaStoneMat, { h3D: 18 });
+        crearMuroSolido(grupoEscenario, 18.4, 18.0, 1.8, -13.6, 9.0, -26.0, moriaStoneMat, { h3D: 18 });
+        crearMuroSolido(grupoEscenario, 18.4, 18.0, 1.8, 13.6, 9.0, -26.0, moriaStoneMat, { h3D: 18 });
+        // Pilares enanos rotos perimetrales + fosos de brasas exteriores (fuera de los muros de colisión)
+        for (const side of [-1, 1]) {
+          for (const pz of [-34.0, -48.0, -62.0]) {
+            addDwarfStone(2.0, 7.5 + (Math.abs(pz) % 3) * 1.4, 2.0, side * 20.6, 2.5 + 3.8, pz, moriaTrimMat);
           }
-          addBox(grupoEscenario, 58, 1.8, 2.5, 0, 24.4, pz, moriaBaseMat);
-        }
-        for (const pz of [-36, -51.5, -66]) {
-          for (const px of [-16.8, 16.8]) buildMoriaColossusPillar(px, pz);
-          addBox(grupoEscenario, 52, 1.8, 2.6, 0, 24.4, pz, moriaBaseMat);
-        }
-
-        // Fase 16 · Techo subterráneo continuo en Moria (y = 14.5) y cierre total del fondo sobre la Puerta del Balrog (sin cielo exterior)
-        const ceilingGeo = new THREE.PlaneGeometry(W3 + 40, H3 + 40, 20, 20);
-        ceilingGeo.rotateX(Math.PI / 2);
-        const ceilingMesh = new THREE.Mesh(ceilingGeo, darkCliffMat);
-        ceilingMesh.position.y = 14.8;
-        ceilingMesh.frustumCulled = false;
-        grupoEscenario.add(ceilingMesh);
-        // Cierre superior opaco tras la Puerta de Niebla del Balrog para impedir ver el cielo
-        addBox(grupoEscenario, 64, 16, 4.0, 0, 14.5, -26.5, darkCliffMat);
-        addBox(grupoEscenario, 64, 16, 4.0, 0, 14.5, -77.0, darkCliffMat);
-
-        // Fase 16 · Eliminadas las tiras brillantes blancas/amarillas (lavaCracks) del suelo de Sala 1/2 y el foco bajo el pilar
-
-        for (const [bx, bz] of [[-5.5, 62], [5.5, 62], [-5.2, 18], [5.2, 18], [-5.2, -4], [5.2, -4]]) {
-          buildDwarvenBrazier3D(bx, bz, bx * 0.7 + bz * 0.3);
-        }
-
-        // FASE 8B · MORIA (5 ZONAS CONECTADAS ESTILO DARK SOULS)
-        // Zona 2 (Pasadizo de las Minas en L, wz 34..51) con alcoba lateral Oeste (cofre/emboscada de trasgos)
-        crearPasadizo3D(grupoEscenario, pushCollider3D, {
-          x1: 0, z1: 34.5, x2: 0, z2: 50.5, ancho: 8.2, alto: 5.8,
-          yBase: 0.25, yFin: 0.25, matMuro: moriaBaseMat, matTecho: darkCliffMat, matViga: moriaPillarMat,
-          conTecho: true, conAntorchas: true, abrirLado: { side: -1, fromT: 0.25, toT: 0.72 }
-        });
-        // Alcoba lateral Oeste en Pasadizo de las Minas (wx -17..-4.5, wz 39..47)
-        crearPasadizo3D(grupoEscenario, pushCollider3D, {
-          x1: -17.5, z1: 43.0, x2: -4.2, z2: 43.0, ancho: 7.4, alto: 5.2,
-          yBase: 0.25, yFin: 0.25, matMuro: moriaBaseMat, matTecho: darkCliffMat, matViga: moriaPillarMat,
-          conTecho: true, conAntorchas: true
-        });
-        crearMuroSolido(grupoEscenario, 1.6, 6.2, 9.2, -18.0, 3.0, 43.0, moriaBaseMat);
-
-        // Zona 3 (Sala de los Pilares): estrado central elevado (y = 1.6) con rampa Sur suave
-        addBox(grupoEscenario, 12.0, 1.8, 12.0, 0.0, 1.6 - 0.9, 13.0, moriaPillarMat).userData.sinRelieveOrganico = true;
-        for (let st = 0; st < 8; st++) {
-          const sy = (1.6 * (st + 0.5)) / 8;
-          const sz = 25.0 - (st + 0.5) * (6.0 / 8);
-          addBox(grupoEscenario, 6.8, sy + 0.2, 0.85, 0.0, sy * 0.5, sz, moriaBaseMat).userData.sinRelieveOrganico = true;
-        }
-
-        // Zona 4 (Galería Estrecha descendente hacia la Cámara de Mazarbul / Puente, wz -24..2) — limpia, sin reja falsa ni bloque blanco suelto
-        crearPasadizo3D(grupoEscenario, pushCollider3D, {
-          x1: 0, z1: -24.0, x2: 0, z2: 2.0, ancho: 7.8, alto: 5.6,
-          yBase: 0.65, yFin: 1.60, matMuro: moriaBaseMat, matTecho: darkCliffMat, matViga: moriaPillarMat,
-          conTecho: true, conAntorchas: true
-        });
-        // Cierre sólido del flanco Este y Oeste de la galería previa al Balrog (visual + colisión acoplados)
-        crearMuroSolido(grupoEscenario, 2.4, 15.0, 29.0, 24.8, 7.2, -12.0, moriaBaseMat, { h3D: 16 });
-        crearMuroSolido(grupoEscenario, 2.4, 15.0, 29.0, -24.8, 7.2, -12.0, moriaBaseMat, { h3D: 16 });
-
-        let cs = 4421;
-        const crand = () => { cs = (cs * 9301 + 49297) % 233280; return cs / 233280; };
-        for (let i = 0; i < 18; i++) {
-          const side = i % 2 === 0 ? -1 : 1;
-          const rz = -22 + crand() * 90;
-          const maxW = rz > 33 ? 21.5 : 24.5;
-          const rx = side * (maxW - 1.5 - crand() * 2.5);
-          if (overlapsStructure3D(rx, rz, 0.8)) continue;
-          const ry = getTerrainHeight3D(rx, rz);
-          crearRocaSolida(grupoEscenario, 1.0 + crand() * 0.7, rx, ry + 0.35, rz, darkCliffMat, i * 19, 1, 0.28, 1.2, 0.75, 1.0, true);
-          const cMat = i % 3 === 0 ? amberCrystalMat : mithrilCrystalMat;
-          for (let k = 0; k < 3; k++) {
-            const shard = addLowPolyIco(grupoEscenario, 0.34 + crand() * 0.2, rx + (k - 1) * 0.38, ry + 0.82 + k * 0.14, rz, cMat, i * 31 + k, 0, 0.18, 0.5, 2.1, 0.5);
-            shard.rotation.set((crand() - 0.5) * 0.4, crand() * Math.PI, (crand() - 0.5) * 0.4);
-          }
+          const outerEmbers = new THREE.Mesh(new THREE.PlaneGeometry(5.5, 42), lavaGlowMat);
+          outerEmbers.rotation.x = -Math.PI / 2;
+          outerEmbers.position.set(side * 27.5, -1.5, -48.0);
+          outerEmbers.userData.skipPBR = true;
+          grupoEscenario.add(outerEmbers);
         }
       } else if (bioma === "isengard") {
         // --- NIVEL 2: ISENGARD (Barro oscuro, fosos con resplandor de forja, andamiajes industriales y Torre Negra de Orthanc al fondo) ---

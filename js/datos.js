@@ -575,11 +575,14 @@
     // Fase 9D · Carteles cinematográficos de zona (Dark Souls) y títulos de derrota de Jefes
     export const ZONAS_NIVEL = {
       moria: [
-        { id: "vestibulo", nombre: "Vestíbulo de las Puertas", minZ: 51, maxZ: 999 },
-        { id: "pasadizo",  nombre: "Pasadizo de las Minas",    minZ: 32, maxZ: 51 },
-        { id: "pilares",   nombre: "Sala de los Pilares",      minZ: 2,  maxZ: 32 },
-        { id: "galeria",   nombre: "Galería Estrecha",         minZ: -26, maxZ: 2 },
-        { id: "camara",    nombre: "Cámara de Mazarbul",       minZ: -999, maxZ: -26 }
+        // Fase 22A · Cruz Subterránea de Moria (5 zonas principales + 2 alas laterales opcionales con detección 3D)
+        { id: "abismo_udun",       nombre: "Abismo de la Llama de Udûn",          bounds: { minX: -24, maxX: 24,  minZ: -74, maxZ: -26, minY: 1.5, maxY: 20 } },
+        { id: "puente_khazad",     nombre: "Puente de Khazad-dûm",                bounds: { minX: -8,  maxX: 8,   minZ: -26, maxZ: 8,   minY: 1.5, maxY: 20 } },
+        { id: "descenso_profundo", nombre: "Descenso a las Profundidades",        bounds: { minX: -11, maxX: 11,  minZ: 8,   maxZ: 22,  minY: -1,  maxY: 20 } },
+        { id: "camara_mazarbul",   nombre: "Cámara de Mazarbul (Tumba de Balin)", bounds: { minX: -44, maxX: -18, minZ: 1,   maxZ: 24,  minY: -1,  maxY: 20 } },
+        { id: "forja_khazad",      nombre: "Forja Abandonada de Khazad",          bounds: { minX: 18,  maxX: 46,  minZ: 36,  maxZ: 62,  minY: -1,  maxY: 20 } },
+        { id: "vestibulo_durin",   nombre: "Vestíbulo de las Puertas de Durin",   bounds: { minX: -64, maxX: -28, minZ: 28,  maxZ: 60,  minY: -1,  maxY: 20 } },
+        { id: "gran_sala_dwarrow", nombre: "Gran Sala de Dwarrowdelf",            bounds: { minX: -28, maxX: 18,  minZ: 22,  maxZ: 68,  minY: -1,  maxY: 20 } }
       ],
       isengard: [
         { id: "anillo",    nombre: "Anillo Exterior de Isengard", minZ: 50, maxZ: 999 },
@@ -619,7 +622,7 @@
       const zonas = ZONAS_NIVEL[bioma];
       if (!zonas || zonas.length === 0) return { id: "zona", nombre: "Tierra Media", esJefe: false };
       if (room && room.fogGateCrossed) {
-        const zBoss = zonas.find((z) => z.id === "plaza_ciudadela" || z.id === "camara" || z.id === "orthanc" || z.id === "patio_cuernavilla" || z.id === "monte_destino") || zonas[zonas.length - 1];
+        const zBoss = zonas.find((z) => z.id === "plaza_ciudadela" || z.id === "abismo_udun" || z.id === "camara" || z.id === "orthanc" || z.id === "patio_cuernavilla" || z.id === "monte_destino") || zonas[zonas.length - 1];
         return { id: zBoss.id, nombre: zBoss.nombre, esJefe: true };
       }
       for (let i = 0; i < zonas.length; i++) {
