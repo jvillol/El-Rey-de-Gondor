@@ -63,6 +63,74 @@ let _andurilTrailMesh = null;
 let _andurilTrailTimer = 0;
 let _andurilTrailDur = 0.18;
 
+// Fase 16 · Visor de depuración de colisiones [F9] (rojo: biomeColliders, verde: walkableSurfaces)
+let _debugColGroup = null;
+let _debugColKey = "";
+function actualizarVisorColisionesF9() {
+  if (!state.debugCollidersF9) {
+    if (_debugColGroup) _debugColGroup.visible = false;
+    return;
+  }
+  const room = getCurrentRoom();
+  if (!room) return;
+  const key = `${state.tokenCargaNivel || 0}_${(room.biomeColliders || []).length}_${(room.walkableSurfaces || []).length}`;
+  if (!_debugColGroup) {
+    _debugColGroup = new THREE.Group();
+    _debugColGroup.name = "DebugCollidersF9";
+    scene.add(_debugColGroup);
+  }
+  _debugColGroup.visible = true;
+  if (_debugColKey === key) return;
+  _debugColKey = key;
+  while (_debugColGroup.children.length > 0) {
+    const ch = _debugColGroup.children.pop();
+    if (ch.geometry) ch.geometry.dispose();
+  }
+  const redMat = new THREE.MeshBasicMaterial({ color: 0xff3b30, wireframe: true, transparent: true, opacity: 0.72, depthTest: true });
+  const grnMat = new THREE.MeshBasicMaterial({ color: 0x38d96b, wireframe: true, transparent: true, opacity: 0.85, depthTest: true });
+
+  for (const c of (room.biomeColliders || [])) {
+    if (!c || c.disabled) continue;
+    const minX = to3DX(Math.min(c.x, c.x + c.w)), maxX = to3DX(Math.max(c.x, c.x + c.w));
+    const minZ = to3DZ(Math.min(c.y, c.y + c.h)), maxZ = to3DZ(Math.max(c.y, c.y + c.h));
+    const w3 = Math.max(0.25, Math.abs(maxX - minX));
+    const d3 = Math.max(0.25, Math.abs(maxZ - minZ));
+    const h3 = Math.max(0.6, Math.min(12.0, c.h3D !== undefined ? c.h3D : 6.0));
+    const baseY = Math.max(-1.0, c.baseY !== undefined ? c.baseY : 0);
+    const box = new THREE.Mesh(new THREE.BoxGeometry(w3, h3, d3), redMat);
+    box.position.set((minX + maxX) * 0.5, baseY + h3 * 0.5, (minZ + maxZ) * 0.5);
+    _debugColGroup.add(box);
+  }
+
+  for (const s of (room.walkableSurfaces || [])) {
+    if (!s) continue;
+    const w3 = Math.max(0.3, s.maxX - s.minX);
+    const d3 = Math.max(0.3, s.maxZ - s.minZ);
+    const cx = (s.minX + s.maxX) * 0.5, cz = (s.minZ + s.maxZ) * 0.5;
+    if (s.type === "ramp") {
+      const dy = (s.yEnd || 0) - (s.yStart || 0);
+      const yMid = ((s.yStart || 0) + (s.yEnd || 0)) * 0.5;
+      const span = s.axis === "x" ? w3 : d3;
+      const slopeLen = Math.hypot(span, dy);
+      const plane = new THREE.Mesh(
+        new THREE.PlaneGeometry(s.axis === "x" ? slopeLen : w3, s.axis === "x" ? d3 : slopeLen, 2, 2),
+        grnMat
+      );
+      plane.rotation.x = -Math.PI / 2;
+      const ang = Math.atan2(dy, span);
+      if (s.axis === "x") plane.rotation.y = 0, plane.rotation.z = ang;
+      else plane.rotation.x = -Math.PI / 2 - ang;
+      plane.position.set(cx, yMid + 0.08, cz);
+      _debugColGroup.add(plane);
+    } else {
+      const plane = new THREE.Mesh(new THREE.PlaneGeometry(w3, d3, 2, 2), grnMat);
+      plane.rotation.x = -Math.PI / 2;
+      plane.position.set(cx, (s.y || 0) + 0.08, cz);
+      _debugColGroup.add(plane);
+    }
+  }
+}
+
 export function activarEstelaAnduril(esRemate = false) {
   if (!_andurilTrailMesh) {
     const geo = new THREE.RingGeometry(1.38, 1.92, 22, 1, -Math.PI * 0.56, Math.PI * 1.12);
@@ -261,6 +329,8 @@ function aplicarArmaActivaAragorn(u) {
       actualizarFuegosActivos();
       // Fase 9B: actualiza estela de Andúril y chispas metálicas con gravedad
       actualizarEfectosCombate3D(dt > 0 ? dt : 0.016);
+      // Fase 16: visor de depuración de colisiones [F9]
+      actualizarVisorColisionesF9();
       if (state.roomPortalMesh && state.roomPortalMesh.visible) {
         if (state.roomPortalMesh.userData && state.roomPortalMesh.userData.portalRing) {
           state.roomPortalMesh.userData.portalRing.rotation.z = state.worldTime * 2.1;

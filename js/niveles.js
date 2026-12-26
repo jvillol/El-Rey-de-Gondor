@@ -275,11 +275,12 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
             put("Skull", kx, kz, ry, 1.1);
           }
         } else {
-          // Expansión táctica progresiva para Moria, Isengard, Helm y Mordor (evitando bloques sueltos en Cavernas de Helm y props sobre la lava de Mordor)
+          // Expansión táctica progresiva para Moria, Isengard, Helm y Mordor (Fase 16: sin Wall_Modular suelto en Moria/Helm/Mordor)
           const esMordorP = bioma === "mordor";
           const esHelmP = bioma === "helm";
+          const esMoriaP = bioma === "moria";
           for (const side of [-1, 1]) {
-            if (!esHelmP && !esMordorP) {
+            if (!esHelmP && !esMordorP && !esMoriaP) {
               put("Wall_Modular", side * 8.6, -13.5, Math.PI / 2, 1.05, { colRad: 1.3, colH: 4.2 });
             }
             if (!esMordorP) {
@@ -303,7 +304,10 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
         }
 
         // Fase 6: rompe las líneas rectas y esquinas cuadradas en todos los niveles con peñascos PBR, escombros y caminos de gravilla
-        const esquinasRocosas = [
+        const esquinasRocosas = esMinas ? [
+          [-22.5, 69.5, 2.2, 1.3, 1.2, 1.2, true], [22.5, 69.5, 2.2, 1.3, 1.2, 1.1, true],
+          [-22.8, 35.5, 2.0, 1.2, 1.1, 1.2, true], [22.8, 35.5, 2.0, 1.2, 1.1, 1.2, true]
+        ] : [
           // Esquinas y bordes irregulares de Sala 1
           [-22.5, 69.5, 2.4, 1.4, 1.3, 1.2, true], [22.5, 69.5, 2.5, 1.3, 1.4, 1.1, true],
           [-22.8, 35.5, 2.2, 1.2, 1.2, 1.3, true], [22.8, 35.5, 2.3, 1.3, 1.1, 1.2, true],
@@ -317,11 +321,11 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
         ];
         const addRockCollider = (rx, rz, rad, sx, sy, sz, ry) => {
           if (!room || !room.biomeColliders) return;
-          const cRadX = rad * sx * 0.78;
-          const cRadZ = rad * sz * 0.78;
+          const cRadX = rad * sx * 0.92;
+          const cRadZ = rad * sz * 0.92;
           const x1 = to2DX(rx - cRadX), x2 = to2DX(rx + cRadX);
           const y1 = to2DY(rz - cRadZ), y2 = to2DY(rz + cRadZ);
-          room.biomeColliders.push({ x: x1, y: y1, w: x2 - x1, h: y2 - y1, h3D: rad * sy + 1.4, baseY: ry });
+          room.biomeColliders.push({ x: x1, y: y1, w: x2 - x1, h: y2 - y1, h3D: rad * sy + 3.5, baseY: ry - 0.5 });
         };
 
         for (let i = 0; i < esquinasRocosas.length; i++) {
@@ -345,16 +349,18 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
             const rad = (esMinas ? 0.85 : 1.35) + ((rockSeed * 17) % 10) * 0.08;
             const syR = esMinas ? 0.72 : 1.15;
             propGroup.add(crearRocaPBR(bioma, { x: rx, y: ry + rad * 0.42, z: rz, radio: rad, sx: 1.35, sy: syR, sz: 1.55, rotY: rockSeed * 0.7, semilla: rockSeed++ }));
-            if (rad >= 0.95) addRockCollider(rx, rz, rad, 1.35, syR, 1.55, ry);
+            addRockCollider(rx, rz, rad, 1.35, syR, 1.55, ry);
           }
-          // Base de muros laterales de Sala 2 (wz = -21..26)
-          for (let rz = -21.0; rz <= 26.0; rz += pasoSala2) {
-            const rx = side * (esMinas ? 26.1 : 25.5);
-            const ry = getTerrainHeight3D(rx, rz);
-            const rad = (esMinas ? 0.92 : 1.48) + ((rockSeed * 13) % 10) * 0.09;
-            const syR = esMinas ? 0.78 : 1.25;
-            propGroup.add(crearRocaPBR(bioma, { x: rx, y: ry + rad * 0.44, z: rz, radio: rad, sx: 1.32, sy: syR, sz: 1.6, rotY: rockSeed * 0.9, semilla: rockSeed++ }));
-            if (rad >= 0.95) addRockCollider(rx, rz, rad, 1.32, syR, 1.6, ry);
+          // Base de muros laterales de Sala 2 (omitido en Minas Tirith para no generar rocas flotantes bajo la Escalinata/Galería)
+          if (!esMinas) {
+            for (let rz = -21.0; rz <= 26.0; rz += pasoSala2) {
+              const rx = side * 25.5;
+              const ry = getTerrainHeight3D(rx, rz);
+              const rad = 1.48 + ((rockSeed * 13) % 10) * 0.09;
+              const syR = 1.25;
+              propGroup.add(crearRocaPBR(bioma, { x: rx, y: ry + rad * 0.44, z: rz, radio: rad, sx: 1.32, sy: syR, sz: 1.6, rotY: rockSeed * 0.9, semilla: rockSeed++ }));
+              addRockCollider(rx, rz, rad, 1.32, syR, 1.6, ry);
+            }
           }
           // Peñascos rocosos flanqueando el perímetro de Sala 3 (Arena del Jefe) en niveles 1, 2, 4 y 5
           if (!esMinas) {
@@ -857,30 +863,14 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
           { x: to2DX(esMinasTirith ? 2.0 : 4.2), y: to2DY(esMinasTirith ? 4.0 : 15.0), y3D: esMinasTirith ? 2.2 : (esHelm ? 1.6 : (esMordor ? 1.9 : undefined)), exploded: false, mesh: null },
           { x: to2DX(esMinasTirith ? 29.0 : -1.5), y: to2DY(esMinasTirith ? -12.0 : -13.0), y3D: esMinasTirith ? 4.5 : (esMordor ? 2.8 : undefined), exploded: false, mesh: null }
         ],
-        // Fase 9D + 10A · Zonas visitadas (cartel cinematográfico) y atajos desbloqueables en los 5 niveles
+        // Fase 16 · Solo rejas de atajo reales empotradas de pared a pared (eliminadas las rejas falsas de Moria y Minas Tirith)
         visitedZones: {},
-        shortcuts: esMoria ? [
-          {
-            id: "moria_atajo_galeria", label: "Reja de la Galería",
-            wx: 14.8, wz: -14.0, x: to2DX(14.8), y: to2DY(-14.0),
-            width: 5.4, height: 5.8, unlockSide: "north",
-            opened: false, openProgress: 0, colliderTag: "shortcut_moria_1",
-            gateMesh: null, leverMesh: null
-          }
-        ] : (esIsengard ? [
+        shortcuts: esIsengard ? [
           {
             id: "isengard_atajo_trinchera", label: "Portón de la Trinchera",
             wx: -14.8, wz: -14.0, x: to2DX(-14.8), y: to2DY(-14.0),
             width: 5.4, height: 5.6, unlockSide: "north",
             opened: false, openProgress: 0, colliderTag: "shortcut_isengard_1",
-            gateMesh: null, leverMesh: null
-          }
-        ] : (esMinasTirith ? [
-          {
-            id: "minas_atajo_galeria", label: "Reja de los Reyes",
-            wx: 16.0, wz: -16.0, y3D: 4.5, x: to2DX(16.0), y: to2DY(-16.0),
-            width: 5.4, height: 5.6, unlockSide: "north",
-            opened: false, openProgress: 0, colliderTag: "shortcut_minas_1",
             gateMesh: null, leverMesh: null
           }
         ] : (esHelm ? [
@@ -891,7 +881,7 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
             opened: false, openProgress: 0, colliderTag: "shortcut_helm_1",
             gateMesh: null, leverMesh: null
           }
-        ] : [
+        ] : (esMordor ? [
           {
             id: "mordor_atajo_barad", label: "Reja de Barad-dûr",
             wx: 14.8, wz: -14.0, x: to2DX(14.8), y: to2DY(-14.0),
@@ -899,7 +889,7 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
             opened: false, openProgress: 0, colliderTag: "shortcut_mordor_1",
             gateMesh: null, leverMesh: null
           }
-        ]))),
+        ] : [])),
         orcs: [], pickups: [],
         // Progresión por salas cerradas (5 zonas conectadas en los 5 niveles)
         currentStage: 1,

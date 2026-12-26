@@ -837,7 +837,7 @@ import {
           ctx.lineWidth = 0.8;
           ctx.strokeRect(bx, py, bw, 4);
         }
-        // Fase 15B · Subtítulo cinematográfico de transición a Fase 2 bajo la barra del Jefe
+        // Fase 15B + 16 · Subtítulo cinematográfico de transición a Fase 2 elevado (+22px sobre la barra) para no solaparse con los controles
         if (state.bossPhase2SubTimer > 0 && state.bossPhase2Subtitle) {
           const subAlpha = Math.min(1, state.bossPhase2SubTimer * 1.4, (4.2 - state.bossPhase2SubTimer) * 3.0 + 0.1);
           ctx.save();
@@ -845,7 +845,7 @@ import {
           ctx.textAlign = "center";
           ctx.font = "italic 600 13.5px Georgia, 'Times New Roman', serif";
           ctx.fillStyle = "#ffca80";
-          ctx.fillText(`— ${state.bossPhase2Subtitle} —`, CONFIG.width / 2, by + bh + 24);
+          ctx.fillText(`— ${state.bossPhase2Subtitle} —`, CONFIG.width / 2, by - 30);
           ctx.restore();
         }
         ctx.restore();

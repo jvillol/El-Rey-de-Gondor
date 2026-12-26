@@ -863,6 +863,12 @@ import { reaparecerEnHogueraConservandoProgreso } from "./combate.js";
         }
       }
       if ((e.code === "KeyF" || e.code === "Tab") && !e.repeat && state.gameState === "playing") toggleLockOn();
+      if (e.code === "F9" && !e.repeat) {
+        e.preventDefault();
+        state.debugCollidersF9 = !state.debugCollidersF9;
+        showBanner("Visor de Colisiones [F9]", state.debugCollidersF9 ? "Rojo: colisionadores sólidos · Verde: superficies pisables" : "Oculto", 1.8);
+        return;
+      }
       if (e.code === "KeyC" && !e.repeat && state.gameState === "playing") tryDashOrCharge();
       if (e.code === "KeyV" && !e.repeat && state.gameState === "playing" && aragorn.weapon === "sword") trySwordAttack(true);
       if (e.code === "KeyQ" && !e.repeat) toggleWeapon();
