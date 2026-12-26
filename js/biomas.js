@@ -545,6 +545,9 @@ window.addEventListener("keydown", (e) => {
         const archH = isMoria ? 9.5 : 7.4;
         addBox(grupoEscenario, 2.2, archH + 1.5, 3.0, -5.5, archY + archH * 0.5 - 0.5, 32, trimMat);
         addBox(grupoEscenario, 2.2, archH + 1.5, 3.0, 5.5, archY + archH * 0.5 - 0.5, 32, trimMat);
+        // Colisionadores sólidos individuales en ambos pilares del arco Sala 1 -> Sala 2 (vano central libre)
+        pushCollider3D(-6.8, 30.2, -4.2, 33.8, archH + 2.0);
+        pushCollider3D(4.2, 30.2, 6.8, 33.8, archH + 2.0);
         addBox(grupoEscenario, 13.4, 1.7, 3.2, 0, archY + archH + 0.5, 32, wallMat);
         addBox(grupoEscenario, 9.6, 0.85, 3.4, 0, archY + archH + 1.6, 32, trimMat);
         if (isMoria) {
@@ -616,6 +619,9 @@ window.addEventListener("keydown", (e) => {
         const pH = isMoria ? 10.2 : 8.2;
         addBox(grupoEscenario, 2.4, pH + 1.6, 3.6, -5.0, gateY + pH * 0.5 - 0.5, -26, trimMat);
         addBox(grupoEscenario, 2.4, pH + 1.6, 3.6, 5.0, gateY + pH * 0.5 - 0.5, -26, trimMat);
+        // Colisionadores sólidos individuales en ambos pilares del portal de la Arena del Jefe (vano central libre)
+        pushCollider3D(-6.4, -28.0, -3.7, -24.0, pH + 2.0);
+        pushCollider3D(3.7, -28.0, 6.4, -24.0, pH + 2.0);
         addBox(grupoEscenario, 12.6, 1.9, 3.8, 0, gateY + pH + 0.6, -26, wallMat);
         addBox(grupoEscenario, 8.8, 1.0, 4.0, 0, gateY + pH + 1.9, -26, trimMat);
         if (isMoria) {

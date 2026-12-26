@@ -182,8 +182,8 @@
         fracAgarre: 0.50,
         escala: 1.0,
         alturaY: 0.0,
-        posicion: { x: 0, y: 0.02, z: 0.04 },
-        rotacion: { x: 0, y: 90, z: 0 }
+        posicion: { x: 0.0, y: 0.05, z: 0.03 },
+        rotacion: { x: 0, y: 0, z: 90 }
       },
       espada_orco: {
         ruta: "modelos/Espada_Orco.glb",
@@ -193,8 +193,8 @@
         fracAgarre: 0.17,
         escala: 1.0,
         alturaY: 0.0,
-        posicion: { x: 0, y: 0.03, z: 0.02 },
-        rotacion: { x: 0, y: 0, z: 0 }
+        posicion: { x: 0.02, y: 0.06, z: 0.03 },
+        rotacion: { x: 85, y: 0, z: -12 }
       },
       espada_uruk: {
         ruta: "modelos/Espada_Uruk.glb",
@@ -204,10 +204,10 @@
         fracAgarre: 0.17,
         escala: 1.0,
         alturaY: 0.0,
-        posicion: { x: 0, y: 0.03, z: 0.02 },
-        rotacion: { x: 0, y: 0, z: 0 }
+        posicion: { x: 0.02, y: 0.06, z: 0.03 },
+        rotacion: { x: 85, y: 0, z: -12 }
       },
-      // Fase 7A: escudo pegado al antebrazo/mano izquierda con cara frontal apuntando hacia delante (sin flotar ni ir de canto)
+      // Escudo paralelo al antebrazo izquierdo cubriendo el frente (eje fino normalizado a +Z y cara trasera en z=0)
       escudo_orco: {
         ruta: "modelos/Escudo_Orco.glb",
         tipo: "glb",
@@ -218,8 +218,8 @@
         fracAgarre: 0.50,
         escala: 1.0,
         alturaY: 0.0,
-        posicion: { x: 0.05, y: 0.16, z: 0.09 },
-        rotacion: { x: 8, y: 12, z: -6 }
+        posicion: { x: 0.04, y: 0.14, z: 0.06 },
+        rotacion: { x: 0, y: 0, z: 0 }
       },
       lanza_orco: {
         ruta: "modelos/Lanza_Orco.glb",
@@ -229,8 +229,8 @@
         fracAgarre: 0.18,
         escala: 1.0,
         alturaY: 0.0,
-        posicion: { x: 0.02, y: 0.04, z: 0.06 },
-        rotacion: { x: 75, y: 0, z: 0 }
+        posicion: { x: 0.02, y: 0.06, z: 0.04 },
+        rotacion: { x: 82, y: 0, z: -8 }
       },
       espectro_espada: {
         ruta: "modelos/Espectro_Espada.glb",

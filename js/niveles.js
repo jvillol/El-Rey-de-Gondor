@@ -46,11 +46,29 @@ import {
         const propGroup = new THREE.Group();
         propGroup.name = "PropsModulares3D";
 
+        const addArchPillarColliders = (wx, wz, rotY = 0, escala = 1.0) => {
+          if (!room || !room.biomeColliders) return;
+          const wy = getTerrainHeight3D(wx, wz);
+          const halfSpan = 3.25 * escala; // Deja libre el vano central (~4.4m) y bloquea ambos pilares laterales
+          const pRadX = 1.05 * escala;
+          const pRadZ = 1.15 * escala;
+          const cosR = Math.cos(rotY), sinR = Math.sin(rotY);
+          for (const side of [-1, 1]) {
+            const px = wx + side * halfSpan * cosR;
+            const pz = wz - side * halfSpan * sinR;
+            const x1 = to2DX(px - pRadX), x2 = to2DX(px + pRadX);
+            const y1 = to2DY(pz - pRadZ), y2 = to2DY(pz + pRadZ);
+            room.biomeColliders.push({ x: x1, y: y1, w: x2 - x1, h: y2 - y1, h3D: 7.5 * escala, baseY: wy - 0.5 });
+          }
+        };
+
         const put = (nombre, wx, wz, rotY = 0, escala = 1.0, { yOff = 0, colRad = 0, colH = 3.5 } = {}) => {
           const wy = getTerrainHeight3D(wx, wz) + yOff;
           const m = clonarProp3D(nombre, { x: wx, y: wy, z: wz, rotY, escala });
           if (m) propGroup.add(m);
-          if (colRad > 0 && room && room.biomeColliders) {
+          if (nombre === "Arch" || nombre === "Arch_bars") {
+            addArchPillarColliders(wx, wz, rotY, escala);
+          } else if (colRad > 0 && room && room.biomeColliders) {
             const x1 = to2DX(wx - colRad), x2 = to2DX(wx + colRad);
             const y1 = to2DY(wz - colRad), y2 = to2DY(wz + colRad);
             room.biomeColliders.push({ x: x1, y: y1, w: x2 - x1, h: y2 - y1, h3D: colH, baseY: wy });
@@ -105,6 +123,7 @@ import {
             }
             state.roomGate1Mesh.add(archBars);
           }
+          addArchPillarColliders(0, 32.0, 0, 1.24);
         } else {
           put("Arch_bars", 0, 32.0, 0, 1.15);
         }
