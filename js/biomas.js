@@ -5,7 +5,7 @@ import {
   createDeformedIcosahedronGeo, woodCrateTex
 } from "./materiales.js";
 import {
-  disposeObjeto3D, liberarEscenaCompletaGPU, addContactShadow, cargarDioramaEscenarioGLB
+  disposeObjeto3D, liberarEscenaCompletaGPU, addContactShadow
 } from "./modelosLoader.js";
 import { state, aragorn, to2DX, to2DY, getCurrentLevel, getCurrentRoom, showBanner } from "./estado.js";
 import {
@@ -368,17 +368,14 @@ window.addEventListener("keydown", (e) => {
           colors[i * 3] = cMudBase.r; colors[i * 3 + 1] = cMudBase.g; colors[i * 3 + 2] = cMudBase.b;
         }
       } else if (bioma === "minas_tirith") {
+        // Fase 21 · Suelo base 100% plano bajo las losas (y = -0.22) para eliminar el antiguo montículo de getTerrainHeight3D en el flanco izquierdo
         const cMarbleBright = new THREE.Color(0xeae5dc);
         const cMarbleWarm = new THREE.Color(0xd1cbc0);
-        const cScorch = new THREE.Color(0x968e83);
         for (let i = 0; i < posArr.count; i++) {
           const vx = posArr.getX(i), vz = posArr.getZ(i);
-          const vy = getTerrainHeight3D(vx, vz);
-          posArr.setY(i, vy);
-          const checker = ((Math.floor(vx * 0.3) + Math.floor(vz * 0.3)) & 1) ? 0.16 : 0.0;
-          tmpC.copy(cMarbleWarm).lerp(cMarbleBright, 0.48 + checker);
-          const scorchN = Math.sin(vx * 0.18) * Math.cos(vz * 0.15);
-          if (scorchN > 0.55) tmpC.lerp(cScorch, (scorchN - 0.55) * 0.9);
+          posArr.setY(i, -0.22);
+          const checker = ((Math.floor(vx * 0.3) + Math.floor(vz * 0.3)) & 1) ? 0.14 : 0.0;
+          tmpC.copy(cMarbleWarm).lerp(cMarbleBright, 0.50 + checker);
           colors[i * 3] = tmpC.r; colors[i * 3 + 1] = tmpC.g; colors[i * 3 + 2] = tmpC.b;
         }
       } else if (bioma === "helm") {
@@ -1146,36 +1143,7 @@ window.addEventListener("keydown", (e) => {
         pushCollider3D(16.2, -16.0, 18.0, -7.0, 6.0);
         // Fase 17A · Purgados los mamparos y portón bloqueado de Isengard en wz = -14: paso limpio y abierto hacia Orthanc
       } else if (bioma === "minas_tirith") {
-        // --- NIVEL 3: MINAS TIRITH (Paso 1: Diorama visual GLB de fondo + respaldo geométrico temporal) ---
-        // Respaldo geométrico ligero visible mientras descarga modelos/Minas_Tirith.glb (o si fallase)
-        const citadelFallback = new THREE.Group();
-        citadelFallback.name = "minas_tirith_fallback_citadel";
-        citadelFallback.position.set(0, 0, -124);
-        addCyl(citadelFallback, 26, 34, 24, 0, 12, 0, wallMat, 12);
-        addCyl(citadelFallback, 18, 23, 22, 0, 34, -4, trimMat, 12);
-        const prow = addBox(citadelFallback, 8, 48, 36, 0, 24, 14, wallMat);
-        prow.rotation.x = -0.12;
-        addCyl(citadelFallback, 2.6, 3.4, 34, 0, 62, -6, wallMat, 10);
-        addCyl(citadelFallback, 0.2, 2.8, 9, 0, 83, -6, trimMat, 10);
-        grupoEscenario.add(citadelFallback);
-
-        // Carga bajo demanda del diorama real (132k triángulos, solo visual, sin colisión física directa).
-        // Al salir del Nivel 3, vaciarGrupoEscenario() invoca disposeObjeto3D() sobre todo grupoEscenario
-        // liberando geometrías, materiales y texturas de la GPU; si el jugador cambió de nivel durante la
-        // descarga, se libera al instante con liberarEscenaCompletaGPU().
-        const tokenDioramaActual = dioramaLoadToken;
-        cargarDioramaEscenarioGLB("minas_tirith_diorama").then((res) => {
-          if (!res || !res.root) return;
-          if (tokenDioramaActual !== dioramaLoadToken || state.activeBiomeType !== "minas_tirith") {
-            liberarEscenaCompletaGPU(res.root);
-            return;
-          }
-          if (citadelFallback.parent === grupoEscenario) {
-            grupoEscenario.remove(citadelFallback);
-            disposeObjeto3D(citadelFallback);
-          }
-          grupoEscenario.add(res.root);
-        });
+        // Fase 21 · Eliminada la carga del modelo externo modelos/Minas_Tirith.glb; se conserva únicamente el cielo/horizonte y la arquitectura propia del nivel (incluida la Torre Blanca procedural).
 
         // =====================================================================
         // FASE 18B · GRAN DISTRITO ABIERTO DE MINAS TIRITH (7 ZONAS INTERCONECTADAS)
@@ -1292,14 +1260,10 @@ window.addEventListener("keydown", (e) => {
         // Fachadas urbanas Oeste flanqueando la entrada a la plazoleta
         crearMuroSolido(grupoEscenario, 1.8, 9.2, 10.4, -22.9, 4.6, 53.0, mtMarbleMat, { h3D: 16 });
         crearMuroSolido(grupoEscenario, 1.8, 9.2, 10.4, -22.9, 4.6, 33.0, mtMarbleMat, { h3D: 16 });
-        // Cierre perimetral sólido de la Plazoleta lateral Oeste
+        // Cierre perimetral sólido de la Plazoleta lateral Oeste (sin toldos bajos que tapen la cámara)
         crearMuroSolido(grupoEscenario, 12.6, 8.5, 1.4, -28.5, 4.25, 48.7, mtMarbleMat, { h3D: 16 });
         crearMuroSolido(grupoEscenario, 12.6, 8.5, 1.4, -28.5, 4.25, 37.3, mtMarbleMat, { h3D: 16 });
         crearMuroSolido(grupoEscenario, 1.4, 8.5, 12.4, -34.7, 4.25, 43.0, mtMarbleMat, { h3D: 16 });
-        // Toldos/marquesinas de madera sobre las fachadas (altos, sin bloquear cámara)
-        for (const tz of [52.0, 33.5]) {
-          addStone(2.2, 0.18, 4.2, -21.0, 3.8, tz, gondorBlueMat);
-        }
 
         // --- ZONA 3: ADARVE DE LA MURALLA EXTERIOR (Ruta Este panorámica: wx ∈ [8, 23], wz ∈ [28, 58], y = 0) ---
         addStone(15.0, 0.30, 30.0, 15.5, -0.14, 43.0, mtTrimMat);

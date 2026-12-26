@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { state, aragorn } from "./estado.js";
 import {
   to3DX, to3DZ, getTerrainHeight3D,
-  scene, ambientLight, hemiLight, dirLight, fillLight
+  renderer, scene, ambientLight, hemiLight, dirLight, fillLight
 } from "./escena.js";
 import { marcarActivoCompartido } from "./modelosLoader.js";
 
@@ -926,9 +926,9 @@ export function aplicarMaterialesPBRAlEscenario(bioma, grupoEsc) {
     if (geoType === "PlaneGeometry") {
       n.frustumCulled = false;
       if (m.vertexColors) {
-        // Suelo principal subdividido en TODOS los niveles: material PBR + ondulación sutil (0.05m) + variación tonal
+        // Suelo principal subdividido: en Minas Tirith permanece 100% plano (y exacto sin montículos)
         n.material = matSuelo;
-        if (!n.userData._relieveAplicado) {
+        if (bioma !== "minas_tirith" && !n.userData._relieveAplicado) {
           n.userData._relieveAplicado = true;
           aplicarRelieveOrganicoMalla(n, 0.05, 0.34, "suelo", true);
         }
@@ -998,16 +998,19 @@ export function aplicarMaterialesPBRAlEscenario(bioma, grupoEsc) {
   }
 }
 
-// Fase 18A · Iluminación cinematográfica con mayor contraste cielo/suelo (menor luz ambiente plana para ganar volumen y profundidad)
+// Fase 21 · Perfil de brillo e iluminación por bioma (Minas Tirith diurno intacto; Moria/Isengard/Helm/Mordor dramáticos y oscuros)
 export function aplicarAtmosferaEpicaNivel(bioma) {
   const presets = {
-    moria:        { fog: 0x131826, dens: 0.0074, bg: 0x101421, sky: 0x7e99c7, gnd: 0x261f1b, hInt: 1.25, dCol: 0xffbc78, dInt: 2.15, aInt: 0.40, fCol: 0x7f9fd1, fInt: 0.58 },
-    isengard:     { fog: 0x2e2620, dens: 0.0064, bg: 0x26201b, sky: 0x9aa9bd, gnd: 0x332419, hInt: 1.28, dCol: 0xffba73, dInt: 2.30, aInt: 0.42, fCol: 0xe67c35, fInt: 0.62 },
-    minas_tirith: { fog: 0x3a404f, dens: 0.0056, bg: 0x343b4a, sky: 0xdce8ff, gnd: 0x6e665c, hInt: 1.05, dCol: 0xffd29e, dInt: 2.35, aInt: 0.36, fCol: 0x8da6cf, fInt: 0.45 },
-    helm:         { fog: 0x192840, dens: 0.0062, bg: 0x142136, sky: 0xdce8ff, gnd: 0x6e665c, hInt: 1.05, dCol: 0xc2defc, dInt: 2.25, aInt: 0.42, fCol: 0x7ba8de, fInt: 0.58 },
-    mordor:       { fog: 0x3d150c, dens: 0.0062, bg: 0x331109, sky: 0xd16443, gnd: 0x3d160c, hInt: 1.26, dCol: 0xff924d, dInt: 2.45, aInt: 0.40, fCol: 0xff6224, fInt: 0.68 }
+    moria:        { exp: 0.68, envInt: 0.32, fog: 0x090c14, dens: 0.0085, bg: 0x080b12, sky: 0x455878, gnd: 0x161210, hInt: 0.52, dCol: 0x7a96c4, dInt: 0.85, aInt: 0.16, fCol: 0x5c7aa8, fInt: 0.32 },
+    isengard:     { exp: 0.72, envInt: 0.38, fog: 0x211b17, dens: 0.0082, bg: 0x1c1714, sky: 0x627080, gnd: 0x201812, hInt: 0.60, dCol: 0xc29874, dInt: 1.05, aInt: 0.18, fCol: 0x9c6038, fInt: 0.35 },
+    minas_tirith: { exp: 1.05, envInt: 0.85, fog: 0x3a404f, dens: 0.0056, bg: 0x343b4a, sky: 0xdce8ff, gnd: 0x6e665c, hInt: 1.05, dCol: 0xffd29e, dInt: 2.35, aInt: 0.36, fCol: 0x8da6cf, fInt: 0.45 },
+    helm:         { exp: 0.64, envInt: 0.30, fog: 0x0b1320, dens: 0.0076, bg: 0x08101c, sky: 0x4a6994, gnd: 0x141a24, hInt: 0.48, dCol: 0x88b0e0, dInt: 0.82, aInt: 0.15, fCol: 0x5278a8, fInt: 0.30 },
+    mordor:       { exp: 0.74, envInt: 0.36, fog: 0x290c06, dens: 0.0074, bg: 0x210905, sky: 0x783424, gnd: 0x2e1008, hInt: 0.56, dCol: 0xd96b38, dInt: 1.15, aInt: 0.18, fCol: 0xc7481c, fInt: 0.38 }
   };
   const p = presets[bioma] || presets.minas_tirith;
+  if (renderer) renderer.toneMappingExposure = p.exp;
+  if ("environmentIntensity" in scene) scene.environmentIntensity = p.envInt;
+  state.currentBiomeExposure = p.exp;
   scene.background = new THREE.Color(p.bg);
   scene.fog = new THREE.FogExp2(p.fog, p.dens);
   hemiLight.color.setHex(p.sky);

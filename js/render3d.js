@@ -66,7 +66,7 @@ export function aplicarCalidadGrafica(calidad = "high") {
   const esAlta = state.graphicsQuality === "high";
   if (renderer) {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = state.currentBiomeExposure || 1.05;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
