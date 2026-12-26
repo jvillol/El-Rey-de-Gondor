@@ -564,8 +564,13 @@ if (typeof window !== "undefined" && !window.__reyGondorFase9DListener) {
     export function updateAragorn(dt) {
       const room = getCurrentRoom();
 
-      // Validar objetivo fijado
-      if (state.lockedTarget && (!room.orcs.includes(state.lockedTarget) || state.lockedTarget.hp <= 0)) {
+      // Validar objetivo fijado (se libera automáticamente si muere o supera 24m = 600u)
+      if (
+        state.lockedTarget &&
+        (!room.orcs.includes(state.lockedTarget) ||
+          state.lockedTarget.hp <= 0 ||
+          Math.hypot(state.lockedTarget.x - aragorn.x, state.lockedTarget.y - aragorn.y) > 600)
+      ) {
         state.lockedTarget = null;
       }
 

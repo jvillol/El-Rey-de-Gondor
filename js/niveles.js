@@ -791,9 +791,21 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
     }
 
     export function generateDungeon(levelIndex) {
+      state.currentLevelIndex = levelIndex;
       const levelData = NIVELES[levelIndex];
       state.activeBiomeType = levelData.bioma || "moria";
+      // Fase 11A · Limpia inmediatamente todos los banners activos al cambiar de nivel y restaura vida/estamina/frascos al 100%
       state.finalVictoryTimer = 0;
+      state.victoryBannerTimer = 0;
+      state.victoryBannerText = "";
+      state.bannerTimer = 0;
+      state.zoneBannerTimer = 0;
+      state.bonfireBannerTimer = 0;
+      state.bonfireFlashTimer = 0;
+      state.companionDialogue = null;
+      aragorn.hp = aragorn.maxHp;
+      aragorn.stamina = aragorn.maxStamina;
+      aragorn.flasks = aragorn.maxFlasks;
       const miTokenCarga = ++state.tokenCargaNivel;
       state.nivelCargandoGPU = true;
 
@@ -997,7 +1009,12 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
       aragorn.hasMinimap = false; // El mapa comprado dura 1 nivel
       state.currentLevelIndex += 1;
       state.checkpoint = null;
-      aragorn.hp = Math.min(aragorn.maxHp, aragorn.hp + 35);
+      state.victoryBannerTimer = 0;
+      state.victoryBannerText = "";
+      state.bannerTimer = 0;
+      state.zoneBannerTimer = 0;
+      state.bonfireBannerTimer = 0;
+      aragorn.hp = aragorn.maxHp;
       aragorn.flasks = aragorn.maxFlasks;
       aragorn.stamina = aragorn.maxStamina;
       state.lockedTarget = null;

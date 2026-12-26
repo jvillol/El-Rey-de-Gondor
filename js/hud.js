@@ -506,9 +506,10 @@ import {
         ctx.fillText(title, x + 37, slotY + 60);
         ctx.restore();
       };
-      drawSlot(18, "Arma", aragorn.weapon === "sword" ? "Andúril" : "Arco", "Q", "#e2cfa2", true);
-      drawSlot(100, "Athelas", `${aragorn.flasks}/${aragorn.maxFlasks}`, "R", aragorn.flasks > 0 ? "#51cf66" : "#7a8594", aragorn.flasks > 0);
-      drawSlot(182, "Flechas", String(aragorn.arrows), "Arco", aragorn.arrows > 0 ? "#ffe066" : "#e06c75", aragorn.weapon === "bow");
+      const isPad = Boolean(gpState.connected);
+      drawSlot(18, "Arma", aragorn.weapon === "sword" ? "Andúril" : "Arco", isPad ? "Y/RB" : "Q", "#e2cfa2", true);
+      drawSlot(100, "Athelas", `${aragorn.flasks}/${aragorn.maxFlasks}`, isPad ? "R" : "R", aragorn.flasks > 0 ? "#51cf66" : "#7a8594", aragorn.flasks > 0);
+      drawSlot(182, "Flechas", String(aragorn.arrows), isPad ? "RT" : "Arco", aragorn.arrows > 0 ? "#ffe066" : "#e06c75", aragorn.weapon === "bow");
 
       // FASE 9C · Medidor compacto de "Modo Perfecto" (estilo El Retorno del Rey) encima de las ranuras rápidas
       {
@@ -562,23 +563,26 @@ import {
         ctx.restore();
       }
 
-      // Aviso discreto de cámara con ratón, sensibilidad y guía rápida de controles [H]
+      // Aviso discreto adaptativo (mando vs. teclado/ratón) y guía rápida de controles [H]
       if (state.gameState === "playing") {
         ctx.save();
         ctx.fillStyle = "rgba(8, 12, 18, 0.68)";
-        ctx.fillRect(CONFIG.width - 372, CONFIG.height - 32, 358, 22);
+        ctx.fillRect(CONFIG.width - 420, CONFIG.height - 32, 406, 22);
         ctx.font = "500 11px 'Segoe UI', sans-serif";
         ctx.textAlign = "center";
         ctx.fillStyle = "#cfdbe8";
-        const hint = camState.pointerLocked
-          ? `[H] Controles · Sens: ${Math.round(camState.sensitivity * 100)}% (-/+) · E: Interactuar · Esc libera`
-          : "Clic: cámara · [H] Controles · Espacio: Saltar · C: Rodar · E: Hogueras/Atajos";
-        ctx.fillText(hint, CONFIG.width - 193, CONFIG.height - 17);
+        const hint = gpState.connected
+          ? "A: Saltar/Interact · B: Rodar · X/RT: Atacar · LT/LB: Bloquear · R3: Fijar · [H] Controles"
+          : (camState.pointerLocked
+            ? `[H] Controles · Sens: ${Math.round(camState.sensitivity * 100)}% (-/+) · E: Interactuar · Esc libera`
+            : "Clic: cámara · [H] Controles · Espacio: Saltar · C: Rodar · E: Hogueras/Atajos");
+        ctx.fillText(hint, CONFIG.width - 217, CONFIG.height - 17);
         ctx.restore();
       }
 
-      // AVISOS CONTEXTUALES DISCRETOS ESTILO DARK SOULS (Puerta de Niebla, Atajos, Barreras selladas, Punto de Gracia y Nueva Gracia de Victoria)
+      // AVISOS CONTEXTUALES DISCRETOS ESTILO DARK SOULS (adaptativos para teclado [E] o mando [A])
       if (state.gameState === "playing") {
+        const btnInteract = gpState.connected ? "A" : "E";
         let promptText = null;
         let nearShortcutPrompt = null;
         if (room.shortcuts && room.shortcuts.length > 0) {
@@ -587,20 +591,26 @@ import {
             if (!sc.opened && Math.hypot(aragorn.x - sc.x, aragorn.y - sc.y) <= 102) {
               const canUnlock = sc.unlockSide === "south" ? (hzP > sc.wz) : (hzP < sc.wz);
               nearShortcutPrompt = canUnlock
-                ? `Tirar de la palanca · Abrir atajo (${sc.label || "Reja"}) [E]`
-                : `Examinar ${sc.label || "reja"} [E]`;
+                ? `Tirar de la palanca · Abrir atajo (${sc.label || "Reja"}) [${btnInteract}]`
+                : `Examinar ${sc.label || "reja"} [${btnInteract}]`;
               break;
             }
           }
         }
+        const nearChest = Boolean(
+          room.optionalChestPos && !room.optionalChestOpened &&
+          Math.hypot(aragorn.x - room.optionalChestPos.x, aragorn.y - room.optionalChestPos.y) < 92
+        );
         if (room.portalActive && room.portalDelay <= 0 && Math.hypot(aragorn.x - room.portalPos.x, aragorn.y - room.portalPos.y) < 92) {
           promptText = state.currentLevelIndex + 1 < NIVELES.length
-            ? "Tocar la Gracia y avanzar al siguiente nivel [E / Botón A]"
-            : "Tocar la Gracia de la Victoria [E / Botón A]";
+            ? `Tocar la Gracia y avanzar al siguiente nivel [${btnInteract}]`
+            : `Tocar la Gracia de la Victoria [${btnInteract}]`;
         } else if (nearShortcutPrompt) {
           promptText = nearShortcutPrompt;
+        } else if (nearChest) {
+          promptText = `Abrir Cofre de Gondor [${btnInteract}]`;
         } else if (isNearFogGate(room)) {
-          promptText = "Atravesar la niebla [E / Botón A]";
+          promptText = `Atravesar la niebla [${btnInteract}]`;
         } else if (isNearLockedRoom1Gate(room)) {
           const rem1 = room.orcs.filter((o) => o.roomStage === 1 && o.hp > 0).length;
           promptText = `Barrera sellada · Derrota a los enemigos de la Sala 1 (${rem1})`;
@@ -608,7 +618,7 @@ import {
           const rem2 = room.orcs.filter((o) => o.roomStage === 2 && o.hp > 0).length;
           promptText = `Puerta de Niebla sellada · Despeja la Sala 2 (${rem2})`;
         } else if (isNearGrace(room)) {
-          promptText = "Descansar en la Hoguera (revive enemigos menores) [E]";
+          promptText = `Descansar en la Hoguera (revive enemigos menores) [${btnInteract}]`;
         }
         if (promptText) {
           ctx.save();
@@ -1053,8 +1063,14 @@ import {
       ctx.fillText(`¡ARAGORN SUBE A NIVEL ${aragorn.level}!`, CONFIG.width / 2, 140);
       ctx.font = "500 16px 'Segoe UI', sans-serif";
       ctx.fillStyle = "#d0dbe8";
-      ctx.fillText("Elige una mejora permanente (haz clic o pulsa 1, 2 o 3):", CONFIG.width / 2, 186);
+      ctx.fillText(
+        gpState.connected
+          ? "Stick/Cruceta + [A] Confirmar · Selección rápida: [X] 1 · [Y] 2 · [B] 3"
+          : "Elige una mejora permanente (haz clic o pulsa 1, 2 o 3):",
+        CONFIG.width / 2, 186
+      );
 
+      const padBadges = ["X", "Y", "B"];
       for (const c of cards) {
         const hover = (mouse.screenX >= c.x && mouse.screenX <= c.x + c.w && mouse.screenY >= c.y && mouse.screenY <= c.y + c.h) || (gpState.connected && gpState.menuIndex === c.index);
         ctx.fillStyle = hover ? "rgba(30, 46, 66, 0.96)" : "rgba(15, 23, 35, 0.94)";
@@ -1065,7 +1081,7 @@ import {
         ctx.fillStyle = c.item.accent;
         ctx.beginPath(); ctx.arc(c.x + c.w / 2, c.y + 42, 18, 0, Math.PI * 2); ctx.fill();
         ctx.font = "700 18px 'Segoe UI', sans-serif"; ctx.fillStyle = "#080d14";
-        ctx.fillText(String(c.index + 1), c.x + c.w / 2, c.y + 48);
+        ctx.fillText(gpState.connected ? (padBadges[c.index] || String(c.index + 1)) : String(c.index + 1), c.x + c.w / 2, c.y + 48);
         ctx.font = "700 20px 'Segoe UI', sans-serif"; ctx.fillStyle = "#ffffff";
         ctx.fillText(c.item.name, c.x + c.w / 2, c.y + 94);
         ctx.font = "600 13px 'Segoe UI', sans-serif"; ctx.fillStyle = c.item.accent;
@@ -1192,7 +1208,8 @@ import {
       ctx.strokeStyle = "#e2cfa2"; ctx.lineWidth = 2; ctx.strokeRect(restartButton.x, restartButton.y, restartButton.width, restartButton.height);
       ctx.font = "600 16px 'Segoe UI', sans-serif"; ctx.fillStyle = "#f4f8ff";
       const hasCp = Boolean(state.checkpoint && state.checkpoint.levelIndex === state.currentLevelIndex);
-      ctx.fillText(isWin ? "Jugar de nuevo (R / Start)" : (hasCp ? "Reaparecer en Hoguera (R / Start)" : "Reintentar (R / Start)"), CONFIG.width / 2, restartButton.y + 30);
+      const retryHint = gpState.connected ? "A / Start" : "R / Start";
+      ctx.fillText(isWin ? `Jugar de nuevo (${retryHint})` : (hasCp ? `Reaparecer en Hoguera (${retryHint})` : `Reintentar (${retryHint})`), CONFIG.width / 2, restartButton.y + 30);
       if (!isWin) {
         ctx.font = "500 12px 'Segoe UI', sans-serif";
         ctx.fillStyle = "#9fb3c8";

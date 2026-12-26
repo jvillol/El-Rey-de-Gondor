@@ -64,14 +64,18 @@ export function obtenerMallasOclusorasCamara() {
     }
     const gt = n.geometry.type || "";
     if (gt === "PlaneGeometry" || gt === "RingGeometry") return;
-    // Incluye siempre los muros y techos de pasadizos techados (crearPasadizo3D) aunque sean losas delgadas
-    if (n.userData && n.userData.esPasadizo) {
+    // Incluye siempre muros/techos de pasadizos (crearPasadizo3D), rocas grandes y rejas cerradas
+    if (n.userData && (n.userData.esPasadizo || n.userData.esTechoPasadizo)) {
+      lista.push(n);
+      return;
+    }
+    if (gt === "DodecahedronGeometry" || gt === "IcosahedronGeometry") {
       lista.push(n);
       return;
     }
     _camOccluderBox.setFromObject(n);
     const h = _camOccluderBox.max.y - _camOccluderBox.min.y;
-    if (h >= 1.75) lista.push(n);
+    if (h >= 1.55) lista.push(n);
   });
   _camOccluderMeshes = lista;
   return _camOccluderMeshes;
@@ -95,13 +99,13 @@ export function actualizarCamara3D(dt, ax, az) {
 
   camState.zSmooth += (aragorn.z - camState.zSmooth) * Math.min(1, realDt * 6.5);
 
-  // Si hay objetivo fijado (F/Tab), orienta suavemente la cámara hacia el enemigo
+  // Si hay objetivo fijado (R3 / Tab / F / Clic central), orienta suavemente la cámara para mantenerlo encuadrado
   if (state.lockedTarget && state.lockedTarget.hp > 0) {
     const desiredYaw = Math.atan2(state.lockedTarget.x - aragorn.x, -(state.lockedTarget.y - aragorn.y));
     let diff = desiredYaw - camState.targetYaw;
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
-    camState.targetYaw += diff * Math.min(1, dt * 3.0);
+    camState.targetYaw += diff * Math.min(1, realDt * 5.2);
   }
 
   // Interpolación suave de cámara con ratón de baja sensibilidad
@@ -136,11 +140,18 @@ export function actualizarCamara3D(dt, ax, az) {
     }
   }
   const baseDist = (isBowAim ? 6.4 : camState.dist) * (1 - ripostePulse * 0.28);
-  const targetDist = techoPasadizo !== null ? Math.min(baseDist, 4.35) : baseDist;
+  const targetDist = techoPasadizo !== null ? Math.min(baseDist, 3.85) : baseDist;
   const horizDist = targetDist * Math.cos(camState.pitch);
   const rawCamY = 2.32 + camState.zSmooth * 0.92 + targetDist * Math.sin(camState.pitch);
-  const camY = techoPasadizo !== null ? Math.min(rawCamY, techoPasadizo - 0.72) : rawCamY;
-  const shoulderOffset = isBowAim ? 1.05 : (techoPasadizo !== null ? 0.22 : 0.36);
+  const camY = techoPasadizo !== null ? Math.min(rawCamY, techoPasadizo - 1.05) : rawCamY;
+  const shoulderOffset = isBowAim ? 1.05 : (techoPasadizo !== null ? 0.16 : 0.36);
+
+  // Fase 11A · Reduce camera.near en interiores/pasadizos estrechos para evitar clipping contra muros o techos cercanos
+  const desiredNear = techoPasadizo !== null ? 0.12 : 0.25;
+  if (Math.abs(camera.near - desiredNear) > 0.01) {
+    camera.near = desiredNear;
+    camera.updateProjectionMatrix();
+  }
 
   _camDesiredPos.set(
     ax - fwdX * horizDist + rgtX * shoulderOffset,
@@ -166,7 +177,7 @@ export function actualizarCamara3D(dt, ax, az) {
     if (camRoom && camRoom.biomeColliders) {
       for (let i = 0; i < camRoom.biomeColliders.length; i++) {
         const c = camRoom.biomeColliders[i];
-        if (!c || (c.h3D !== undefined && c.h3D < 2.3)) continue;
+        if (!c || c.disabled || (c.h3D !== undefined && c.h3D < 2.1)) continue;
         const minX = to3DX(c.x) - 0.35;
         const maxX = to3DX(c.x + c.w) + 0.35;
         const minZ = to3DZ(c.y) - 0.35;
@@ -207,19 +218,25 @@ export function actualizarCamara3D(dt, ax, az) {
       }
     }
 
-    // Raycaster corto desde hombro/cabeza de Aragorn hacia la cámara contra muros, columnas y props grandes
+    // Si la barrera trasera de Sala 2 está cerrada (roomGate1Mesh visible), impide que la cámara quede detrás de la reja roja
+    if (camRoom && camRoom.room2RearLocked && !camRoom.room2Cleared && pivotZ < 31.5 && _camDesiredPos.z > 31.2) {
+      const tGate = (31.2 - pivotZ) / Math.max(0.001, _camDesiredPos.z - pivotZ);
+      if (tGate > 0.1 && tGate < bestT) bestT = tGate;
+    }
+
+    // Raycaster corto desde hombro/cabeza de Aragorn hacia la cámara contra muros, techos, rocas, columnas y rejas cerradas
     const rayDist = Math.hypot(dirX, dirY, dirZ);
-    if (rayDist > 0.5) {
+    if (rayDist > 0.45) {
       const oclusoras = obtenerMallasOclusorasCamara();
       if (oclusoras.length > 0) {
         _camRayOrigin.set(pivotX, pivotY, pivotZ);
         _camRayDir.set(dirX / rayDist, dirY / rayDist, dirZ / rayDist);
         _camRaycaster.set(_camRayOrigin, _camRayDir);
-        _camRaycaster.near = 0.25;
+        _camRaycaster.near = 0.15;
         _camRaycaster.far = rayDist;
         const hits = _camRaycaster.intersectObjects(oclusoras, false);
         if (hits.length > 0) {
-          const distSegura = Math.max(1.55, hits[0].distance - 0.55);
+          const distSegura = Math.max(1.25, hits[0].distance - 0.58);
           const tRay = distSegura / rayDist;
           if (tRay < bestT) bestT = tRay;
         }
@@ -227,8 +244,11 @@ export function actualizarCamara3D(dt, ax, az) {
     }
 
     if (bestT < 1.0) {
-      const safeT = Math.max(0.22, bestT - 0.04);
+      const safeT = Math.max(0.18, bestT - 0.04);
       _camDesiredPos.set(pivotX + dirX * safeT, pivotY + dirY * safeT, pivotZ + dirZ * safeT);
+    }
+    if (techoPasadizo !== null) {
+      _camDesiredPos.y = Math.min(_camDesiredPos.y, techoPasadizo - 0.95);
     }
   }
 

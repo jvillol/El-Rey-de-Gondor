@@ -93,26 +93,45 @@ import {
       const startHeld = btn(9);                  // Botón Start (Menu): Reiniciar en "Has caído"
       const lockOnHeld = btn(11);                // R3 (pulsar stick derecho): Fijar objetivo
 
-      // Botón Start (Menu): Reiniciar cuando salga la pantalla de "Has caído" (o Victoria / avanzar en Tienda)
-      if (startHeld && !gpState.prevStart) {
+      // Debounce al entrar en menús (levelup / gameover) para no confirmar por accidente un botón pulsado en combate
+      if (gpState._lastState !== state.gameState) {
+        gpState._lastState = state.gameState;
+        gpState._menuDebounce = (state.gameState === "levelup" || state.gameState === "gameover") ? 0.35 : 0;
+        if (state.gameState === "levelup") gpState.menuIndex = 0;
+      }
+      if ((gpState._menuDebounce || 0) > 0) {
+        gpState._menuDebounce = Math.max(0, gpState._menuDebounce - dt);
+      }
+      const menuListo = (gpState._menuDebounce || 0) <= 0;
+
+      // Botón Start (Menu) o A en "Has caído": reaparecer en última hoguera / reiniciar
+      if (menuListo && ((startHeld && !gpState.prevStart) || (state.gameState === "gameover" && jumpHeld && !gpState.prevJump))) {
         if (state.gameState === "gameover") {
           respawnAtCheckpoint();
-        } else if (state.gameState === "victory") {
+        } else if (state.gameState === "victory" && startHeld && !gpState.prevStart) {
           resetGame();
-        } else if (state.gameState === "shop") {
+        } else if (state.gameState === "shop" && startHeld && !gpState.prevStart) {
           enterNextDungeonLevel();
         }
       }
 
-      // Navegación cómoda con mando en pantalla de Subida de Nivel (Stick/Cruceta Izq-Der + Botón A)
+      // Navegación completa con mando en pantalla de Subida de Nivel: D-Pad/Stick + A confirma, o selección rápida X(1) / Y(2) / B(3)
       if (state.gameState === "levelup") {
         const navDir = gpState.moveX > 0.5 ? 1 : (gpState.moveX < -0.5 ? -1 : 0);
         if (navDir !== 0 && gpState.prevMenuNav === 0 && state.levelUpChoices.length > 0) {
           gpState.menuIndex = (gpState.menuIndex + navDir + state.levelUpChoices.length) % state.levelUpChoices.length;
         }
         gpState.prevMenuNav = navDir;
-        if (jumpHeld && !gpState.prevJump) {
-          chooseLevelUp(gpState.menuIndex);
+        if (menuListo && state.levelUpChoices.length > 0) {
+          if (jumpHeld && !gpState.prevJump) {
+            chooseLevelUp(gpState.menuIndex);
+          } else if (btn(2) && !gpState.prevBtnX && state.levelUpChoices.length >= 1) {
+            chooseLevelUp(0);
+          } else if (btn(3) && !gpState.prevBtnY && state.levelUpChoices.length >= 2) {
+            chooseLevelUp(1);
+          } else if (rollHeld && !gpState.prevRoll && state.levelUpChoices.length >= 3) {
+            chooseLevelUp(2);
+          }
         }
       } else if (state.gameState === "playing") {
         // Botón A: Atravesar Puerta de Niebla o Descansar en la Gracia si estás junto a ellas; si no, Saltar
@@ -194,6 +213,8 @@ import {
       gpState.prevSwap = swapHeld;
       gpState.prevStart = startHeld;
       gpState.prevLockOn = lockOnHeld;
+      gpState.prevBtnX = btn(2);
+      gpState.prevBtnY = btn(3);
     }
 
     export function isSprintHeld() {
@@ -240,15 +261,19 @@ import {
         state.lockedTarget = null;
         return;
       }
-      // Fija al enemigo/jefe más cercano y preferiblemente delante de la cámara
+      // Fase 11A · Fija al enemigo vivo más cercano dentro de 18m (450u) en el cono frontal de la cámara
+      const maxLockDist = 450; // 18 metros (25u = 1m)
       const fwdX = Math.sin(camState.yaw), fwdY = -Math.cos(camState.yaw);
       let best = null, bestScore = Infinity;
       for (const orc of room.orcs) {
         if (orc.hp <= 0) continue;
         const dx = orc.x - aragorn.x, dy = orc.y - aragorn.y;
-        const d = Math.hypot(dx, dy) || 1;
-        const dot = (dx / d) * fwdX + (dy / d) * fwdY;
-        const score = d - dot * 180 - (orc.isBoss ? 120 : 0);
+        const d = Math.hypot(dx, dy);
+        if (d > maxLockDist) continue;
+        const inv = 1 / (d || 1);
+        const dot = (dx * inv) * fwdX + (dy * inv) * fwdY;
+        if (dot < 0.15 && d > 95) continue; // Cono frontal (salvo enemigo pegado cuerpo a cuerpo)
+        const score = d - dot * 160 - (orc.isBoss ? 100 : 0);
         if (score < bestScore) { bestScore = score; best = orc; }
       }
       state.lockedTarget = best;
