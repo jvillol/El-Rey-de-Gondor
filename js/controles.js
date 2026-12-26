@@ -94,11 +94,12 @@ import { reaparecerEnHogueraConservandoProgreso } from "./combate.js";
       const startHeld = btn(9);                  // Botón Start (Menu): Reiniciar en "Has caído"
       const lockOnHeld = btn(11);                // R3 (pulsar stick derecho): Fijar objetivo
 
-      // Debounce al entrar en menús (levelup / gameover) para no confirmar por accidente un botón pulsado en combate
+      // Debounce al entrar en menús (levelup / gameover / shop) para no confirmar por accidente un botón pulsado en combate
       if (gpState._lastState !== state.gameState) {
         gpState._lastState = state.gameState;
-        gpState._menuDebounce = (state.gameState === "levelup" || state.gameState === "gameover") ? 0.35 : 0;
+        gpState._menuDebounce = (state.gameState === "levelup" || state.gameState === "gameover" || state.gameState === "shop") ? 0.35 : 0;
         if (state.gameState === "levelup") gpState.menuIndex = 0;
+        if (state.gameState === "shop") gpState.shopIndex = 0;
       }
       if ((gpState._menuDebounce || 0) > 0) {
         gpState._menuDebounce = Math.max(0, gpState._menuDebounce - dt);
@@ -116,8 +117,37 @@ import { reaparecerEnHogueraConservandoProgreso } from "./combate.js";
         }
       }
 
-      // Navegación completa con mando en pantalla de Subida de Nivel: D-Pad/Stick + A confirma, o selección rápida X(1) / Y(2) / B(3)
-      if (state.gameState === "levelup") {
+      // Fase 14A · Navegación completa con mando en el Campamento entre niveles (D-Pad/Stick + A comprar/confirmar + Start continuar)
+      if (state.gameState === "shop") {
+        const { compCards, upgradeCards, supplyCards } = getShopCardRects();
+        const allItems = [
+          ...compCards.map((c) => ({ cx: c.x + c.w / 2, cy: c.y + c.h / 2 })),
+          ...upgradeCards.map((u) => ({ cx: u.x + u.w / 2, cy: u.y + u.h / 2 })),
+          ...supplyCards.map((s) => ({ cx: s.x + s.w / 2, cy: s.y + s.h / 2 })),
+          { cx: shopContinueButton.x + shopContinueButton.width / 2, cy: shopContinueButton.y + shopContinueButton.height / 2 }
+        ];
+        const total = allItems.length;
+        if (gpState.shopIndex === undefined || gpState.shopIndex >= total) gpState.shopIndex = 0;
+        const navX = gpState.moveX > 0.5 ? 1 : (gpState.moveX < -0.5 ? -1 : 0);
+        const navY = gpState.moveY > 0.5 ? 1 : (gpState.moveY < -0.5 ? -1 : 0);
+        if (navX !== 0 && gpState.prevMenuNav === 0) {
+          gpState.shopIndex = (gpState.shopIndex + navX + total) % total;
+        } else if (navY !== 0 && gpState.prevMenuNavY === 0) {
+          const rowStarts = [0, compCards.length, compCards.length + upgradeCards.length, total - 1];
+          let curRow = 0;
+          for (let r = rowStarts.length - 1; r >= 0; r--) {
+            if (gpState.shopIndex >= rowStarts[r]) { curRow = r; break; }
+          }
+          const nextRow = (curRow + navY + rowStarts.length) % rowStarts.length;
+          gpState.shopIndex = rowStarts[nextRow];
+        }
+        gpState.prevMenuNav = navX;
+        gpState.prevMenuNavY = navY;
+        if (menuListo && jumpHeld && !gpState.prevJump && allItems[gpState.shopIndex]) {
+          const sel = allItems[gpState.shopIndex];
+          handleShopClick(sel.cx, sel.cy);
+        }
+      } else if (state.gameState === "levelup") {
         const navDir = gpState.moveX > 0.5 ? 1 : (gpState.moveX < -0.5 ? -1 : 0);
         if (navDir !== 0 && gpState.prevMenuNav === 0 && state.levelUpChoices.length > 0) {
           gpState.menuIndex = (gpState.menuIndex + navDir + state.levelUpChoices.length) % state.levelUpChoices.length;

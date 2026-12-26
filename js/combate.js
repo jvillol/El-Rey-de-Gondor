@@ -381,12 +381,16 @@ if (typeof window !== "undefined" && !window.__reyGondorFase9DListener) {
         }
       }
 
-      // Aplica multiplicador de daño del Modo Perfecto (x1.0 -> x1.65) y suma puntos al medidor
-      const rangoPerf = obtenerRangoPerfecto(state.perfectMeter || 0);
-      finalAmt = Math.max(1, Math.round(finalAmt * rangoPerf.dmgMult));
-      if (source === "sword" || source === "arrow") {
-        const pts = COMBATE_SOULS.perfectoPuntos;
-        ajustarModoPerfecto(riposte ? pts.riposte : (isCrit ? pts.pesado : pts.golpe));
+      // Fase 14A · Balance de compañeros: no reciben multiplicador de Modo Perfecto y aplican 0.35x contra Jefes
+      if (source === "ally") {
+        if (orc.isBoss) finalAmt = Math.max(1, Math.round(finalAmt * 0.35));
+      } else {
+        const rangoPerf = obtenerRangoPerfecto(state.perfectMeter || 0);
+        finalAmt = Math.max(1, Math.round(finalAmt * rangoPerf.dmgMult));
+        if (source === "sword" || source === "arrow") {
+          const pts = COMBATE_SOULS.perfectoPuntos;
+          ajustarModoPerfecto(riposte ? pts.riposte : (isCrit ? pts.pesado : pts.golpe));
+        }
       }
 
       orc.hp -= finalAmt;
@@ -1025,8 +1029,7 @@ if (typeof window !== "undefined" && !window.__reyGondorFase9DListener) {
           const orc = room.orcs[j];
           if (Math.hypot(p.x - orc.x, p.y - orc.y) < orc.radius + 12) {
             const l = Math.hypot(p.vx, p.vy) || 1;
-            const dmg = (p.style === "gandalf" && orc.isBoss) ? Math.round(p.damage * 1.25) : p.damage;
-            if (damageOrc(orc, dmg, p.vx / l, p.vy / l, 160, "arrow", p.style === "gandalf")) room.orcs.splice(j, 1);
+            if (damageOrc(orc, p.damage, p.vx / l, p.vy / l, 120, "ally", false, 6)) room.orcs.splice(j, 1);
             remove = true; break;
           }
         }

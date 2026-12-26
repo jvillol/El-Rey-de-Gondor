@@ -1097,8 +1097,8 @@ window.addEventListener("keydown", (e) => {
 
         for (const [fx, fz, pw, pd, ph] of [
           [-14.0, 52.0, 5.2, 6.8, 0.4], [14.0, 52.0, 5.2, 6.8, 1.9],
-          [-15.5, 19.0, 6.2, 8.2, 0.8], [15.5, 14.0, 6.2, 8.2, 2.4],
-          [-16.5, -7.0, 6.2, 8.4, 1.5], [16.5, -13.0, 6.2, 8.4, 3.1]
+          [-21.0, 21.0, 4.2, 5.6, 0.8], [16.5, 15.0, 5.4, 7.0, 2.4],
+          [-22.2, -3.5, 3.6, 5.0, 1.5], [21.5, 4.0, 3.8, 5.2, 3.1]
         ]) {
           if (!overlapsStructure3D(fx, fz, 0.5)) buildForgePit3D(fx, fz, pw, pd, ph);
         }
@@ -1245,11 +1245,11 @@ window.addEventListener("keydown", (e) => {
         // Barandilla norte de la terraza (deja borde Este abierto para arqueros y salto abajo)
         addStone(11.0, 1.15, 0.8, -17.0, 2.4 + 0.58, 39.75, mtTrimMat);
 
-        // ZONA 2 (Fase 10A): Pasadizo de la Primera Muralla (piedra blanca con arcos, antorchas, giro en L y alcoba Este con cofre)
+        // ZONA 2 (Fase 10A + 14A): Pasadizo de la Primera Muralla (abertura amplia hacia la alcoba Este, sin rendija estrecha)
         crearPasadizo3D(grupoEscenario, pushCollider3D, {
           x1: 0, z1: 34.5, x2: 0, z2: 49.5, ancho: 8.4, alto: 5.8,
           yBase: 0.0, yFin: 0.0, matMuro: mtMarbleMat, matTecho: mtTrimMat, matViga: mtTrimMat,
-          conTecho: true, conAntorchas: true, abrirLado: { side: 1, fromT: 0.24, toT: 0.72 }
+          conTecho: true, conAntorchas: true, abrirLado: { side: 1, fromT: 0.16, toT: 0.80 }
         });
         crearPasadizo3D(grupoEscenario, pushCollider3D, {
           x1: 4.2, z1: 42.0, x2: 17.5, z2: 42.0, ancho: 7.4, alto: 5.4,
@@ -1533,18 +1533,17 @@ window.addEventListener("keydown", (e) => {
           pushCollider3D(ax + 1.7, az - 0.85, ax + 3.0, az + 0.85, 4.0);
         };
 
-        // Fase 13 · Arcos decorativos solo fuera de la escalinata en L y de la rampa del atajo (paso limpio ≥ 5m)
+        // Fase 13 + 14A · Arcos decorativos solo en Puerta Baja (sin bloque junto a las rocas de la Gran Escalinata)
         for (const [ax, az, ry, brk] of [
-          [-13.5, 53.0, 0.15, true], [13.5, 50.0, -0.18, false],
-          [13.5, 20.5, -0.22, true]
+          [-13.5, 53.0, 0.15, true], [13.5, 50.0, -0.18, false]
         ]) {
           buildRuinedMarbleArch(ax, az, ry, brk);
         }
 
-        // Focos de fuego de asedio (Fase 12: 0 conos naranjas/amarillos, solo brasas en cuenco + llamas/chispas 3D suaves)
+        // Focos de fuego de asedio (Fase 12 + 14A: 0 conos naranjas/amarillos y fuera de la Gran Escalinata)
         const siegeFires = [
           [-8.5, 47.0], [8.5, 55.0],
-          [8.0, 12.0], [-18.5, 2.0], [17.5, -8.5]
+          [14.5, 13.0], [-18.5, 2.0], [17.5, -8.5]
         ];
         for (let i = 0; i < siegeFires.length; i++) {
           const [fx, fz] = siegeFires[i];
@@ -1591,11 +1590,11 @@ window.addEventListener("keydown", (e) => {
           }
         }
 
+        // Fase 14A · Almenas solo en patios abiertos (sin bloque blanco sobre la Reja de las Cavernas ni el paso al Patio de Cuernavilla)
         for (const [wx, wz, rotY] of [
           [-13.0, 51.0, 0.1], [13.0, 51.0, -0.1],
           [-13.5, 21.0, 0.18], [13.5, 19.0, -0.18],
-          [-14.0, 4.0, 0.05], [14.0, 2.0, -0.05],
-          [-12.0, -14.0, -0.15], [12.0, -14.0, 0.15]
+          [14.0, 2.0, -0.05]
         ]) {
           if (overlapsStructure3D(wx, wz, 0.9)) continue;
           const wy = getTerrainHeight3D(wx, wz);
@@ -1788,8 +1787,15 @@ window.addEventListener("keydown", (e) => {
         addBox(grupoEscenario, 1.4, 5.6, 8.8, 18.0, 2.8, 42.0, obsidianMat).userData.sinRelieveOrganico = true;
         pushCollider3D(17.2, 37.6, 19.0, 46.4, 6.0);
 
-        // Zona 3: Puente sobre la Lava (plataforma elevada de obsidiana y=1.9 + rampa Sur)
+        // Zona 3: Puente sobre la Lava (plataforma elevada de obsidiana y=1.9 + rampa Sur + barandillas/colisiones laterales anti-lava)
         addBox(grupoEscenario, 15.0, 2.2, 14.0, 0.0, 1.9 - 1.1, 13.0, obsidianMat).userData.sinRelieveOrganico = true;
+        // Barandillas de obsidiana y colisionadores firmes a ambos lados del puente y de la rampa Sur para impedir caminar sobre la lava
+        for (const side of [-1, 1]) {
+          addBox(grupoEscenario, 0.9, 1.35, 14.4, side * 7.85, 1.9 + 0.65, 13.0, obsidianMat).userData.sinRelieveOrganico = true;
+          pushCollider3D(side < 0 ? -9.2 : 7.35, 5.6, side < 0 ? -7.35 : 9.2, 20.4, 8.0);
+          addBox(grupoEscenario, 0.8, 1.25, 7.2, side * 4.85, 1.1 + 0.55, 23.5, obsidianMat).userData.sinRelieveOrganico = true;
+          pushCollider3D(side < 0 ? -6.2 : 4.45, 19.8, side < 0 ? -4.45 : 6.2, 27.2, 7.0);
+        }
         for (let st = 0; st < 8; st++) {
           const sy = 0.25 + (1.65 * (st + 0.5)) / 8;
           const sz = 27.0 - (st + 0.5) * (7.0 / 8);

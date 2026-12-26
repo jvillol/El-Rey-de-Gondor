@@ -1113,11 +1113,20 @@ import {
       ctx.fillText(`Tus monedas: ${aragorn.coins}   ·   Vida: ${aragorn.hp}/${aragorn.maxHp}   ·   Flechas: ${aragorn.arrows}`, CONFIG.width / 2, 88);
       ctx.font = "500 13.5px 'Segoe UI', sans-serif";
       ctx.fillStyle = "#b8c7d9";
-      ctx.fillText("Recluta a un héroe (1 nivel) o compra mejoras permanentes:", CONFIG.width / 2, 120);
+      ctx.fillText(
+        gpState.connected
+          ? "Stick/Cruceta: Navegar · [A] Reclutar/Comprar · [Start] Continuar al siguiente nivel"
+          : "Recluta a un héroe (1 nivel) o compra mejoras permanentes:",
+        CONFIG.width / 2, 120
+      );
+
+      let shopItemIdx = 0;
+      const isPadSel = (idx) => Boolean(gpState.connected && (gpState.shopIndex || 0) === idx);
 
       for (const c of compCards) {
+        const myIdx = shopItemIdx++;
         const owned = state.companion && state.companion.id === c.item.id;
-        const hover = mouse.screenX >= c.x && mouse.screenX <= c.x + c.w && mouse.screenY >= c.y && mouse.screenY <= c.y + c.h;
+        const hover = (mouse.screenX >= c.x && mouse.screenX <= c.x + c.w && mouse.screenY >= c.y && mouse.screenY <= c.y + c.h) || isPadSel(myIdx);
         ctx.fillStyle = owned ? "rgba(29, 77, 46, 0.85)" : (hover ? "rgba(28, 42, 60, 0.95)" : "rgba(15, 23, 35, 0.92)");
         ctx.fillRect(c.x, c.y, c.w, c.h);
         ctx.strokeStyle = owned ? "#63e6be" : (hover ? "#ffe066" : c.item.accent);
@@ -1141,10 +1150,12 @@ import {
       ctx.font = "600 13px 'Segoe UI', sans-serif"; ctx.fillStyle = "#e2cfa2";
       ctx.fillText("Mejoras permanentes de Aragorn", CONFIG.width / 2, 330);
       for (const u of upgradeCards) {
-        const hover = mouse.screenX >= u.x && mouse.screenX <= u.x + u.w && mouse.screenY >= u.y && mouse.screenY <= u.y + u.h;
+        const myIdx = shopItemIdx++;
+        const hover = (mouse.screenX >= u.x && mouse.screenX <= u.x + u.w && mouse.screenY >= u.y && mouse.screenY <= u.y + u.h) || isPadSel(myIdx);
         ctx.fillStyle = hover ? "rgba(30, 44, 62, 0.96)" : "rgba(15, 23, 35, 0.92)";
         ctx.fillRect(u.x, u.y, u.w, u.h);
         ctx.strokeStyle = hover ? "#ffe066" : u.item.accent;
+        ctx.lineWidth = hover ? 2.5 : 1.5;
         ctx.strokeRect(u.x, u.y, u.w, u.h);
         ctx.font = "700 15px 'Segoe UI', sans-serif"; ctx.fillStyle = u.item.accent;
         ctx.fillText(`${u.item.stat} (Nv.${u.level})`, u.x + u.w / 2, u.y + 26);
@@ -1155,11 +1166,13 @@ import {
       }
 
       for (const s of supplyCards) {
+        const myIdx = shopItemIdx++;
         const boughtMap = s.item.id === "minimap" && aragorn.hasMinimap;
-        const hover = mouse.screenX >= s.x && mouse.screenX <= s.x + s.w && mouse.screenY >= s.y && mouse.screenY <= s.y + s.h;
+        const hover = (mouse.screenX >= s.x && mouse.screenX <= s.x + s.w && mouse.screenY >= s.y && mouse.screenY <= s.y + s.h) || isPadSel(myIdx);
         ctx.fillStyle = boughtMap ? "rgba(29, 77, 46, 0.85)" : (hover ? "rgba(28, 42, 60, 0.95)" : "rgba(15, 23, 35, 0.92)");
         ctx.fillRect(s.x, s.y, s.w, s.h);
         ctx.strokeStyle = boughtMap ? "#63e6be" : (hover ? "#ffe066" : "rgba(226, 207, 162, 0.5)");
+        ctx.lineWidth = hover ? 2.5 : 1.5;
         ctx.strokeRect(s.x, s.y, s.w, s.h);
         ctx.font = "600 14px 'Segoe UI', sans-serif"; ctx.fillStyle = "#f0f5fa";
         ctx.fillText(s.item.name, s.x + s.w / 2, s.y + 23);
@@ -1173,13 +1186,14 @@ import {
         ctx.fillText(state.shopMessage, CONFIG.width / 2, 566);
       }
 
-      const bh = mouse.screenX >= shopContinueButton.x && mouse.screenX <= shopContinueButton.x + shopContinueButton.width && mouse.screenY >= shopContinueButton.y && mouse.screenY <= shopContinueButton.y + shopContinueButton.height;
+      const contIdx = shopItemIdx++;
+      const bh = (mouse.screenX >= shopContinueButton.x && mouse.screenX <= shopContinueButton.x + shopContinueButton.width && mouse.screenY >= shopContinueButton.y && mouse.screenY <= shopContinueButton.y + shopContinueButton.height) || isPadSel(contIdx);
       ctx.fillStyle = bh ? "#276b41" : "#1b4d2e";
       ctx.fillRect(shopContinueButton.x, shopContinueButton.y, shopContinueButton.width, shopContinueButton.height);
-      ctx.strokeStyle = "#e2cfa2"; ctx.lineWidth = 2;
+      ctx.strokeStyle = bh ? "#ffe066" : "#e2cfa2"; ctx.lineWidth = bh ? 3 : 2;
       ctx.strokeRect(shopContinueButton.x, shopContinueButton.y, shopContinueButton.width, shopContinueButton.height);
       ctx.font = "700 16px 'Segoe UI', sans-serif"; ctx.fillStyle = "#ffffff";
-      ctx.fillText(`Continuar al Nivel ${nextLvl.id} → (Enter)`, CONFIG.width / 2, shopContinueButton.y + 29);
+      ctx.fillText(`Continuar al Nivel ${nextLvl.id} → (${gpState.connected ? "Start / A" : "Enter"})`, CONFIG.width / 2, shopContinueButton.y + 29);
       ctx.restore();
     }
 

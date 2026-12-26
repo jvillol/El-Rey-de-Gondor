@@ -130,6 +130,7 @@
       // --- 3. COMPAÑEROS COMPRABLES EN TIENDA (1 POR NIVEL) ---
       gandalf: {
         ruta: "modelos/Gandalf.fbx",
+        rutaMallaRespaldo: "modelos/Aragorn_Espada.fbx",
         tipo: "fbx",
         escala: 0.0104,
         alturaY: 0.0,
@@ -138,6 +139,7 @@
       },
       gimli: {
         ruta: "modelos/Gimli.fbx",
+        rutaMallaRespaldo: "modelos/Aragorn_Espada.fbx",
         tipo: "fbx",
         escala: 0.0084,
         alturaY: 0.0,
@@ -146,6 +148,7 @@
       },
       legolas: {
         ruta: "modelos/Legolas.fbx",
+        rutaMallaRespaldo: "modelos/Aragorn_Espada.fbx",
         tipo: "fbx",
         escala: 0.0102,
         alturaY: 0.0,
@@ -154,6 +157,7 @@
       },
       faramir: {
         ruta: "modelos/Faramir.fbx",
+        rutaMallaRespaldo: "modelos/Aragorn_Espada.fbx",
         tipo: "fbx",
         escala: 0.0102,
         alturaY: 0.0,
@@ -274,14 +278,14 @@
         rotacion: { x: 0, y: 0, z: 0 }
       },
       espada_faramir: {
-        ruta: "modelos/Espada.fbx",
-        rutaRespaldoArma: "modelos/Espada_Aragorn.glb",
-        tipo: "fbx",
+        ruta: "modelos/Espada_Aragorn.glb",
+        tipo: "glb",
         esArma: true,
         largoBase: 1.35,
-        escala: 0.01,
+        fracAgarre: 0.16,
+        escala: 1.0,
         alturaY: 0.0,
-        posicion: { x: 0, y: 0.03, z: 0.02 },
+        posicion: { x: 0, y: 0.04, z: 0.02 },
         rotacion: { x: 0, y: 0, z: 0 }
       },
 
@@ -395,7 +399,7 @@
         orcSpeed: 152,
         bossName: "El Rey Brujo de Angmar",
         bossType: "witch_king",
-        bossHp: 680
+        bossHp: 760
       },
       {
         id: 4,
@@ -413,7 +417,7 @@
         orcSpeed: 162,
         bossName: "Capitán Uruk-hai (Lurtz)",
         bossType: "lurtz",
-        bossHp: 760
+        bossHp: 880
       },
       {
         id: 5,
@@ -431,7 +435,7 @@
         orcSpeed: 170,
         bossName: "Sauron, el Señor Oscuro",
         bossType: "sauron",
-        bossHp: 980
+        bossHp: 1180
       }
     ];
     export const LEVELS = NIVELES;

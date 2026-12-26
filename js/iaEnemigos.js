@@ -137,11 +137,12 @@ export function updateCompanion(dt) {
           if (state.companion.attackCooldown <= 0 && d < 580) {
             const a = Math.atan2(dy, dx);
             const isGandalf = state.companion.id === "gandalf";
-            state.companion.attackCooldown = isGandalf ? 1.0 : 0.62;
+            // Fase 14A · Balance de compañeros: pausa 1.65–1.95s y daño reducido ~55% para apoyar sin derretir jefes
+            state.companion.attackCooldown = isGandalf ? 1.95 : 1.65;
             allyProjectiles.push({
               x: state.companion.x + Math.cos(a) * 16, y: state.companion.y + Math.sin(a) * 16,
               vx: Math.cos(a) * (isGandalf ? 580 : 790), vy: Math.sin(a) * (isGandalf ? 580 : 790),
-              damage: (isGandalf ? 34 : 22) + (aragorn.level - 1) * 3,
+              damage: Math.round((isGandalf ? 15 : 10) + (aragorn.level - 1) * 1.5),
               style: isGandalf ? "gandalf" : "elf",
               mesh: createProjectileMesh(isGandalf ? 0xd8f0ff : 0x63e6be, 1.3)
             });
@@ -155,10 +156,11 @@ export function updateCompanion(dt) {
             mx = nx - ny * state.companion.strafeDir * 0.25; my = ny + nx * state.companion.strafeDir * 0.25;
           }
           if (d <= strike + 6 && state.companion.attackCooldown <= 0) {
-            state.companion.swingTimer = 0.2;
-            state.companion.attackCooldown = state.companion.id === "gimli" ? 0.72 : 0.62;
+            state.companion.swingTimer = 0.22;
+            state.companion.attackCooldown = state.companion.id === "gimli" ? 1.85 : 1.70;
             const idx = room.orcs.indexOf(nearest);
-            const dead = damageOrc(nearest, (state.companion.id === "gimli" ? 32 : 24) + (aragorn.level - 1) * 4, nx, ny, 300, "sword", false);
+            const meleeDmg = Math.round((state.companion.id === "gimli" ? 14 : 11) + (aragorn.level - 1) * 1.8);
+            const dead = damageOrc(nearest, meleeDmg, nx, ny, 240, "ally", false, 8);
             if (dead && idx >= 0) room.orcs.splice(idx, 1);
           }
         }

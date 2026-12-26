@@ -583,10 +583,10 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
         const u3 = add1(-12.5, 42.0, "warrior", "Uruk de la Forja", "uruk_hai");    u3.arquetipo = null;
         const u4 = add1(0.0, 36.5, "archer", "Arquero Uruk-hai", "uruk");           u4.arquetipo = "arquero";
       } else if (levelData.bioma === "minas_tirith") {
-        // Nivel 3 (Minas Tirith · 5 Zonas): Zona 1 Puerta Baja + Zona 2 Pasadizo Primera Muralla (alcoba Este) + arquero en terraza y=2.4
-        const e1 = add1(-3.2, 46.5, "warrior", "Escudero de Asedio", "orco");   e1.arquetipo = "escudero";
-        const e2 = add1(3.0, 38.5, "warrior", "Lancero de la Muralla", "orco"); e2.arquetipo = "lancero";
-        const e3 = add1(12.0, 42.0, "warrior", "Emboscador del Pasadizo", "orco"); e3.arquetipo = "escudero";
+        // Nivel 3 (Minas Tirith · 5 Zonas): Zona 1 Puerta Baja + Zona 2 Pasadizo Primera Muralla (alcoba Este despejada) + arquero en terraza y=2.4
+        const e1 = add1(-2.4, 51.0, "warrior", "Escudero de Asedio", "orco");    e1.arquetipo = "escudero";
+        const e2 = add1(0.0, 40.0, "warrior", "Lancero de la Muralla", "orco");  e2.arquetipo = "lancero";
+        const e3 = add1(10.5, 42.0, "warrior", "Emboscador del Pasadizo", "orco"); e3.arquetipo = "escudero";
         const e4 = add1(-16.0, 47.0, "archer", "Arquero de la Terraza", "orco"); e4.arquetipo = "arquero";
       } else if (levelData.bioma === "helm") {
         // Nivel 4 (Abismo de Helm · 5 Zonas): Zona 1 Calzada + Zona 2 Túnel de la Poterna (desvío Oeste)
@@ -987,10 +987,19 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
         dodgeTimer: 0, dodgeCooldown: 0, dodgeDirX: 0, dodgeDirY: 0,
         isBlocking: false, strafeDir: 1, strafeTimer: 1.2, levelsRemaining: 1
       };
-      // Carga bajo demanda el compañero comprado (Gandalf.fbx, Gimli.fbx, Legolas.fbx o Faramir.fbx) y su arma
-      asegurarModeloPersonajeCargado(id);
+      // Carga bajo demanda el compañero comprado (Gandalf.fbx, Gimli.fbx, Legolas.fbx o Faramir.fbx) y hot-swap inmediato al terminar
       state.companionMesh = createCompanion3D(id);
       entityGroup.add(state.companionMesh);
+      asegurarModeloPersonajeCargado(id).then(() => {
+        if (!state.companion || state.companion.id !== id) return;
+        if (state.companionMesh && state.companionMesh.userData && state.companionMesh.userData.glbInst) return;
+        if (state.companionMesh) {
+          entityGroup.remove(state.companionMesh);
+          disposeObjeto3D(state.companionMesh);
+        }
+        state.companionMesh = createCompanion3D(id);
+        entityGroup.add(state.companionMesh);
+      });
     }
 
     export function enterNextDungeonLevel() {
