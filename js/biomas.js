@@ -565,24 +565,26 @@ window.addEventListener("keydown", (e) => {
         addCyl(grupoEscenario, 0.24, 0.36, 1.35, tx, ty + 0.5, tz, wallMat, 8);
         addCyl(grupoEscenario, 0.07, 0.09, 1.5, tx, ty + 1.8, tz, darkIronMat, 7);
         addCyl(grupoEscenario, 0.28, 0.15, 0.3, tx, ty + 2.55, tz, darkIronMat, 8);
-        // Fase 7B: elimina conos amarillos primitivos y usa llama/chispas 3D realista
+        // Fase 11B: solo brasas en el cuenco + llama/chispas 3D suaves (0 esferas naranjas flotantes)
+        addCyl(grupoEscenario, 0.22, 0.18, 0.08, tx, ty + 2.66, tz, lavaGlowMat, 7);
         crearLlamaYChispas3D(grupoEscenario, tx, ty + 2.62, tz, 0.78);
-        addBiomePointLight(tx, ty + 3.15, tz, colHex, 5.0, 26, phase);
       };
 
       const buildDwarvenBrazier3D = (bx, bz, phase = 0) => {
         const by = getTerrainHeight3D(bx, bz);
         addBox(grupoEscenario, 1.25, 0.95, 1.25, bx, by + 0.35, bz, wallMat);
         addCyl(grupoEscenario, 0.76, 0.44, 0.58, bx, by + 1.08, bz, darkIronMat, 8);
-        // Fase 7B: elimina conos amarillos primitivos y usa llama/chispas 3D realista
+        // Fase 11B: brasas incandescentes dentro del cuenco + llama/chispas 3D (sin esfera naranja flotante)
+        addCyl(grupoEscenario, 0.62, 0.48, 0.12, bx, by + 1.32, bz, lavaGlowMat, 8);
         crearLlamaYChispas3D(grupoEscenario, bx, by + 1.32, bz, 1.12);
-        addBiomePointLight(bx, by + 2.6, bz, 0xff771f, 6.2, 34, phase);
       };
 
       const buildPortcullisGrate = (width, height) => {
         const pGrp = new THREE.Group();
         pGrp.name = "PortcullisFallback";
-        const barMat = makeMat(0x231d20, 0.40, 0.78, 0x5c110d, 0.65);
+        // Fase 11B · Hierro forjado oscuro / acero envejecido (sin rojo neón) + pequeño sello cálido en el mecanismo
+        const barMat = makeMat(0x2a2d33, 0.55, 0.75, 0x000000, 0.0);
+        const lockSealMat = makeMat(0x8c6230, 0.42, 0.65, 0xc97b28, 0.55);
         const barCount = 7;
         for (let b = 0; b < barCount; b++) {
           const bx = -width * 0.44 + (b / (barCount - 1)) * (width * 0.88);
@@ -592,6 +594,8 @@ window.addEventListener("keydown", (e) => {
         for (const hy of [height * 0.25, height * 0.55, height * 0.85]) {
           addBox(pGrp, width * 0.94, 0.16, 0.20, 0, hy, 0, barMat);
         }
+        // Sello/cerradura sutil en el centro del travesaño inferior
+        addBox(pGrp, 0.38, 0.34, 0.26, 0, height * 0.25, 0, lockSealMat);
         return pGrp;
       };
 
@@ -676,7 +680,7 @@ window.addEventListener("keydown", (e) => {
 
         const gate1Sill = new THREE.Mesh(
           new THREE.BoxGeometry(8.8, 0.12, 0.75),
-          makeMat(0x4a1614, 0.45, 0.4, 0x8c1d18, 0.75)
+          makeMat(0x2c2e33, 0.58, 0.72, 0x3a2618, 0.22)
         );
         gate1Sill.position.y = 0.06;
         state.roomGate1Mesh.add(gate1Sill);
@@ -1764,8 +1768,8 @@ window.addEventListener("keydown", (e) => {
         for (let i = 0; i < campBonfire3D.length; i++) {
           const bp = campBonfire3D[i], by = getTerrainHeight3D(bp.x, bp.z);
           addCyl(grupoEscenario, 0.75, 0.48, 0.65, bp.x, by + 0.32, bp.z, obsidianMat, 8);
+          addCyl(grupoEscenario, 0.60, 0.44, 0.10, bp.x, by + 0.64, bp.z, lavaGlowMat, 8);
           crearLlamaYChispas3D(grupoEscenario, bp.x, by + 0.62, bp.z, 1.15);
-          addBiomePointLight(bp.x, by + 2.5, bp.z, 0xff5912, 6.4, 34, i * 1.8);
         }
 
         // FASE 10A · MORDOR (5 ZONAS VOLCÁNICAS: DESFILADERO, PUENTE SOBRE LA LAVA, CORREDOR DE BARAD-DÛR Y ATAJO)
@@ -1928,6 +1932,19 @@ window.addEventListener("keydown", (e) => {
         }
       }
 
+      // Textura de gradiente vertical suave para haces de luz de hogueras/portales (~3.2m, nunca atraviesan techos)
+      const beamCanvas = document.createElement("canvas");
+      beamCanvas.width = 16; beamCanvas.height = 64;
+      const bCtx = beamCanvas.getContext("2d");
+      const bGrad = bCtx.createLinearGradient(0, 64, 0, 0);
+      bGrad.addColorStop(0.0, "rgba(255, 232, 150, 0.78)");
+      bGrad.addColorStop(0.55, "rgba(255, 224, 130, 0.32)");
+      bGrad.addColorStop(1.0, "rgba(255, 224, 130, 0.0)");
+      bCtx.fillStyle = bGrad;
+      bCtx.fillRect(0, 0, 16, 64);
+      const graceBeamTex = new THREE.CanvasTexture(beamCanvas);
+      graceBeamTex.colorSpace = THREE.SRGBColorSpace;
+
       // Punto de Gracia 3D en Zona 1 (luz dorada en el suelo estilo Dark Souls / Elden Ring para descansar)
       if (room.shrinePos) {
         const sx = to3DX(room.shrinePos.x), sz = to3DZ(room.shrinePos.y);
@@ -1955,10 +1972,10 @@ window.addEventListener("keydown", (e) => {
         addCyl(state.roomShrineMesh, 0.68, 0.95, 0.22, 0, 0.08, 0, trimMat, 12);
         const water = addCyl(state.roomShrineMesh, 0.06, 0.34, 1.15, 0, 0.68, 0, makeMat(0xffe680, 0.12, 0.1, 0xffcc33, 2.4), 8);
         const graceBeam = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.10, 0.52, 8.5, 12, 1, true),
-          new THREE.MeshBasicMaterial({ color: 0xffe58f, transparent: true, opacity: 0.34, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false })
+          new THREE.CylinderGeometry(0.14, 0.48, 3.2, 12, 1, true),
+          new THREE.MeshBasicMaterial({ color: 0xffe58f, map: graceBeamTex, transparent: true, opacity: 0.48, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false })
         );
-        graceBeam.position.y = 4.4;
+        graceBeam.position.y = 1.6;
         state.roomShrineMesh.add(graceBeam);
 
         state.roomShrineMesh.userData = { water, graceBeam, floorRing };
@@ -1989,10 +2006,10 @@ window.addEventListener("keydown", (e) => {
 
       const graceCore = addCyl(state.roomPortalMesh, 0.06, 0.38, 1.35, 0, 0.75, 0, makeMat(0xfff3bf, 0.1, 0.1, 0xffd43b, 2.6), 10);
       const portalColumn = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.18, 0.72, 10, 14, 1, true),
-        new THREE.MeshBasicMaterial({ color: 0xffe899, transparent: true, opacity: 0.36, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false })
+        new THREE.CylinderGeometry(0.18, 0.58, 3.2, 14, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0xffe899, map: graceBeamTex, transparent: true, opacity: 0.52, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false })
       );
-      portalColumn.position.y = 5.1;
+      portalColumn.position.y = 1.6;
       state.roomPortalMesh.add(portalColumn);
 
       state.roomPortalMesh.userData = { portalRing, graceCore };

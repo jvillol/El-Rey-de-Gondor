@@ -12,24 +12,63 @@ import { activarImpactoEnemigo, desactivarImpactoEnemigo, clavarPiesEnSuelo } fr
 import {
   aplicarRelieveOrganicoMalla, crearRocaPBR, crearFranjaCaminoGravilla,
   obtenerMaterialPBRBioma, aplicarMaterialesPBRAlEscenario, aplicarAtmosferaEpicaNivel,
-  activeFireEmitters, limpiarFuegosActivos, crearLlamaYChispas3D, actualizarFuegosActivos
+  activeFireEmitters, limpiarFuegosActivos, crearLlamaYChispas3D, actualizarFuegosActivos,
+  crearTexturaParticulaCircularSuave
 } from "./materialesPBR.js";
 import { obtenerMallasOclusorasCamara, actualizarCamara3D } from "./camara.js";
 import { obtenerAlturaSuelo2D } from "./colisiones.js";
 
 // =========================================================================
-// FASE 9B · ESTELA DE ANDÚRIL (0.18s) Y POOL DE CHISPAS METÁLICAS CON GRAVEDAD
+// FASE 9B + 11B · ESTELA FINA DE ANDÚRIL, TEXTURA CIRCULAR SUAVE Y POOLS DE CHISPAS/CENIZAS
 // =========================================================================
+const SOFT_CIRCLE_PARTICLE_TEX = crearTexturaParticulaCircularSuave();
+
+// Aplica la textura radial circular suave al PointsMaterial ambiental (elimina cuadrados duros)
+if (ambParticles && ambParticles.material) {
+  ambParticles.material.map = SOFT_CIRCLE_PARTICLE_TEX;
+  ambParticles.material.transparent = true;
+  ambParticles.material.depthWrite = false;
+  ambParticles.material.alphaTest = 0.02;
+  ambParticles.material.needsUpdate = true;
+}
+
+function crearTexturaEstelaEspada() {
+  const c = document.createElement("canvas");
+  c.width = 128; c.height = 64;
+  const g = c.getContext("2d");
+  const grad = g.createLinearGradient(0, 0, 128, 0);
+  grad.addColorStop(0.0, "rgba(255, 255, 255, 0.0)");
+  grad.addColorStop(0.55, "rgba(255, 255, 255, 0.35)");
+  grad.addColorStop(0.88, "rgba(255, 255, 255, 0.95)");
+  grad.addColorStop(1.0, "rgba(255, 255, 255, 0.0)");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 64);
+  // Suaviza bordes superior e inferior del arco
+  g.globalCompositeOperation = "destination-in";
+  const vGrad = g.createLinearGradient(0, 0, 0, 64);
+  vGrad.addColorStop(0.0, "rgba(255, 255, 255, 0.0)");
+  vGrad.addColorStop(0.42, "rgba(255, 255, 255, 0.85)");
+  vGrad.addColorStop(0.58, "rgba(255, 255, 255, 0.85)");
+  vGrad.addColorStop(1.0, "rgba(255, 255, 255, 0.0)");
+  g.fillStyle = vGrad;
+  g.fillRect(0, 0, 128, 64);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.userData = { sharedAsset: true };
+  return tex;
+}
+const SLASH_TRAIL_TEX = crearTexturaEstelaEspada();
+
 let _andurilTrailMesh = null;
 let _andurilTrailTimer = 0;
 let _andurilTrailDur = 0.18;
 
 export function activarEstelaAnduril(esRemate = false) {
   if (!_andurilTrailMesh) {
-    const geo = new THREE.RingGeometry(0.95, 2.05, 18, 1, -Math.PI * 0.62, Math.PI * 1.24);
+    const geo = new THREE.RingGeometry(1.38, 1.92, 22, 1, -Math.PI * 0.56, Math.PI * 1.12);
     geo.rotateX(-Math.PI / 2);
     const mat = new THREE.MeshBasicMaterial({
-      color: 0xbce8ff, transparent: true, opacity: 0.0,
+      color: 0x9fd9ff, map: SLASH_TRAIL_TEX, transparent: true, opacity: 0.0,
       blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false
     });
     _andurilTrailMesh = new THREE.Mesh(geo, mat);
@@ -41,37 +80,49 @@ export function activarEstelaAnduril(esRemate = false) {
   _andurilTrailDur = COMBATE_SOULS.slashTrailDur || 0.18;
   _andurilTrailTimer = _andurilTrailDur;
   _andurilTrailMesh.visible = true;
-  _andurilTrailMesh.material.color.setHex(esRemate ? 0xffe484 : 0xbce8ff);
-  const sc = esRemate ? 1.32 : 1.12;
+  _andurilTrailMesh.material.color.setHex(esRemate ? 0xffd86b : 0x9fd9ff);
+  const sc = esRemate ? 1.24 : 1.06;
   _andurilTrailMesh.scale.set(sc, 1, sc);
-  _andurilTrailMesh.rotation.set(esRemate ? 0.12 : -0.08, -0.75, 0.18);
+  _andurilTrailMesh.rotation.set(esRemate ? 0.10 : -0.06, -0.75, 0.14);
 }
 
 const METAL_SPARK_POOL_SIZE = 28;
-const METAL_SPARK_GEO = new THREE.BoxGeometry(0.032, 0.032, 0.16);
-const METAL_SPARK_MAT_GOLD = new THREE.MeshBasicMaterial({ color: 0xffdf73, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
-const METAL_SPARK_MAT_WHITE = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
+const METAL_SPARK_GEO = new THREE.PlaneGeometry(0.065, 0.12);
+const METAL_SPARK_MAT_GOLD = new THREE.MeshBasicMaterial({
+  color: 0xffdf73, map: SOFT_CIRCLE_PARTICLE_TEX, transparent: true, opacity: 0.90,
+  alphaTest: 0.02, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+});
+const METAL_SPARK_MAT_WHITE = new THREE.MeshBasicMaterial({
+  color: 0xffffff, map: SOFT_CIRCLE_PARTICLE_TEX, transparent: true, opacity: 0.90,
+  alphaTest: 0.02, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+});
 const metalSparksPool = [];
 for (let i = 0; i < METAL_SPARK_POOL_SIZE; i++) {
   const m = new THREE.Mesh(METAL_SPARK_GEO, i % 2 === 0 ? METAL_SPARK_MAT_GOLD : METAL_SPARK_MAT_WHITE);
   m.visible = false;
   m.renderOrder = 6;
   fxGroup.add(m);
-  metalSparksPool.push({ mesh: m, active: false, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0.32 });
+  metalSparksPool.push({ mesh: m, active: false, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0.30 });
 }
 
-// Fase 10B · Pool reciclado de cenizas oscuras/humo para disolución de enemigos y jefes al morir
+// Fase 10B + 11B · Pool reciclado de cenizas oscuras/humo con textura circular suave y tamaño contenido
 const ASH_POOL_SIZE = 32;
-const ASH_GEO = new THREE.DodecahedronGeometry(0.11, 0);
-const ASH_MAT_DARK = new THREE.MeshBasicMaterial({ color: 0x262426, transparent: true, opacity: 0.82, depthWrite: false });
-const ASH_MAT_EMBER = new THREE.MeshBasicMaterial({ color: 0xd96226, transparent: true, opacity: 0.88, blending: THREE.AdditiveBlending, depthWrite: false });
+const ASH_GEO = new THREE.PlaneGeometry(0.18, 0.18);
+const ASH_MAT_DARK = new THREE.MeshBasicMaterial({
+  color: 0x2a272a, map: SOFT_CIRCLE_PARTICLE_TEX, transparent: true, opacity: 0.72,
+  alphaTest: 0.02, depthWrite: false, side: THREE.DoubleSide
+});
+const ASH_MAT_EMBER = new THREE.MeshBasicMaterial({
+  color: 0xd96226, map: SOFT_CIRCLE_PARTICLE_TEX, transparent: true, opacity: 0.80,
+  alphaTest: 0.02, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+});
 const ashPool = [];
 for (let i = 0; i < ASH_POOL_SIZE; i++) {
   const m = new THREE.Mesh(ASH_GEO, i % 4 === 0 ? ASH_MAT_EMBER : ASH_MAT_DARK);
   m.visible = false;
   m.renderOrder = 5;
   fxGroup.add(m);
-  ashPool.push({ mesh: m, active: false, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0.65 });
+  ashPool.push({ mesh: m, active: false, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0.60 });
 }
 
 export function dispararCenizasMuerte3D(x2D, y2D, count = 10, radio = 0.8) {
@@ -123,7 +174,7 @@ function actualizarEfectosCombate3D(dt) {
     _andurilTrailTimer = Math.max(0, _andurilTrailTimer - dt);
     const p = 1 - _andurilTrailTimer / Math.max(0.01, _andurilTrailDur);
     _andurilTrailMesh.rotation.y = -0.85 + p * 1.9;
-    _andurilTrailMesh.material.opacity = Math.sin(p * Math.PI) * 0.78;
+    _andurilTrailMesh.material.opacity = Math.sin(p * Math.PI) * 0.44;
     if (_andurilTrailTimer <= 0) _andurilTrailMesh.visible = false;
   }
   for (let i = 0; i < metalSparksPool.length; i++) {
@@ -442,12 +493,27 @@ function aplicarArmaActivaAragorn(u) {
       if (u.sheathedHilt) u.sheathedHilt.visible = !u.glbInst && usandoArcoEquipado;
       u.blockAura.visible = aragorn.isBlocking && aragorn.weapon === "sword";
       if (u.blockAura.visible) {
-        u.blockAura.material.color.setHex(aragorn.parryWindowTimer > 0 ? 0xffd966 : 0x70cbff);
+        // Fase 11B · Reflejo defensivo sutil y elegante (delgado y semitransparente)
+        u.blockAura.material.color.setHex(aragorn.parryWindowTimer > 0 ? 0xffe07d : 0x7ec8f5);
+        u.blockAura.material.opacity = aragorn.parryWindowTimer > 0 ? 0.42 : 0.22;
+        u.blockAura.material.blending = THREE.AdditiveBlending;
+        u.blockAura.material.depthWrite = false;
+        u.blockAura.scale.set(0.84, 0.84, 0.42);
       }
       u.slashArc.visible = aragorn.swordTimer > 0;
       if (u.slashArc.visible) {
-        u.slashArc.material.color.setHex(aragorn.isHeavyAttack ? 0xffd966 : (aragorn.comboStep === 3 ? 0x9ed8ff : 0xe6f4ff));
-        const sc = aragorn.isHeavyAttack ? 1.38 : (aragorn.comboStep === 3 ? 1.18 : 1.0);
+        // Fase 11B · Sustituye el abanico opaco por arco fino semitransparente con degradado suave
+        if (!u.slashArc.userData._estelaSuave) {
+          u.slashArc.userData._estelaSuave = true;
+          u.slashArc.material.map = SLASH_TRAIL_TEX;
+          u.slashArc.material.transparent = true;
+          u.slashArc.material.blending = THREE.AdditiveBlending;
+          u.slashArc.material.depthWrite = false;
+          u.slashArc.material.needsUpdate = true;
+        }
+        u.slashArc.material.color.setHex(aragorn.isHeavyAttack ? 0xffd86b : 0x9fd9ff);
+        u.slashArc.material.opacity = aragorn.isHeavyAttack ? 0.44 : 0.34;
+        const sc = aragorn.isHeavyAttack ? 1.22 : (aragorn.comboStep === 3 ? 1.12 : 0.98);
         u.slashArc.scale.set(sc, sc, 1);
       }
 

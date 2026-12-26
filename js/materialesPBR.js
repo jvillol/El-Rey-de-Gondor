@@ -170,6 +170,68 @@ function cargarMapaPBR(url, rx, ry, esColor) {
   return tex;
 }
 
+// Fase 11B · Textura procedural de barro apisonado, grava oscura y losas industriales irregulares para el suelo de Isengard
+let _isengardMudTexCache = null;
+function obtenerTexturasSueloIsengard(rx, ry) {
+  if (!_isengardMudTexCache) {
+    const size = 512;
+    const cCol = document.createElement("canvas");
+    cCol.width = size; cCol.height = size;
+    const g = cCol.getContext("2d");
+    // Base barro oscuro apisonado
+    g.fillStyle = "#362f29";
+    g.fillRect(0, 0, size, size);
+
+    // Losas industriales irregulares sutiles (sin manchas redondeadas repetitivas)
+    let seed = 1337;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+    for (let i = 0; i < 42; i++) {
+      const x = rnd() * size, y = rnd() * size;
+      const w = 34 + rnd() * 68, h = 24 + rnd() * 52;
+      const shade = Math.floor(42 + rnd() * 24);
+      g.fillStyle = `rgba(${shade + 6}, ${shade + 2}, ${shade - 2}, 0.28)`;
+      g.fillRect(x, y, w, h);
+      g.strokeStyle = "rgba(18, 15, 13, 0.32)";
+      g.lineWidth = 1.2;
+      g.strokeRect(x, y, w, h);
+    }
+    // Grano fino de grava oscura y ceniza industrial (sin patrón repetitivo evidente)
+    for (let i = 0; i < 6500; i++) {
+      const x = rnd() * size, y = rnd() * size;
+      const r = 0.7 + rnd() * 1.9;
+      const v = Math.floor(26 + rnd() * 44);
+      g.fillStyle = `rgba(${v + 4}, ${v}, ${v - 3}, ${0.22 + rnd() * 0.35})`;
+      g.fillRect(x, y, r, r);
+    }
+
+    const cBump = document.createElement("canvas");
+    cBump.width = size; cBump.height = size;
+    const gb = cBump.getContext("2d");
+    gb.fillStyle = "#808080";
+    gb.fillRect(0, 0, size, size);
+    for (let i = 0; i < 5200; i++) {
+      const x = rnd() * size, y = rnd() * size;
+      const v = Math.floor(60 + rnd() * 140);
+      gb.fillStyle = `rgb(${v},${v},${v})`;
+      gb.fillRect(x, y, 1 + rnd() * 2.2, 1 + rnd() * 2.2);
+    }
+    _isengardMudTexCache = { cCol, cBump };
+  }
+  const map = new THREE.CanvasTexture(_isengardMudTexCache.cCol);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(rx, ry);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  map.userData = { sharedAsset: true };
+
+  const bumpMap = new THREE.CanvasTexture(_isengardMudTexCache.cBump);
+  bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(rx, ry);
+  bumpMap.colorSpace = THREE.NoColorSpace;
+  bumpMap.userData = { sharedAsset: true };
+  return { map, bumpMap };
+}
+
 export function obtenerMaterialPBRBioma(bioma, tipo = "suelo", repOverride = null, usarVertexColors = null) {
   const cfgBioma = PBR_BIOMA_RUTAS[bioma] || PBR_BIOMA_RUTAS.minas_tirith;
   const cfg = cfgBioma[tipo] || cfgBioma.suelo;
@@ -178,6 +240,24 @@ export function obtenerMaterialPBRBioma(bioma, tipo = "suelo", repOverride = nul
   const vc = usarVertexColors !== null ? Boolean(usarVertexColors) : (tipo === "suelo");
   const cacheKey = `${bioma}_${tipo}_${rx}x${ry}_${vc ? "vc" : "std"}`;
   if (pbrMaterialCache[cacheKey]) return pbrMaterialCache[cacheKey];
+
+  // Fase 11B: suelo/gravilla de Isengard usa barro apisonado + grava fina sin manchas redondeadas repetitivas
+  if (bioma === "isengard" && (tipo === "suelo" || tipo === "gravilla")) {
+    const { map, bumpMap } = obtenerTexturasSueloIsengard(Math.max(4, Math.round(rx * 0.65)), Math.max(4, Math.round(ry * 0.65)));
+    const mat = new THREE.MeshStandardMaterial({
+      color: tipo === "gravilla" ? 0x9e9286 : 0xcbc0b4,
+      map,
+      bumpMap,
+      bumpScale: 0.24,
+      roughnessMap: bumpMap,
+      roughness: tipo === "gravilla" ? 0.96 : 0.88,
+      metalness: 0.08,
+      vertexColors: vc
+    });
+    marcarActivoCompartido(mat);
+    pbrMaterialCache[cacheKey] = mat;
+    return mat;
+  }
 
   const map = cargarMapaPBR(`${cfg.base}_Color.jpg`, rx, ry, true);
   const normalMap = cargarMapaPBR(`${cfg.base}_NormalGL.jpg`, rx, ry, false);
@@ -236,9 +316,28 @@ function crearTexturaLlamaOrganica(esNucleo = false) {
   return tex;
 }
 
+// Textura radial circular suave 64x64 para chispas de braseros y partículas (elimina cuadrados planos)
+export function crearTexturaParticulaCircularSuave() {
+  const c = document.createElement("canvas");
+  c.width = 64; c.height = 64;
+  const g = c.getContext("2d");
+  const grad = g.createRadialGradient(32, 32, 1, 32, 32, 30);
+  grad.addColorStop(0.0, "rgba(255, 255, 255, 1.0)");
+  grad.addColorStop(0.35, "rgba(255, 255, 255, 0.78)");
+  grad.addColorStop(0.70, "rgba(255, 255, 255, 0.24)");
+  grad.addColorStop(1.0, "rgba(255, 255, 255, 0.0)");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.userData = { sharedAsset: true };
+  return tex;
+}
+
+const SOFT_SPARK_TEX = crearTexturaParticulaCircularSuave();
 const FLAME_OUTER_GEO = new THREE.PlaneGeometry(0.82, 1.18);
 const FLAME_INNER_GEO = new THREE.PlaneGeometry(0.46, 0.76);
-const SPARK_GEO = new THREE.BoxGeometry(0.055, 0.055, 0.055);
+const SPARK_GEO = new THREE.PlaneGeometry(0.11, 0.11);
 const FLAME_OUTER_MAT = new THREE.MeshBasicMaterial({
   map: crearTexturaLlamaOrganica(false), transparent: true, opacity: 0.90,
   blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
@@ -247,7 +346,10 @@ const FLAME_INNER_MAT = new THREE.MeshBasicMaterial({
   map: crearTexturaLlamaOrganica(true), transparent: true, opacity: 0.96,
   blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
 });
-const SPARK_MAT = new THREE.MeshBasicMaterial({ color: 0xffcc55, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false });
+const SPARK_MAT = new THREE.MeshBasicMaterial({
+  color: 0xffcc55, map: SOFT_SPARK_TEX, transparent: true, opacity: 0.90,
+  alphaTest: 0.02, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+});
 for (const a of [FLAME_OUTER_GEO, FLAME_INNER_GEO, SPARK_GEO, FLAME_OUTER_MAT, FLAME_INNER_MAT, SPARK_MAT]) {
   a.userData = { sharedAsset: true };
 }
