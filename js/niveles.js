@@ -33,6 +33,23 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
     // =========================================================================
     // FASE 8A · SUPERFICIES CAMINABLES DE MINAS TIRITH (giros en L y desniveles reales)
     // =========================================================================
+    function construirSuperficiesMoria() {
+      return [
+        // Zona 3 (Sala de los Pilares): estrado elevado central (y = 1.6) + rampa Sur (wz 25 -> 19) + galería descendente (wz 2 -> -24)
+        { type: "ramp",     minX: -3.5, maxX: 3.5, minZ: 19.0, maxZ: 25.0, yStart: 1.6, yEnd: 0.25, axis: "z" },
+        { type: "platform", minX: -6.0, maxX: 6.0, minZ: 7.0,  maxZ: 19.0, y: 1.6 },
+        { type: "ramp",     minX: -4.0, maxX: 4.0, minZ: -24.0, maxZ: 7.0, yStart: 0.65, yEnd: 1.6, axis: "z" }
+      ];
+    }
+
+    function construirSuperficiesIsengard() {
+      return [
+        // Zona 3 (Foso de Guerra): terraza elevada Oeste para arqueros Uruk-hai (y = 2.2) + rampa Sur (wz 27 -> 20)
+        { type: "ramp",     minX: -19.2, maxX: -13.2, minZ: 20.0, maxZ: 27.0, yStart: 2.2, yEnd: 0.3, axis: "z" },
+        { type: "platform", minX: -21.0, maxX: -11.4, minZ: 6.0,  maxZ: 20.0, y: 2.2 }
+      ];
+    }
+
     function construirSuperficiesMinasTirith() {
       return [
         // Zona 1 (Puerta Baja): terraza lateral elevada Oeste (y = 2.4) + escalera lateral (wz 61.5 -> 54.0)
@@ -522,15 +539,17 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
         spawnEnemyInRoomStage(room, levelData, 1, wx, wz, role, null, name, 1, glbKey, false);
 
       if (levelData.bioma === "moria") {
-        // Nivel 1 (Moria): trasgos/orcos de Moria con armas cortas y un arquero de las cavernas
-        const g1 = add1(-4.6, 43.2, "warrior", "Trasgo de Moria", "orco_moria"); g1.arquetipo = null;
-        const g2 = add1(4.6, 42.5, "warrior", "Trasgo de Moria", "orco_moria");  g2.arquetipo = null;
-        const g3 = add1(0.0, 37.8, "archer", "Arquero de Moria", "orco_moria");  g3.arquetipo = "arquero";
+        // Nivel 1 (Moria · 5 Zonas): Zona 1 Vestíbulo + Zona 2 Pasadizo en L con alcoba lateral de emboscada
+        const g1 = add1(-3.2, 48.0, "warrior", "Trasgo de Moria", "orco_moria"); g1.arquetipo = null;
+        const g2 = add1(2.8, 39.5, "warrior", "Trasgo de Moria", "orco_moria");  g2.arquetipo = null;
+        const g3 = add1(-12.5, 43.0, "warrior", "Emboscador de la Alcoba", "orco_moria"); g3.arquetipo = null;
+        const g4 = add1(0.0, 36.2, "archer", "Arquero de Moria", "orco_moria");  g4.arquetipo = "arquero";
       } else if (levelData.bioma === "isengard") {
-        // Nivel 2 (Isengard): mayoría de Uruk-hai con espada ancha + Uruk-hai con arco (cero piqueros/lanzas)
-        const u1 = add1(-4.8, 43.2, "warrior", "Uruk-hai de Isengard", "uruk_hai"); u1.arquetipo = null;
-        const u2 = add1(4.8, 42.6, "warrior", "Uruk de Isengard", "uruk");          u2.arquetipo = null;
-        const u3 = add1(0.0, 38.0, "archer", "Arquero Uruk-hai", "uruk");           u3.arquetipo = "arquero";
+        // Nivel 2 (Isengard · 5 Zonas): Zona 1 Anillo Exterior + Zona 2 Pasadizo de las Forjas (giro izq.)
+        const u1 = add1(-4.2, 52.0, "warrior", "Uruk-hai de Isengard", "uruk_hai"); u1.arquetipo = null;
+        const u2 = add1(3.8, 45.0, "warrior", "Uruk de Isengard", "uruk");          u2.arquetipo = null;
+        const u3 = add1(-12.5, 42.0, "warrior", "Uruk de la Forja", "uruk_hai");    u3.arquetipo = null;
+        const u4 = add1(0.0, 36.5, "archer", "Arquero Uruk-hai", "uruk");           u4.arquetipo = "arquero";
       } else if (levelData.bioma === "minas_tirith") {
         // Nivel 3 (Minas Tirith · Fase 8A Zona 1 Puerta Baja): patio (y=0) + arquero en terraza lateral elevada (y=2.4)
         const e1 = add1(-4.8, 43.4, "warrior", "Escudero de Asedio", "orco"); e1.arquetipo = "escudero";
@@ -559,19 +578,19 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
         spawnEnemyInRoomStage(room, levelData, 2, wx, wz, role, null, name, campId, glbKey, true);
 
       if (levelData.bioma === "moria") {
-        // Nivel 1 (Moria): trasgos con armas cortas, arqueros de las cavernas y Troll/Bruto de las Cavernas
-        const m1 = add2(-6.0, 17.5, "warrior", "Trasgo de Moria", 2, "orco_moria");     m1.arquetipo = null;
-        const m2 = add2(6.5, 15.5, "archer", "Arquero de Moria", 2, "orco_moria");      m2.arquetipo = "arquero";
-        const m3 = add2(-17.5, 3.0, "troll", "Troll de las Cavernas", 3, "troll");      m3.arquetipo = "bruto";
-        const m4 = add2(-1.2, -11.5, "warrior", "Trasgo de Moria", 3, "orco_moria");    m4.arquetipo = null;
-        const m5 = add2(2.2, -16.2, "archer", "Arquero de Moria", 3, "orco_moria");     m5.arquetipo = "arquero";
+        // Nivel 1 (Moria · 5 Zonas): Zona 3 Sala de los Pilares (desnivel + Troll) + Zona 4 Galería Estrecha (arqueros al fondo)
+        const m1 = add2(-7.5, 16.5, "warrior", "Trasgo de Moria", 2, "orco_moria");     m1.arquetipo = null;
+        const m2 = add2(7.5, 15.0, "warrior", "Trasgo de Moria", 2, "orco_moria");      m2.arquetipo = null;
+        const m3 = add2(0.0, 13.0, "troll", "Troll de las Cavernas", 2, "troll");       m3.arquetipo = "bruto";
+        const m4 = add2(-1.8, -12.5, "archer", "Arquero de la Galería", 3, "orco_moria"); m4.arquetipo = "arquero";
+        const m5 = add2(1.8, -19.0, "archer", "Arquero de la Galería", 3, "orco_moria");  m5.arquetipo = "arquero";
       } else if (levelData.bioma === "isengard") {
-        // Nivel 2 (Isengard): mayoría de Uruk-hai de espada + Uruk-hai de arco (sin arquetipo lanza)
-        const i1 = add2(-5.5, 17.5, "warrior", "Uruk-hai de Isengard", 2, "uruk_hai");  i1.arquetipo = null;
-        const i2 = add2(6.5, 15.0, "archer", "Arquero Uruk-hai", 2, "uruk");            i2.arquetipo = "arquero";
-        const i3 = add2(-17.5, 3.0, "warrior", "Guardián Uruk-hai", 3, "uruk_hai");     i3.arquetipo = null;
-        const i4 = add2(-1.0, -11.5, "warrior", "Uruk-hai de Isengard", 3, "uruk_hai"); i4.arquetipo = null;
-        const i5 = add2(2.4, -16.5, "archer", "Arquero Uruk-hai", 3, "uruk");           i5.arquetipo = "arquero";
+        // Nivel 2 (Isengard · 5 Zonas): Zona 3 Foso de Guerra (espada abajo + arqueros en terraza y=2.2) + Zona 4 Trinchera (emboscada lateral)
+        const i1 = add2(-3.0, 17.0, "warrior", "Uruk-hai de Isengard", 2, "uruk_hai");   i1.arquetipo = null;
+        const i2 = add2(6.5, 14.5, "warrior", "Uruk-hai de Isengard", 2, "uruk");        i2.arquetipo = null;
+        const i3 = add2(-16.0, 12.5, "archer", "Arquero de la Terraza", 2, "uruk");      i3.arquetipo = "arquero";
+        const i4 = add2(11.5, -11.5, "warrior", "Emboscador Uruk-hai", 3, "uruk_hai");   i4.arquetipo = null;
+        const i5 = add2(0.0, -18.5, "archer", "Arquero de Orthanc", 3, "uruk");          i5.arquetipo = "arquero";
       } else if (levelData.bioma === "minas_tirith") {
         // Nivel 3 (Minas Tirith · Fase 8A Zona 2 Escalinata en L):
         // - Rellano Central (y=2.2): Escudero, Lancero y Arquero
@@ -750,18 +769,24 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
         asegurarModeloPersonajeCargado(bossGlb)
       ]);
       const esMinasTirith = levelData.bioma === "minas_tirith";
-      const { platforms, obstacles, crates } = esMinasTirith
+      const esMoria = levelData.bioma === "moria";
+      const esIsengard = levelData.bioma === "isengard";
+      const { platforms, obstacles, crates } = (esMinasTirith || esMoria || esIsengard)
         ? { platforms: [], obstacles: [], crates: [] }
         : createOpenWorldStructures();
+
+      const walkableSurfaces = esMinasTirith
+        ? construirSuperficiesMinasTirith()
+        : (esMoria ? construirSuperficiesMoria() : (esIsengard ? construirSuperficiesIsengard() : []));
 
       const room = {
         key: "0,0", gx: 0, gy: 0, type: "openworld",
         visited: true, cleared: false,
         doors: { N: false, S: false, E: false, W: false },
         platforms, obstacles, crates, decorations: [],
-        walkableSurfaces: esMinasTirith ? construirSuperficiesMinasTirith() : [],
+        walkableSurfaces,
         orcs: [], pickups: [],
-        // Progresión por 3 salas cerradas: Sala 1 (Vanguardia) -> Sala 2 (Emboscada) -> Sala 3 (Arena del Jefe)
+        // Progresión por salas cerradas (con 5 zonas conectadas en Moria e Isengard y 3 alturas en Minas Tirith)
         currentStage: 1,
         room1Cleared: false,
         room2Spawned: false,
@@ -771,9 +796,12 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
         // Sala 1: Punto de Gracia inicial al sur (0, 58.5) + Punto de Gracia intermedio + Cofre opcional
         shrinePos: { x: to2DX(0), y: to2DY(58.5) },
         shrineUsed: false,
-        midGracePos: { x: to2DX(esMinasTirith ? -5.0 : 0.0), y: to2DY(esMinasTirith ? 2.0 : 2.0) },
+        midGracePos: { x: to2DX(esMinasTirith ? -5.0 : (esMoria ? 0.0 : 0.0)), y: to2DY(esMinasTirith ? 2.0 : (esMoria ? 13.0 : 12.0)) },
         midGraceActivated: false,
-        optionalChestPos: { x: to2DX(esMinasTirith ? -18.5 : -19.0), y: to2DY(esMinasTirith ? 44.5 : 3.0) },
+        optionalChestPos: {
+          x: to2DX(esMinasTirith ? -18.5 : (esMoria ? -15.5 : (esIsengard ? 14.0 : -19.0))),
+          y: to2DY(esMinasTirith ? 44.5 : (esMoria ? 43.0 : (esIsengard ? -11.5 : 3.0)))
+        },
         optionalChestOpened: false,
         // Puerta de Niebla del Jefe (en Minas Tirith al final del giro +X en (30, -26, y=4.5))
         fogGatePos: { x: to2DX(esMinasTirith ? 30.0 : 0.0), y: to2DY(-26.0) },

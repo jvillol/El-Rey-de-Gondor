@@ -258,13 +258,11 @@ export function actualizarFuegosActivos() {
   }
 }
 
-// Aplica materiales PBR reales (Color + NormalGL + Roughness), subdivisiones reales en muros, relieve orgánico
-// y sustituye cualquier cono amarillo primitivo de braseros/antorchas por llamas/chispas 3D en TODOS los niveles.
+// Fase 8B: aplica materiales PBR reales a TODA geometría estructural (muros, suelos, techos de pasadizos,
+// escaleras, rampas, pilares y plataformas) con UV repeat proporcional al tamaño real y sin z-fighting.
 export function aplicarMaterialesPBRAlEscenario(bioma, grupoEsc) {
   if (!grupoEsc || !PBR_BIOMA_RUTAS[bioma]) return;
   const matSuelo = obtenerMaterialPBRBioma(bioma, "suelo");
-  const matColumna = obtenerMaterialPBRBioma(bioma, "muros", [2, 3]);
-  const matRampa = obtenerMaterialPBRBioma(bioma, "muros", [4, 4]);
   const matRoca = obtenerMaterialPBRBioma(bioma, "roca", [2, 2]);
   const conosLlamaAReemplazar = [];
   const _wPos = new THREE.Vector3();
@@ -296,41 +294,63 @@ export function aplicarMaterialesPBRAlEscenario(bioma, grupoEsc) {
 
     if (m.transparent || m.isMeshBasicMaterial) return;
     if (m.emissiveIntensity && m.emissiveIntensity > 0.6) return;
+    if (state.roomCrateMeshes && state.roomCrateMeshes.includes(n)) return;
 
-    if (geoType === "PlaneGeometry" && m.vertexColors) {
-      // Suelo principal subdividido en TODOS los niveles: material PBR + ondulación orgánica sutil
-      n.material = matSuelo;
-      if (!n.userData._relieveAplicado) {
-        n.userData._relieveAplicado = true;
-        aplicarRelieveOrganicoMalla(n, 0.06, 0.34, "suelo");
-      }
-    } else if (geoType === "PlaneGeometry" && m.polygonOffset) {
-      n.material = matRampa;
-    } else if (geoType === "IcosahedronGeometry" || geoType === "DodecahedronGeometry") {
-      // Peñascos y muros rocosos low-poly (Isengard, Mordor, rocas de todos los biomas) con material PBR rocoso
-      n.material = matRoca;
-    } else if (geoType === "CylinderGeometry" && n.geometry.parameters && n.geometry.parameters.height >= 2.0) {
-      n.material = matColumna;
-    } else if (geoType === "BoxGeometry" && n.geometry.parameters && n.geometry.parameters.height >= 0.15) {
-      // Excluye cajas rompibles (roomCrateMeshes) para conservar su textura de madera
-      if (state.roomCrateMeshes && state.roomCrateMeshes.includes(n)) return;
-      const gp = n.geometry.parameters;
-      const pw = gp.width || 0, ph = gp.height || 0, pd = gp.depth || 0;
-      if (pw >= 0.6 || pd >= 0.6) {
-        const repU = Math.max(1, Math.round(Math.max(pw, pd) / 3.2));
-        const repV = Math.max(1, Math.round(Math.max(ph, 0.8) / 3.0));
-        // Plataformas, escalones y rampas (ej. Nivel 2 Isengard) reciben el material PBR de piedra del bioma
+    if (geoType === "PlaneGeometry") {
+      if (m.vertexColors) {
+        // Suelo principal subdividido en TODOS los niveles: material PBR + ondulación orgánica sutil
+        n.material = matSuelo;
+        if (!n.userData._relieveAplicado) {
+          n.userData._relieveAplicado = true;
+          aplicarRelieveOrganicoMalla(n, 0.06, 0.34, "suelo");
+        }
+      } else {
+        // Techos de pasadizos, rampas o planos de piedra: UV repeat proporcional a su tamaño real
+        const gp = n.geometry.parameters || {};
+        const pw = (gp.width || 8) * Math.abs(n.scale.x || 1);
+        const ph = (gp.height || 8) * Math.abs(n.scale.y || 1);
+        const repU = Math.max(1, Math.round(pw / 3.4));
+        const repV = Math.max(1, Math.round(ph / 3.4));
         n.material = obtenerMaterialPBRBioma(bioma, "muros", [repU, repV]);
+      }
+    } else if (geoType === "IcosahedronGeometry" || geoType === "DodecahedronGeometry") {
+      // Peñascos y muros rocosos low-poly con material PBR rocoso
+      n.material = matRoca;
+    } else if (geoType === "CylinderGeometry" && n.geometry.parameters) {
+      const gp = n.geometry.parameters;
+      const ch = (gp.height || 1) * Math.abs(n.scale.y || 1);
+      const cr = Math.max(gp.radiusTop || 0.2, gp.radiusBottom || 0.2) * Math.abs(n.scale.x || 1);
+      if (ch >= 1.2 || cr >= 0.55) {
+        const repU = Math.max(1, Math.round((cr * Math.PI * 2) / 3.0));
+        const repV = Math.max(1, Math.round(ch / 3.0));
+        n.material = obtenerMaterialPBRBioma(bioma, "muros", [repU, repV]);
+      }
+    } else if (geoType === "BoxGeometry" && n.geometry.parameters) {
+      const gp = n.geometry.parameters;
+      const pw = (gp.width || 0) * Math.abs(n.scale.x || 1);
+      const ph = (gp.height || 0) * Math.abs(n.scale.y || 1);
+      const pd = (gp.depth || 0) * Math.abs(n.scale.z || 1);
+      if (Math.max(pw, pd) >= 0.45 && ph >= 0.10) {
+        // UV repeat proporcional al tamaño real de cada muro, techo, viga, escalón o plataforma
+        const spanHoriz = Math.max(pw, pd);
+        const repU = Math.max(1, Math.round(spanHoriz / 3.2));
+        const repV = Math.max(1, Math.round(Math.max(ph, Math.min(pw, pd), 1.0) / 3.0));
+        n.material = obtenerMaterialPBRBioma(bioma, "muros", [repU, repV]);
+        // Evita z-fighting en tapas/plataformas delgadas superpuestas
+        if (ph <= 0.35 && spanHoriz >= 2.0 && !n.userData._zFightFixed) {
+          n.userData._zFightFixed = true;
+          n.position.y += 0.02;
+        }
         // Subdivide realmente los muros exteriores/grandes y aplica salientes/entrantes orgánicos
-        if (!n.userData._relieveAplicado && ph >= 2.8 && Math.max(pw, pd) >= 2.2) {
+        if (!n.userData._relieveAplicado && !n.userData.sinRelieveOrganico && ph >= 2.8 && spanHoriz >= 2.2) {
           n.userData._relieveAplicado = true;
           const sx = Math.max(2, Math.min(8, Math.round(pw / 1.6)));
           const sy = Math.max(2, Math.min(8, Math.round(ph / 1.7)));
           const sz = Math.max(2, Math.min(8, Math.round(pd / 1.6)));
           const oldGeo = n.geometry;
-          n.geometry = new THREE.BoxGeometry(pw, ph, pd, sx, sy, sz);
+          n.geometry = new THREE.BoxGeometry(gp.width, gp.height, gp.depth, sx, sy, sz);
           if (oldGeo && !oldGeo.userData?.sharedAsset) oldGeo.dispose();
-          aplicarRelieveOrganicoMalla(n, bioma === "minas_tirith" ? 0.28 : 0.42, 0.56, "muro");
+          aplicarRelieveOrganicoMalla(n, bioma === "minas_tirith" ? 0.28 : 0.40, 0.56, "muro");
         }
       }
     }

@@ -122,6 +122,94 @@ window.addEventListener("keydown", (e) => {
     }
 
 
+    export function crearPasadizo3D(parent, pushCollider3D, {
+      x1, z1, x2, z2, ancho = 7.4, alto = 5.4, yBase = 0, yFin = yBase,
+      matMuro, matTecho, matViga, conTecho = true, conAntorchas = true, abrirLado = null
+    }) {
+      const grp = new THREE.Group();
+      grp.name = "PasadizoDarkSouls3D";
+      const dx = x2 - x1, dz = z2 - z1;
+      const esEjeZ = Math.abs(dz) >= Math.abs(dx);
+      const len = Math.max(2.0, esEjeZ ? Math.abs(dz) : Math.abs(dx));
+      const cx = (x1 + x2) * 0.5, cz = (z1 + z2) * 0.5;
+      const yMid = (yBase + yFin) * 0.5;
+      const thick = 1.35;
+      const halfW = ancho * 0.5;
+
+      const addCleanBox = (w, h, d, x, y, z, mat) => {
+        const m = addBox(grp, w, h, d, x, y, z, mat);
+        m.castShadow = false;
+        m.receiveShadow = true;
+        m.userData.sinRelieveOrganico = true;
+        return m;
+      };
+
+      // Suelo del corredor elevado +0.02 para evitar z-fighting con el terreno base
+      if (esEjeZ) addCleanBox(ancho + 0.4, 0.24, len, cx, yMid - 0.10, cz, matMuro);
+      else addCleanBox(len, 0.24, ancho + 0.4, cx, yMid - 0.10, cz, matMuro);
+
+      // Muros laterales cerrados (con hueco opcional para alcoba lateral o emboscada) y colisiones sólidas
+      for (const side of [-1, 1]) {
+        const tieneHueco = abrirLado && abrirLado.side === side;
+        const tramos = tieneHueco
+          ? [[0, abrirLado.fromT], [abrirLado.toT, 1]]
+          : [[0, 1]];
+        for (const [t0, t1] of tramos) {
+          const segLen = (t1 - t0) * len;
+          if (segLen < 0.8) continue;
+          const tMid = (t0 + t1) * 0.5;
+          const sy = yBase + (yFin - yBase) * tMid;
+          if (esEjeZ) {
+            const zMinS = Math.min(z1, z2) + t0 * len;
+            const zMaxS = Math.min(z1, z2) + t1 * len;
+            const wx = cx + side * (halfW + thick * 0.5);
+            addCleanBox(thick, alto + 1.2, segLen, wx, sy + alto * 0.5 - 0.2, (zMinS + zMaxS) * 0.5, matMuro);
+            if (pushCollider3D) pushCollider3D(wx - thick * 0.55, zMinS, wx + thick * 0.55, zMaxS, alto + 2.0);
+          } else {
+            const xMinS = Math.min(x1, x2) + t0 * len;
+            const xMaxS = Math.min(x1, x2) + t1 * len;
+            const wz = cz + side * (halfW + thick * 0.5);
+            addCleanBox(segLen, alto + 1.2, thick, (xMinS + xMaxS) * 0.5, sy + alto * 0.5 - 0.2, wz, matMuro);
+            if (pushCollider3D) pushCollider3D(xMinS, wz - thick * 0.55, xMaxS, wz + thick * 0.55, alto + 2.0);
+          }
+        }
+      }
+
+      // Techo abovedado/cerrado + vigas transversales + dinteles de arco en entrada y salida
+      if (conTecho) {
+        if (esEjeZ) {
+          addCleanBox(ancho + thick * 2, 0.75, len + 0.4, cx, Math.max(yBase, yFin) + alto + 0.25, cz, matTecho || matMuro);
+        } else {
+          addCleanBox(len + 0.4, 0.75, ancho + thick * 2, cx, Math.max(yBase, yFin) + alto + 0.25, cz, matTecho || matMuro);
+        }
+      }
+      const numVigas = Math.max(2, Math.floor(len / 4.4));
+      for (let v = 0; v <= numVigas; v++) {
+        const t = v / numVigas;
+        const vy = yBase + (yFin - yBase) * t + alto - 0.25;
+        if (esEjeZ) {
+          const vz = Math.min(z1, z2) + t * len;
+          addCleanBox(ancho + 0.6, 0.65, 0.75, cx, vy, vz, matViga || matTecho || matMuro);
+          if (conAntorchas && v > 0 && v < numVigas && v % 2 === 1) {
+            const sideT = (v % 4 === 1) ? -1 : 1;
+            const tx = cx + sideT * (halfW - 0.35);
+            crearLlamaYChispas3D(grp, tx, yBase + (yFin - yBase) * t + 2.35, vz, 0.65);
+          }
+        } else {
+          const vx = Math.min(x1, x2) + t * len;
+          addCleanBox(0.75, 0.65, ancho + 0.6, vx, vy, cz, matViga || matTecho || matMuro);
+          if (conAntorchas && v > 0 && v < numVigas && v % 2 === 1) {
+            const sideT = (v % 4 === 1) ? -1 : 1;
+            const tz = cz + sideT * (halfW - 0.35);
+            crearLlamaYChispas3D(grp, vx, yBase + (yFin - yBase) * t + 2.35, tz, 0.65);
+          }
+        }
+      }
+
+      parent.add(grp);
+      return grp;
+    }
+
     export function cargarBioma(nivelInput) {
       vaciarGrupoEscenario();
 
@@ -889,6 +977,37 @@ window.addEventListener("keydown", (e) => {
           buildDwarvenBrazier3D(bx, bz, bx * 0.7 + bz * 0.3);
         }
 
+        // FASE 8B · MORIA (5 ZONAS CONECTADAS ESTILO DARK SOULS)
+        // Zona 2 (Pasadizo de las Minas en L, wz 34..51) con alcoba lateral Oeste (cofre/emboscada de trasgos)
+        crearPasadizo3D(grupoEscenario, pushCollider3D, {
+          x1: 0, z1: 34.5, x2: 0, z2: 50.5, ancho: 8.2, alto: 5.8,
+          yBase: 0.25, yFin: 0.25, matMuro: moriaBaseMat, matTecho: darkCliffMat, matViga: moriaPillarMat,
+          conTecho: true, conAntorchas: true, abrirLado: { side: -1, fromT: 0.25, toT: 0.72 }
+        });
+        // Alcoba lateral Oeste en Pasadizo de las Minas (wx -17..-4.5, wz 39..47)
+        crearPasadizo3D(grupoEscenario, pushCollider3D, {
+          x1: -17.5, z1: 43.0, x2: -4.2, z2: 43.0, ancho: 7.4, alto: 5.2,
+          yBase: 0.25, yFin: 0.25, matMuro: moriaBaseMat, matTecho: darkCliffMat, matViga: moriaPillarMat,
+          conTecho: true, conAntorchas: true
+        });
+        addBox(grupoEscenario, 1.4, 5.8, 8.8, -18.0, 2.9, 43.0, moriaBaseMat).userData.sinRelieveOrganico = true;
+        pushCollider3D(-19.0, 38.6, -17.2, 47.4, 6.0);
+
+        // Zona 3 (Sala de los Pilares): estrado central elevado (y = 1.6) con rampa Sur suave
+        addBox(grupoEscenario, 12.0, 1.8, 12.0, 0.0, 1.6 - 0.9, 13.0, moriaPillarMat).userData.sinRelieveOrganico = true;
+        for (let st = 0; st < 8; st++) {
+          const sy = (1.6 * (st + 0.5)) / 8;
+          const sz = 25.0 - (st + 0.5) * (6.0 / 8);
+          addBox(grupoEscenario, 6.8, sy + 0.2, 0.85, 0.0, sy * 0.5, sz, moriaBaseMat).userData.sinRelieveOrganico = true;
+        }
+
+        // Zona 4 (Galería Estrecha descendente hacia la Cámara de Mazarbul / Puente, wz -24..2)
+        crearPasadizo3D(grupoEscenario, pushCollider3D, {
+          x1: 0, z1: -24.0, x2: 0, z2: 2.0, ancho: 7.8, alto: 5.6,
+          yBase: 0.65, yFin: 1.60, matMuro: moriaBaseMat, matTecho: darkCliffMat, matViga: moriaPillarMat,
+          conTecho: true, conAntorchas: true
+        });
+
         let cs = 4421;
         const crand = () => { cs = (cs * 9301 + 49297) % 233280; return cs / 233280; };
         for (let i = 0; i < 18; i++) {
@@ -954,6 +1073,43 @@ window.addEventListener("keydown", (e) => {
           const sy = getTerrainHeight3D(sx, sz);
           addCyl(grupoEscenario, 0.48, 0.68, 1.05, sx, sy + 0.45, sz, stumpMat, 7);
         }
+
+        // FASE 8B · ISENGARD (5 ZONAS CONECTADAS ESTILO DARK SOULS)
+        // Zona 2 (Pasadizo de las Forjas, wz 34..50): corredor techado industrial con braseros y giro a la izquierda
+        crearPasadizo3D(grupoEscenario, pushCollider3D, {
+          x1: 0, z1: 34.5, x2: 0, z2: 49.5, ancho: 8.4, alto: 5.5,
+          yBase: 0.30, yFin: 0.30, matMuro: wallMat, matTecho: obsidianMat, matViga: darkIronMat,
+          conTecho: true, conAntorchas: true, abrirLado: { side: -1, fromT: 0.22, toT: 0.75 }
+        });
+        crearPasadizo3D(grupoEscenario, pushCollider3D, {
+          x1: -18.0, z1: 42.0, x2: -4.2, z2: 42.0, ancho: 7.4, alto: 5.2,
+          yBase: 0.30, yFin: 0.30, matMuro: wallMat, matTecho: obsidianMat, matViga: darkIronMat,
+          conTecho: true, conAntorchas: true
+        });
+        addBox(grupoEscenario, 1.4, 5.6, 8.8, -18.5, 2.8, 42.0, obsidianMat).userData.sinRelieveOrganico = true;
+        pushCollider3D(-19.5, 37.6, -17.6, 46.4, 6.0);
+
+        // Zona 3 (Foso de Guerra): terraza elevada Oeste (y = 2.2) para arqueros Uruk-hai con rampa Sur
+        addBox(grupoEscenario, 9.5, 2.4, 14.0, -16.2, 2.2 - 1.2, 13.0, wallMat).userData.sinRelieveOrganico = true;
+        for (let st = 0; st < 8; st++) {
+          const sy = (2.2 * (st + 0.5)) / 8;
+          const sz = 27.0 - (st + 0.5) * (7.0 / 8);
+          addBox(grupoEscenario, 5.8, sy + 0.25, 0.95, -16.2, sy * 0.5, sz, trimMat).userData.sinRelieveOrganico = true;
+        }
+
+        // Zona 4 (Trinchera de Orthanc, wz -24..1): pasillo estrecho con vigas y emboscada lateral Este
+        crearPasadizo3D(grupoEscenario, pushCollider3D, {
+          x1: 0, z1: -24.0, x2: 0, z2: 1.5, ancho: 8.0, alto: 5.4,
+          yBase: 0.30, yFin: 0.30, matMuro: wallMat, matTecho: obsidianMat, matViga: darkIronMat,
+          conTecho: true, conAntorchas: true, abrirLado: { side: 1, fromT: 0.28, toT: 0.68 }
+        });
+        crearPasadizo3D(grupoEscenario, pushCollider3D, {
+          x1: 4.0, z1: -11.5, x2: 16.5, z2: -11.5, ancho: 7.4, alto: 5.0,
+          yBase: 0.30, yFin: 0.30, matMuro: wallMat, matTecho: obsidianMat, matViga: darkIronMat,
+          conTecho: true, conAntorchas: true
+        });
+        addBox(grupoEscenario, 1.4, 5.4, 8.8, 17.0, 2.7, -11.5, obsidianMat).userData.sinRelieveOrganico = true;
+        pushCollider3D(16.2, -16.0, 18.0, -7.0, 6.0);
       } else if (bioma === "minas_tirith") {
         // --- NIVEL 3: MINAS TIRITH (Paso 1: Diorama visual GLB de fondo + respaldo geométrico temporal) ---
         // Respaldo geométrico ligero visible mientras descarga modelos/Minas_Tirith.glb (o si fallase)

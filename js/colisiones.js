@@ -12,7 +12,7 @@ export { circleRectCollision, resolveObstacles };
 // =========================================================================
 export function obtenerAlturaSuelo(wx, wz, yActual = 0, roomOverride = null) {
   const room = roomOverride || getCurrentRoom();
-  const baseTerrain = (room && room.walkableSurfaces && room.walkableSurfaces.length > 0)
+  const baseTerrain = (state.activeBiomeType === "minas_tirith" && room && room.walkableSurfaces && room.walkableSurfaces.length > 0)
     ? 0
     : Math.max(WATER_Y - 0.16, getTerrainHeight3D(wx, wz));
   let bestY = baseTerrain;
