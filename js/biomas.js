@@ -20,7 +20,7 @@ import {
   sharedLavaFloorTex, sharedLavaBumpTex, addBiomePointLight
 } from "./escena.js";
 import { crearLlamaYChispas3D } from "./render3d.js";
-import { crearTexturaNieblaDarkSouls } from "./materialesPBR.js";
+import { crearTexturaNieblaDarkSouls, obtenerMaterialSilleriaGondor, aplicarUVMundoCaja, crearMaterialAguaFuente } from "./materialesPBR.js";
 
 let modeloArbolBase = null;
 let roomTreesGroup = null;
@@ -558,10 +558,13 @@ window.addEventListener("keydown", (e) => {
         });
       };
 
-      // Fase 16 · Regla de oro (Visual + Colisión siempre acoplados con el mismo Box3 real)
+      // Fase 16 + 20A · Regla de oro (Visual + Colisión siempre acoplados con el mismo Box3 real + UV en metros reales para Minas Tirith)
       const _solidBox3 = new THREE.Box3();
       const crearMuroSolido = (parent, w, h, d, x, y, z, mat, extraCol = {}) => {
-        const m = addBox(parent, w, h, d, x, y, z, mat);
+        const useMat = (bioma === "minas_tirith" && mat !== woodPlankMat) ? obtenerMaterialSilleriaGondor(mat === trimMat) : mat;
+        const m = addBox(parent, w, h, d, x, y, z, useMat);
+        if (bioma === "minas_tirith" && mat !== woodPlankMat) aplicarUVMundoCaja(m, 4.0);
+        else if (mat === woodPlankMat) m.userData.skipPBR = true;
         m.castShadow = false;
         m.receiveShadow = true;
         m.frustumCulled = false;
@@ -1186,15 +1189,17 @@ window.addEventListener("keydown", (e) => {
         //   6) Gran Avenida Escalonada (16m ancho, subida maciza y=0->4.5 con descansillo 22m x 10m)
         //   7) Plaza de la Ciudadela y el Árbol Blanco (48m x 48m, y=4.5) + Torre Blanca de Ecthelion
         // =====================================================================
-        const mtMarbleMat = wallMat;
-        const mtTrimMat = trimMat;
+        const mtMarbleMat = obtenerMaterialSilleriaGondor(false);
+        const mtTrimMat = obtenerMaterialSilleriaGondor(true);
         const gondorBlueMat = makeMat(0x1f3a5c, 0.72, 0.08);
         const gondorBannerMat = makeMat(0xeef2f7, 0.65, 0.05);
-        const fountainWaterMat = new THREE.MeshStandardMaterial({
-          color: 0x3888b8, roughness: 0.16, metalness: 0.18, emissive: 0x103850, emissiveIntensity: 0.25
-        });
+        const fountainWaterMat = crearMaterialAguaFuente();
         const addStone = (w, h, d, x, y, z, mat = mtMarbleMat) => {
-          const m = addBox(grupoEscenario, w, h, d, x, y, z, mat);
+          const esPiedraMT = mat === mtMarbleMat || mat === mtTrimMat || mat === wallMat || mat === trimMat;
+          const useMat = esPiedraMT ? (mat === mtTrimMat || mat === trimMat ? mtTrimMat : mtMarbleMat) : mat;
+          const m = addBox(grupoEscenario, w, h, d, x, y, z, useMat);
+          if (esPiedraMT) aplicarUVMundoCaja(m, 4.0);
+          else m.userData.skipPBR = true;
           m.castShadow = false;
           m.receiveShadow = true;
           m.frustumCulled = false;
@@ -1424,10 +1429,11 @@ window.addEventListener("keydown", (e) => {
         addCyl(whiteTower, 0.3, 4.2, 14, 0, 75, 0, mtMarbleMat, 12);
         grupoEscenario.add(whiteTower);
 
-        // Llamas 3D suaves en 4 pebeteros de la Plaza de la Ciudadela
+        // Llamas 3D suaves sobre pebeteros completos de piedra y cuenco de hierro en la Plaza de la Ciudadela
         for (const [bx, bz] of [[-18.0, -34.0], [18.0, -34.0], [-18.0, -66.0], [18.0, -66.0]]) {
-          addCyl(grupoEscenario, 0.55, 0.38, 1.0, bx, 4.5 + 0.5, bz, mtTrimMat, 8).castShadow = false;
-          crearLlamaYChispas3D(grupoEscenario, bx, 4.5 + 1.02, bz, 1.0);
+          addCyl(grupoEscenario, 0.60, 0.44, 1.0, bx, 4.5 + 0.5, bz, mtTrimMat, 10).castShadow = false;
+          addCyl(grupoEscenario, 0.72, 0.48, 0.34, bx, 4.5 + 1.08, bz, darkIronMat, 10).userData.skipPBR = true;
+          crearLlamaYChispas3D(grupoEscenario, bx, 4.5 + 1.24, bz, 0.95);
         }
       } else if (bioma === "helm") {
         // --- NIVEL 4: ABISMO DE HELM (Noche de tormenta, lluvia ligera, relámpagos y murallas grises con UV equilibrado) ---

@@ -7,8 +7,7 @@ import {
 import { marcarActivoCompartido } from "./modelosLoader.js";
 
 // =========================================================================
-// FASE 19 · ENTORNO IBL PROCEDURAL (PMREMGenerator) + NORMALIZACIÓN DE MATERIALES GLB/FBX
-// Evita siluetas negras en modelos metálicos sin requerir archivos HDR externos.
+// FASE 19 + 20A · ENTORNO IBL PROCEDURAL (PMREMGenerator con mallas visibles) + NORMALIZACIÓN DE PERSONAJES
 // =========================================================================
 let _envMapIBL = null;
 export function inicializarEntornoIBL(renderer) {
@@ -17,17 +16,33 @@ export function inicializarEntornoIBL(renderer) {
     const pmrem = new THREE.PMREMGenerator(renderer);
     pmrem.compileEquirectangularShader();
     const envScene = new THREE.Scene();
-    envScene.background = new THREE.Color(0x283244);
 
-    // Bóveda de estudio hemisférica: cielo azulado cálido arriba, rebote terroso abajo y 3 paneles de luz suaves
-    const hemi = new THREE.HemisphereLight(0xd8e6ff, 0x5c4a3a, 2.2);
-    envScene.add(hemi);
-    const panelGeo = new THREE.PlaneGeometry(14, 14);
+    // Cúpula de cielo luminosa con MeshBasicMaterial (PMREM solo renderiza mallas visibles, no luces aisladas):
+    // hemisferio superior claro #d8e4f5, banda horizonte cálida #fff0d4 y suelo rebote #5a5248
+    const cSky = document.createElement("canvas");
+    cSky.width = 64; cSky.height = 256;
+    const gSky = cSky.getContext("2d");
+    const grad = gSky.createLinearGradient(0, 0, 0, 256);
+    grad.addColorStop(0.00, "#d8e4f5");
+    grad.addColorStop(0.38, "#e8effa");
+    grad.addColorStop(0.50, "#fff0d4");
+    grad.addColorStop(0.62, "#8f8476");
+    grad.addColorStop(1.00, "#5a5248");
+    gSky.fillStyle = grad;
+    gSky.fillRect(0, 0, 64, 256);
+    const skyTex = new THREE.CanvasTexture(cSky);
+    skyTex.colorSpace = THREE.SRGBColorSpace;
+    const domeGeo = new THREE.SphereGeometry(28, 24, 16);
+    const domeMat = new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide });
+    envScene.add(new THREE.Mesh(domeGeo, domeMat));
+
+    // 4 paneles emisivos suaves alrededor para reflejos metálicos realistas en armaduras y espadas
+    const panelGeo = new THREE.PlaneGeometry(12, 10);
     const panels = [
-      { pos: [0, 10, 0],   rot: [Math.PI / 2, 0, 0],  col: 0xfff0d8 },
-      { pos: [12, 4, 8],   rot: [0, -Math.PI / 3, 0], col: 0xffd29e },
-      { pos: [-12, 3, -6], rot: [0, Math.PI / 2.2, 0], col: 0x9ec0f5 },
-      { pos: [0, -9, 0],   rot: [-Math.PI / 2, 0, 0], col: 0x453a30 }
+      { pos: [14, 6, 10],   rot: [0, -Math.PI / 3, 0],  col: 0xfff3dc },
+      { pos: [-14, 5, 8],   rot: [0, Math.PI / 3, 0],   col: 0xd8e8ff },
+      { pos: [0, 12, -12],  rot: [Math.PI / 4, 0, 0],   col: 0xffe8c2 },
+      { pos: [0, 8, 14],    rot: [-Math.PI / 5, Math.PI, 0], col: 0xe6effc }
     ];
     for (const p of panels) {
       const m = new THREE.Mesh(panelGeo, new THREE.MeshBasicMaterial({ color: p.col, side: THREE.DoubleSide }));
@@ -41,6 +56,9 @@ export function inicializarEntornoIBL(renderer) {
     scene.environment = _envMapIBL;
     if ("environmentIntensity" in scene) scene.environmentIntensity = 0.85;
     pmrem.dispose();
+    domeGeo.dispose();
+    domeMat.dispose();
+    skyTex.dispose();
     panelGeo.dispose();
   } catch (e) {
     console.warn("[El Rey de Gondor] No se pudo generar IBL procedural:", e);
@@ -48,18 +66,43 @@ export function inicializarEntornoIBL(renderer) {
   return _envMapIBL;
 }
 
-// Asegura que ningún material de personaje/enemigo/jefe/compañero quede negro por metalness extremo
+// Fase 20A · Normaliza TODOS los materiales de modelos GLB y FBX (MeshStandard, MeshPhysical, MeshPhong, MeshLambert)
+// para evitar siluetas negras por metalness alto, vertexColors sin atributo o diffuse oscuro.
 export function normalizarMaterialesModelo3D(root) {
-  if (!root || root.userData?._matIBLNormalizado) return;
+  if (!root) return;
+  const sig = root.children ? root.children.length : 0;
+  if (root.userData && root.userData._matIBLNormalizadoSig === sig && root.userData._matIBLNormalizado) return;
+  if (!root.userData) root.userData = {};
   root.userData._matIBLNormalizado = true;
+  root.userData._matIBLNormalizadoSig = sig;
   root.traverse((n) => {
     if (!n.isMesh || !n.material) return;
+    const hasVertCol = Boolean(n.geometry && n.geometry.attributes && n.geometry.attributes.color);
     const mats = Array.isArray(n.material) ? n.material : [n.material];
     for (const m of mats) {
-      if (!m || !m.isMeshStandardMaterial) continue;
-      if (m.metalness !== undefined) m.metalness = Math.min(m.metalness, 0.55);
-      if (m.roughness !== undefined) m.roughness = Math.max(m.roughness, 0.35);
-      m.envMapIntensity = Math.max(m.envMapIntensity || 1.0, 1.1);
+      if (!m || m.isMeshBasicMaterial) continue;
+      if (!hasVertCol && m.vertexColors) m.vertexColors = false;
+      if (m.map) m.map.colorSpace = THREE.SRGBColorSpace;
+      if (m.metalness !== undefined) m.metalness = Math.min(m.metalness ?? 0, 0.35);
+      if (m.roughness !== undefined) m.roughness = Math.max(m.roughness ?? 0.5, 0.45);
+      if (m.envMapIntensity !== undefined) m.envMapIntensity = 1.4;
+      if (m.isMeshPhongMaterial || m.isMeshLambertMaterial) {
+        if (_envMapIBL && !m.envMap) m.envMap = _envMapIBL;
+        if (m.reflectivity !== undefined) m.reflectivity = Math.min(m.reflectivity, 0.35);
+        if (m.shininess !== undefined) m.shininess = Math.min(m.shininess, 24);
+      }
+      if (m.color) {
+        const lum = m.color.r * 0.299 + m.color.g * 0.587 + m.color.b * 0.114;
+        if (m.map && lum < 0.22) {
+          m.color.setHex(0xffffff);
+        } else if (!m.map && lum < 0.12) {
+          m.color.setRGB(
+            Math.max(0.32, m.color.r + 0.28),
+            Math.max(0.32, m.color.g + 0.28),
+            Math.max(0.34, m.color.b + 0.30)
+          );
+        }
+      }
       m.needsUpdate = true;
     }
   });
@@ -345,10 +388,10 @@ function obtenerTexturasPiedraProcedural(estilo, rx, ry) {
     const gr = cRough.getContext("2d");
 
     const pal = estilo === "moria"
-      ? { mortar: "#1e2028", base: [74, 78, 90], varShade: 26, stain: "rgba(18,20,26,", rows: 7, seed: 3119 }
+      ? { mortar: "#16181f", base: [74, 78, 90], varShade: 28, stain: "rgba(18,20,26,", rows: 7, seed: 3119 }
       : estilo === "helm"
-        ? { mortar: "#262d38", base: [92, 102, 118], varShade: 28, stain: "rgba(24,32,44,", rows: 8, seed: 5227 }
-        : { mortar: "#4a4641", base: [184, 180, 172], varShade: 30, stain: "rgba(76,72,64,", rows: 8, seed: 7331 };
+        ? { mortar: "#1c222b", base: [92, 102, 118], varShade: 30, stain: "rgba(24,32,44,", rows: 8, seed: 5227 }
+        : { mortar: "#2e2b27", base: [188, 184, 175], varShade: 34, stain: "rgba(62,58,52,", rows: 8, seed: 7331 };
 
     g.fillStyle = pal.mortar;
     g.fillRect(0, 0, size, size);
@@ -491,6 +534,94 @@ function obtenerTexturasMaderaOscuraIsengard(rx, ry) {
   bumpMap.colorSpace = THREE.NoColorSpace;
   bumpMap.userData = { sharedAsset: true };
   return { map, bumpMap };
+}
+
+// Fase 20A · Material PBR compartido de sillería de piedra de Gondor + mapeo UV en metros reales (ancho/4, alto/4) por cara
+let _gondorAshlarMat = null;
+let _gondorTrimMat = null;
+export function obtenerMaterialSilleriaGondor(esTrim = false) {
+  if (esTrim && _gondorTrimMat) return _gondorTrimMat;
+  if (!esTrim && _gondorAshlarMat) return _gondorAshlarMat;
+  const { map, bumpMap, roughnessMap } = obtenerTexturasPiedraProcedural("minas_tirith", 1, 1);
+  const mat = new THREE.MeshStandardMaterial({
+    color: esTrim ? 0xcac6bc : 0xe4e0d8,
+    map,
+    bumpMap,
+    bumpScale: 0.25,
+    roughnessMap,
+    roughness: 0.84,
+    metalness: 0.05,
+    envMapIntensity: 1.0
+  });
+  marcarActivoCompartido(mat);
+  if (esTrim) _gondorTrimMat = mat;
+  else _gondorAshlarMat = mat;
+  return mat;
+}
+
+// Calcula UVs por cara de cualquier BoxGeometry en escala real (tileSize = 4m) para que muros largos, escaleras y suelos nunca se estiren
+export function aplicarUVMundoCaja(mesh, tileSize = 4.0) {
+  if (!mesh || !mesh.geometry) return mesh;
+  const geo = mesh.geometry;
+  const pos = geo.attributes && geo.attributes.position;
+  const norm = geo.attributes && geo.attributes.normal;
+  const uv = geo.attributes && geo.attributes.uv;
+  if (!pos || !norm || !uv) return mesh;
+  const sx = Math.abs(mesh.scale ? mesh.scale.x : 1);
+  const sy = Math.abs(mesh.scale ? mesh.scale.y : 1);
+  const sz = Math.abs(mesh.scale ? mesh.scale.z : 1);
+  const inv = 1.0 / Math.max(0.5, tileSize);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i) * sx, y = pos.getY(i) * sy, z = pos.getZ(i) * sz;
+    const nx = Math.abs(norm.getX(i)), ny = Math.abs(norm.getY(i)), nz = Math.abs(norm.getZ(i));
+    if (ny >= nx && ny >= nz) {
+      uv.setXY(i, x * inv, z * inv);
+    } else if (nx >= nz) {
+      uv.setXY(i, z * inv, y * inv);
+    } else {
+      uv.setXY(i, x * inv, y * inv);
+    }
+  }
+  uv.needsUpdate = true;
+  if (!mesh.userData) mesh.userData = {};
+  mesh.userData.uvMundoAplicado = true;
+  return mesh;
+}
+
+// Fase 20A · Agua semitransparente reflectante con textura de ondas suaves para la Fuente de Minas Tirith
+let _fountainWaterMatCache = null;
+export function crearMaterialAguaFuente() {
+  if (_fountainWaterMatCache) return _fountainWaterMatCache;
+  const size = 256;
+  const c = document.createElement("canvas");
+  c.width = size; c.height = size;
+  const g = c.getContext("2d");
+  g.fillStyle = "#808080";
+  g.fillRect(0, 0, size, size);
+  for (let r = 12; r < 126; r += 11) {
+    g.strokeStyle = r % 22 === 12 ? "rgba(235,235,235,0.65)" : "rgba(45,45,45,0.55)";
+    g.lineWidth = 3.2;
+    g.beginPath();
+    g.arc(128, 128, r, 0, Math.PI * 2);
+    g.stroke();
+  }
+  const rippleTex = new THREE.CanvasTexture(c);
+  rippleTex.wrapS = rippleTex.wrapT = THREE.RepeatWrapping;
+  rippleTex.userData = { sharedAsset: true };
+
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0x3b84a8,
+    bumpMap: rippleTex,
+    bumpScale: 0.14,
+    roughness: 0.12,
+    metalness: 0.28,
+    envMapIntensity: 1.6,
+    transparent: true,
+    opacity: 0.78
+  });
+  marcarActivoCompartido(mat);
+  _fountainWaterMatCache = mat;
+  return mat;
 }
 
 export function obtenerMaterialPBRBioma(bioma, tipo = "suelo", repOverride = null, usarVertexColors = null) {
@@ -661,9 +792,30 @@ export function limpiarFuegosActivos() {
   }
 }
 
+const BRAZIER_IRON_MAT = new THREE.MeshStandardMaterial({ color: 0x26282e, roughness: 0.62, metalness: 0.45 });
+const BRAZIER_COAL_MAT = new THREE.MeshStandardMaterial({ color: 0x3a1408, emissive: 0xff4500, emissiveIntensity: 1.4, roughness: 0.85 });
+const BRAZIER_BASE_GEO = new THREE.CylinderGeometry(0.58, 0.36, 0.42, 8);
+const BRAZIER_COAL_GEO = new THREE.CylinderGeometry(0.46, 0.36, 0.10, 8);
+for (const a of [BRAZIER_IRON_MAT, BRAZIER_COAL_MAT, BRAZIER_BASE_GEO, BRAZIER_COAL_GEO]) {
+  a.userData = { sharedAsset: true };
+}
+
 export function crearLlamaYChispas3D(parent, x, y, z, escala = 1.0) {
   const grp = new THREE.Group();
   grp.position.set(x, y, z);
+
+  // Fase 20A · Todo fuego cerca del suelo incluye cuenco de brasero en hierro/brasas (cero llamas sueltas clavadas en piedra)
+  if (escala >= 0.75 && (y % 1) < 0.75) {
+    const bowl = new THREE.Mesh(BRAZIER_BASE_GEO, BRAZIER_IRON_MAT);
+    bowl.position.y = -0.05;
+    bowl.scale.setScalar(escala * 0.85);
+    bowl.userData.skipPBR = true;
+    const coals = new THREE.Mesh(BRAZIER_COAL_GEO, BRAZIER_COAL_MAT);
+    coals.position.y = 0.14 * escala;
+    coals.scale.setScalar(escala * 0.85);
+    coals.userData.skipPBR = true;
+    grp.add(bowl, coals);
+  }
 
   // Planos cruzados orgánicos (visibles desde cualquier ángulo, 0 conos amarillos)
   const outer = new THREE.Group();
@@ -768,7 +920,7 @@ export function aplicarMaterialesPBRAlEscenario(bioma, grupoEsc) {
 
     if (m.transparent || m.isMeshBasicMaterial) return;
     if (m.emissiveIntensity && m.emissiveIntensity > 0.6) return;
-    if (n.userData && n.userData.skipPBR) return;
+    if (n.userData && (n.userData.skipPBR || n.userData.uvMundoAplicado)) return;
     if (state.roomCrateMeshes && state.roomCrateMeshes.includes(n)) return;
 
     if (geoType === "PlaneGeometry") {
@@ -851,8 +1003,8 @@ export function aplicarAtmosferaEpicaNivel(bioma) {
   const presets = {
     moria:        { fog: 0x131826, dens: 0.0074, bg: 0x101421, sky: 0x7e99c7, gnd: 0x261f1b, hInt: 1.25, dCol: 0xffbc78, dInt: 2.15, aInt: 0.40, fCol: 0x7f9fd1, fInt: 0.58 },
     isengard:     { fog: 0x2e2620, dens: 0.0064, bg: 0x26201b, sky: 0x9aa9bd, gnd: 0x332419, hInt: 1.28, dCol: 0xffba73, dInt: 2.30, aInt: 0.42, fCol: 0xe67c35, fInt: 0.62 },
-    minas_tirith: { fog: 0x3a404f, dens: 0.0056, bg: 0x343b4a, sky: 0xa6c0e6, gnd: 0x383430, hInt: 1.18, dCol: 0xffcf94, dInt: 2.35, aInt: 0.36, fCol: 0x8da6cf, fInt: 0.45 },
-    helm:         { fog: 0x192840, dens: 0.0062, bg: 0x142136, sky: 0x88b2e0, gnd: 0x222b38, hInt: 1.28, dCol: 0xc2defc, dInt: 2.25, aInt: 0.42, fCol: 0x7ba8de, fInt: 0.58 },
+    minas_tirith: { fog: 0x3a404f, dens: 0.0056, bg: 0x343b4a, sky: 0xdce8ff, gnd: 0x6e665c, hInt: 1.05, dCol: 0xffd29e, dInt: 2.35, aInt: 0.36, fCol: 0x8da6cf, fInt: 0.45 },
+    helm:         { fog: 0x192840, dens: 0.0062, bg: 0x142136, sky: 0xdce8ff, gnd: 0x6e665c, hInt: 1.05, dCol: 0xc2defc, dInt: 2.25, aInt: 0.42, fCol: 0x7ba8de, fInt: 0.58 },
     mordor:       { fog: 0x3d150c, dens: 0.0062, bg: 0x331109, sky: 0xd16443, gnd: 0x3d160c, hInt: 1.26, dCol: 0xff924d, dInt: 2.45, aInt: 0.40, fCol: 0xff6224, fInt: 0.68 }
   };
   const p = presets[bioma] || presets.minas_tirith;

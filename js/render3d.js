@@ -90,7 +90,7 @@ export function aplicarCalidadGrafica(calidad = "high") {
     dirLight.shadow.camera.near = 4;
     dirLight.shadow.camera.far = 115;
     dirLight.shadow.bias = -0.0005;
-    dirLight.shadow.normalBias = 0.03;
+    dirLight.shadow.normalBias = 0.04;
     dirLight.shadow.camera.updateProjectionMatrix();
   }
 }
