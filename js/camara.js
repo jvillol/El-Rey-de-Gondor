@@ -38,6 +38,11 @@ export function obtenerMallasOclusorasCamara() {
     }
     const gt = n.geometry.type || "";
     if (gt === "PlaneGeometry" || gt === "RingGeometry") return;
+    // Incluye siempre los muros y techos de pasadizos techados (crearPasadizo3D) aunque sean losas delgadas
+    if (n.userData && n.userData.esPasadizo) {
+      lista.push(n);
+      return;
+    }
     _camOccluderBox.setFromObject(n);
     const h = _camOccluderBox.max.y - _camOccluderBox.min.y;
     if (h >= 1.75) lista.push(n);
@@ -77,10 +82,25 @@ export function actualizarCamara3D(dt, ax, az) {
 
   const fwdX = Math.sin(camState.yaw), fwdZ = -Math.cos(camState.yaw);
   const rgtX = Math.cos(camState.yaw), rgtZ = Math.sin(camState.yaw);
-  const targetDist = isBowAim ? 6.4 : camState.dist;
+
+  // Detecta si Aragorn está dentro de un pasadizo techado estrecho para acercar y bajar ligeramente la cámara
+  const camRoomNow = getCurrentRoom();
+  let techoPasadizo = null;
+  if (camRoomNow && camRoomNow.corridorZones) {
+    for (let i = 0; i < camRoomNow.corridorZones.length; i++) {
+      const cz = camRoomNow.corridorZones[i];
+      if (ax >= cz.minX && ax <= cz.maxX && az >= cz.minZ && az <= cz.maxZ) {
+        techoPasadizo = cz.roofY;
+        break;
+      }
+    }
+  }
+  const baseDist = isBowAim ? 6.4 : camState.dist;
+  const targetDist = techoPasadizo !== null ? Math.min(baseDist, 4.35) : baseDist;
   const horizDist = targetDist * Math.cos(camState.pitch);
-  const camY = 2.32 + camState.zSmooth * 0.92 + targetDist * Math.sin(camState.pitch);
-  const shoulderOffset = isBowAim ? 1.05 : 0.36;
+  const rawCamY = 2.32 + camState.zSmooth * 0.92 + targetDist * Math.sin(camState.pitch);
+  const camY = techoPasadizo !== null ? Math.min(rawCamY, techoPasadizo - 0.72) : rawCamY;
+  const shoulderOffset = isBowAim ? 1.05 : (techoPasadizo !== null ? 0.22 : 0.36);
 
   _camDesiredPos.set(
     ax - fwdX * horizDist + rgtX * shoulderOffset,

@@ -168,6 +168,15 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
         } else {
           put("Arch_bars", 0, 32.0, 0, 1.15);
         }
+        // Sustituye también la rejilla primitiva de la puerta del Jefe por Arch_bars cuando está sellada (niebla translúcida al abrir)
+        if (state.roomFogGateMesh && state.roomFogGateMesh.userData && state.roomFogGateMesh.userData.portcullis) {
+          const bossArchBars = clonarProp3D("Arch_bars", { x: 0, y: 0, z: 0, rotY: 0, escala: 1.18 });
+          if (bossArchBars) {
+            const pRef = state.roomFogGateMesh.userData.portcullis;
+            for (const ch of pRef.children) ch.visible = false;
+            pRef.add(bossArchBars);
+          }
+        }
         // Asegura colisión física sólida cubriendo todo el vano de la reja Sala 1 -> Sala 2 mientras haya enemigos vivos
         if (room && !room.room1Cleared && room.biomeColliders) {
           const yaExiste = room.biomeColliders.some((c) => c && c.isRoom1Barrier);

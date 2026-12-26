@@ -557,10 +557,34 @@ import {
         }
       }
 
-      // Etiqueta de nivel, sala actual y contador de FPS arriba a la derecha + Minimapa si fue comprado en la tienda
+      // Etiqueta de nivel, sala actual (muestra X/5 en Moria e Isengard y X/3 en niveles de 3 zonas) y contador de FPS
       const lvl = getCurrentLevel();
       const zoneInfo = getCurrentZoneInfo(room);
-      const badgeW = 304, badgeH = 44, badgeX = CONFIG.width - badgeW - 14, badgeY = 14;
+      let zoneLabel = zoneInfo.short;
+      let zoneColor = zoneInfo.color;
+      if (lvl.bioma === "moria" || lvl.bioma === "isengard") {
+        const hz = to3DZ(aragorn.y);
+        const rem1 = room.orcs.filter((o) => o.roomStage === 1 && o.hp > 0).length;
+        const rem2 = room.orcs.filter((o) => o.roomStage === 2 && o.hp > 0).length;
+        const isM = lvl.bioma === "moria";
+        if (room.fogGateCrossed || hz < -26.2) {
+          zoneLabel = `Sala 5/5 · ${isM ? "Cámara de Mazarbul" : "Torre de Orthanc"} · Jefe`;
+          zoneColor = "#ff857a";
+        } else if (hz <= 2.0) {
+          zoneLabel = `Sala 4/5 · ${isM ? "Galería Estrecha" : "Trinchera"} · Enemigos: ${rem2}`;
+          zoneColor = rem2 === 0 ? "#8ce99a" : "#ffd166";
+        } else if (hz <= 32.0) {
+          zoneLabel = `Sala 3/5 · ${isM ? "Sala de los Pilares" : "Foso de Guerra"} · Enemigos: ${rem2}`;
+          zoneColor = rem2 === 0 ? "#8ce99a" : "#ffd166";
+        } else if (hz <= (isM ? 51.0 : 50.0)) {
+          zoneLabel = `Sala 2/5 · ${isM ? "Pasadizo de las Minas" : "Pasadizo de las Forjas"} · Enemigos: ${rem1}`;
+          zoneColor = rem1 === 0 ? "#8ce99a" : "#ffd166";
+        } else {
+          zoneLabel = `Sala 1/5 · ${isM ? "Vestíbulo" : "Anillo Exterior"} · Enemigos: ${rem1}`;
+          zoneColor = rem1 === 0 ? "#8ce99a" : "#e2cfa2";
+        }
+      }
+      const badgeW = 326, badgeH = 44, badgeX = CONFIG.width - badgeW - 14, badgeY = 14;
       ctx.fillStyle = "rgba(8, 14, 24, 0.84)";
       ctx.fillRect(badgeX, badgeY, badgeW, badgeH);
       ctx.strokeStyle = "rgba(226, 207, 162, 0.48)";
@@ -570,8 +594,8 @@ import {
       ctx.fillStyle = "#e2cfa2";
       ctx.fillText(`Nivel ${lvl.id} · ${lvl.name}`, badgeX + badgeW / 2, badgeY + 18);
       ctx.font = "600 11px 'Segoe UI', sans-serif";
-      ctx.fillStyle = zoneInfo.color;
-      ctx.fillText(zoneInfo.short, badgeX + badgeW / 2, badgeY + 35);
+      ctx.fillStyle = zoneColor;
+      ctx.fillText(zoneLabel, badgeX + badgeW / 2, badgeY + 35);
 
       // Contador de FPS en tiempo real (esquina superior derecha junto al cartel de nivel)
       const fpsW = 74, fpsH = 24, fpsX = badgeX - fpsW - 8, fpsY = 14;

@@ -104,16 +104,16 @@ window.addEventListener("keydown", (e) => {
       const lockedInside = Boolean(room && room.fogGateLocked);
       if (u.portcullis) u.portcullis.visible = !unlocked;
       if (u.fogMatFront) {
-        u.fogMatFront.color.setHex(unlocked ? 0xffe285 : 0x9e1c18);
-        u.fogMatFront.opacity = lockedInside ? 0.86 : (unlocked ? 0.64 : 0.76);
+        u.fogMatFront.color.setHex(unlocked ? 0xffe285 : 0x2a1f28);
+        u.fogMatFront.opacity = lockedInside ? 0.62 : (unlocked ? 0.48 : 0.34);
       }
       if (u.fogMatGlow) {
-        u.fogMatGlow.color.setHex(unlocked ? 0xffc94d : 0xff3b24);
-        u.fogMatGlow.opacity = lockedInside ? 0.48 : (unlocked ? 0.34 : 0.38);
+        u.fogMatGlow.color.setHex(unlocked ? 0xffc94d : 0x5c3038);
+        u.fogMatGlow.opacity = lockedInside ? 0.32 : (unlocked ? 0.26 : 0.16);
       }
       if (u.sillMat) {
-        u.sillMat.color.setHex(unlocked ? 0xffe07d : 0x7a1c18);
-        u.sillMat.emissive.setHex(unlocked ? 0xffbe3b : 0xb81d13);
+        u.sillMat.color.setHex(unlocked ? 0xffe07d : 0x3b2226);
+        u.sillMat.emissive.setHex(unlocked ? 0xffbe3b : 0x6b1d1c);
       }
       if (u.fogLight) {
         u.fogLight.color.setHex(unlocked ? 0xffd466 : 0xff3824);
@@ -136,13 +136,27 @@ window.addEventListener("keydown", (e) => {
       const thick = 1.35;
       const halfW = ancho * 0.5;
 
-      const addCleanBox = (w, h, d, x, y, z, mat) => {
+      const addCleanBox = (w, h, d, x, y, z, mat, esTecho = false) => {
         const m = addBox(grp, w, h, d, x, y, z, mat);
         m.castShadow = false;
         m.receiveShadow = true;
-        m.userData.sinRelieveOrganico = true;
+        m.userData.esPasadizo = true;
+        if (esTecho) m.userData.esTechoPasadizo = true;
         return m;
       };
+
+      // Registra la zona techada en room.corridorZones para que la cámara baje y se acerque suavemente en pasadizos estrechos
+      const curRoomP = getCurrentRoom();
+      if (conTecho && curRoomP) {
+        if (!curRoomP.corridorZones) curRoomP.corridorZones = [];
+        curRoomP.corridorZones.push({
+          minX: Math.min(x1, x2) - (esEjeZ ? halfW + 0.5 : 0.5),
+          maxX: Math.max(x1, x2) + (esEjeZ ? halfW + 0.5 : 0.5),
+          minZ: Math.min(z1, z2) - (esEjeZ ? 0.5 : halfW + 0.5),
+          maxZ: Math.max(z1, z2) + (esEjeZ ? 0.5 : halfW + 0.5),
+          roofY: Math.max(yBase, yFin) + alto
+        });
+      }
 
       // Suelo del corredor elevado +0.02 para evitar z-fighting con el terreno base
       if (esEjeZ) addCleanBox(ancho + 0.4, 0.24, len, cx, yMid - 0.10, cz, matMuro);
@@ -178,9 +192,9 @@ window.addEventListener("keydown", (e) => {
       // Techo abovedado/cerrado + vigas transversales + dinteles de arco en entrada y salida
       if (conTecho) {
         if (esEjeZ) {
-          addCleanBox(ancho + thick * 2, 0.75, len + 0.4, cx, Math.max(yBase, yFin) + alto + 0.25, cz, matTecho || matMuro);
+          addCleanBox(ancho + thick * 2, 0.75, len + 0.4, cx, Math.max(yBase, yFin) + alto + 0.25, cz, matTecho || matMuro, true);
         } else {
-          addCleanBox(len + 0.4, 0.75, ancho + thick * 2, cx, Math.max(yBase, yFin) + alto + 0.25, cz, matTecho || matMuro);
+          addCleanBox(len + 0.4, 0.75, ancho + thick * 2, cx, Math.max(yBase, yFin) + alto + 0.25, cz, matTecho || matMuro, true);
         }
       }
       const numVigas = Math.max(2, Math.floor(len / 4.4));
@@ -217,7 +231,10 @@ window.addEventListener("keydown", (e) => {
         ? (NIVELES.find((l) => l.id === nivelInput) || getCurrentLevel())
         : (nivelInput || getCurrentLevel());
       const room = getCurrentRoom();
-      if (room) room.biomeColliders = [];
+      if (room) {
+        room.biomeColliders = [];
+        room.corridorZones = [];
+      }
       const bioma = level.bioma || "moria";
       state.activeBiomeType = bioma;
       // Empujón extra de FPS en Nivel 3 (diorama 132k tris): tope 1.25x en Minas Tirith, 1.5x en el resto
@@ -731,18 +748,18 @@ window.addEventListener("keydown", (e) => {
         state.roomFogGateMesh.add(portcullis);
 
         const fogMatFront = new THREE.MeshBasicMaterial({
-          color: 0x9e1c18,
+          color: 0x2a1f28,
           map: sharedFogGateTex,
           transparent: true,
-          opacity: 0.76,
+          opacity: 0.34,
           side: THREE.DoubleSide,
           depthWrite: false
         });
         const fogMatGlow = new THREE.MeshBasicMaterial({
-          color: 0xff3b24,
+          color: 0x5c3038,
           map: sharedFogGateTex,
           transparent: true,
-          opacity: 0.38,
+          opacity: 0.16,
           blending: THREE.AdditiveBlending,
           side: THREE.DoubleSide,
           depthWrite: false

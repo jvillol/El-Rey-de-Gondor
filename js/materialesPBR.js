@@ -13,44 +13,46 @@ const pbrTexLoader = new THREE.TextureLoader();
 const pbrMaterialCache = {};
 const PBR_BIOMA_RUTAS = {
   moria: {
-    suelo:    { base: "texturas/Moria/suelo/Rock030_1K-JPG", rep: [28, 28], tint: 0xd0d6e3, rough: 0.86, norm: 2.65 },
-    muros:    { base: "texturas/Moria/muros/Rock022_1K-JPG", rep: [4, 3],   tint: 0x9aa2b2, rough: 0.90, norm: 2.85 },
-    gravilla: { base: "texturas/Moria/suelo/Rock030_1K-JPG", rep: [16, 20], tint: 0x7c8494, rough: 0.96, norm: 2.75 },
-    roca:     { base: "texturas/Moria/muros/Rock022_1K-JPG", rep: [2, 2],   tint: 0x8a92a3, rough: 0.92, norm: 2.95 }
+    suelo:    { base: "texturas/Moria/suelo/Rock030_1K-JPG", rep: [28, 28], tint: 0xd0d6e3, rough: 0.88, norm: 3.15 },
+    muros:    { base: "texturas/Moria/muros/Rock022_1K-JPG", rep: [4, 3],   tint: 0x9aa2b2, rough: 0.92, norm: 3.30 },
+    gravilla: { base: "texturas/Moria/suelo/Rock030_1K-JPG", rep: [16, 20], tint: 0x7c8494, rough: 0.97, norm: 3.10 },
+    roca:     { base: "texturas/Moria/muros/Rock022_1K-JPG", rep: [2, 2],   tint: 0x8a92a3, rough: 0.94, norm: 3.35 }
   },
   isengard: {
-    suelo:    { base: "texturas/Isengard/suelo/Ground042_1K-JPG", rep: [28, 28], tint: 0xd6c8ba, rough: 0.88, norm: 2.65 },
-    muros:    { base: "texturas/Isengard/muros/Rock031_1K-JPG",   rep: [4, 3],   tint: 0x96929c, rough: 0.90, norm: 2.85 },
-    gravilla: { base: "texturas/Isengard/suelo/Ground042_1K-JPG", rep: [16, 20], tint: 0x87786c, rough: 0.96, norm: 2.75 },
-    roca:     { base: "texturas/Isengard/muros/Rock031_1K-JPG",   rep: [2, 2],   tint: 0x85818a, rough: 0.92, norm: 2.95 }
+    suelo:    { base: "texturas/Isengard/suelo/Ground042_1K-JPG", rep: [28, 28], tint: 0xd6c8ba, rough: 0.90, norm: 3.10 },
+    muros:    { base: "texturas/Isengard/muros/Rock031_1K-JPG",   rep: [4, 3],   tint: 0x96929c, rough: 0.92, norm: 3.25 },
+    gravilla: { base: "texturas/Isengard/suelo/Ground042_1K-JPG", rep: [16, 20], tint: 0x87786c, rough: 0.97, norm: 3.10 },
+    roca:     { base: "texturas/Isengard/muros/Rock031_1K-JPG",   rep: [2, 2],   tint: 0x85818a, rough: 0.94, norm: 3.30 }
   },
   minas_tirith: {
-    suelo:    { base: "texturas/Minas/suelo/Tiles141_1K-JPG",        rep: [28, 28], tint: 0xbcc0c9, rough: 0.78, norm: 2.35 },
-    muros:    { base: "texturas/Minas/muros/PavingStones046_1K-JPG", rep: [4, 2],   tint: 0xa2a6b0, rough: 0.85, norm: 2.55 },
-    gravilla: { base: "texturas/Minas/muros/PavingStones046_1K-JPG", rep: [10, 16], tint: 0x7c818c, rough: 0.95, norm: 2.65 },
-    roca:     { base: "texturas/Minas/muros/PavingStones046_1K-JPG", rep: [2, 2],   tint: 0x878c96, rough: 0.92, norm: 2.80 }
+    suelo:    { base: "texturas/Minas/suelo/Tiles141_1K-JPG",        rep: [28, 28], tint: 0xbcc0c9, rough: 0.82, norm: 2.95 },
+    muros:    { base: "texturas/Minas/muros/PavingStones046_1K-JPG", rep: [4, 2],   tint: 0xa2a6b0, rough: 0.88, norm: 3.10 },
+    gravilla: { base: "texturas/Minas/muros/PavingStones046_1K-JPG", rep: [10, 16], tint: 0x7c818c, rough: 0.96, norm: 3.05 },
+    roca:     { base: "texturas/Minas/muros/PavingStones046_1K-JPG", rep: [2, 2],   tint: 0x878c96, rough: 0.94, norm: 3.20 }
   },
   helm: {
-    suelo:    { base: "texturas/Abismo/suelo/Rock012_1K-JPG", rep: [28, 28], tint: 0xc8d4e6, rough: 0.68, norm: 2.65 },
-    muros:    { base: "texturas/Abismo/muros/Tiles086_1K-JPG", rep: [4, 2],  tint: 0xa4b0c2, rough: 0.72, norm: 2.75 },
-    gravilla: { base: "texturas/Abismo/suelo/Rock012_1K-JPG", rep: [16, 20], tint: 0x7d8a9e, rough: 0.90, norm: 2.75 },
-    roca:     { base: "texturas/Abismo/suelo/Rock012_1K-JPG", rep: [2, 2],   tint: 0x8896ab, rough: 0.88, norm: 2.95 }
+    suelo:    { base: "texturas/Abismo/suelo/Rock012_1K-JPG", rep: [28, 28], tint: 0xc8d4e6, rough: 0.72, norm: 3.10 },
+    muros:    { base: "texturas/Abismo/muros/Tiles086_1K-JPG", rep: [4, 2],  tint: 0xa4b0c2, rough: 0.78, norm: 3.15 },
+    gravilla: { base: "texturas/Abismo/suelo/Rock012_1K-JPG", rep: [16, 20], tint: 0x7d8a9e, rough: 0.92, norm: 3.10 },
+    roca:     { base: "texturas/Abismo/suelo/Rock012_1K-JPG", rep: [2, 2],   tint: 0x8896ab, rough: 0.90, norm: 3.30 }
   },
   mordor: {
-    suelo:    { base: "texturas/Mordor/suelo/Lava001_1K-JPG",   rep: [24, 24], tint: 0xd98a6e, rough: 0.86, norm: 2.70 },
-    muros:    { base: "texturas/Mordor/muros/Bricks075B_1K-JPG", rep: [4, 3],  tint: 0x997066, rough: 0.91, norm: 2.85 },
-    gravilla: { base: "texturas/Mordor/muros/Bricks075B_1K-JPG", rep: [14, 18], tint: 0x735249, rough: 0.96, norm: 2.75 },
-    roca:     { base: "texturas/Mordor/muros/Bricks075B_1K-JPG", rep: [2, 2],   tint: 0x6b473e, rough: 0.93, norm: 2.95 }
+    suelo:    { base: "texturas/Mordor/suelo/Lava001_1K-JPG",   rep: [24, 24], tint: 0xd98a6e, rough: 0.88, norm: 3.15 },
+    muros:    { base: "texturas/Mordor/muros/Bricks075B_1K-JPG", rep: [4, 3],  tint: 0x997066, rough: 0.93, norm: 3.25 },
+    gravilla: { base: "texturas/Mordor/muros/Bricks075B_1K-JPG", rep: [14, 18], tint: 0x735249, rough: 0.97, norm: 3.15 },
+    roca:     { base: "texturas/Mordor/muros/Bricks075B_1K-JPG", rep: [2, 2],   tint: 0x6b473e, rough: 0.95, norm: 3.35 }
   }
 };
 
-// Relieve orgánico visible en vértices (modo "suelo" = ondulaciones suaves en Y; modo "muro" = salientes/entrantes perpendiculares)
-export function aplicarRelieveOrganicoMalla(mesh, amplitud = 0.30, freq = 0.58, modo = "muro") {
+// Relieve orgánico visible en vértices + variación sutil de tono por vértice (rompe cuadrículas planas y bloques lisos)
+export function aplicarRelieveOrganicoMalla(mesh, amplitud = 0.18, freq = 0.58, modo = "muro", conTonoVertice = false) {
   if (!mesh || !mesh.geometry || !mesh.geometry.attributes || !mesh.geometry.attributes.position) return mesh;
   const geo = mesh.geometry;
   const pos = geo.attributes.position;
   const ox = mesh.position ? mesh.position.x : 0;
   const oz = mesh.position ? mesh.position.z : 0;
+  const colAttr = conTonoVertice ? (geo.attributes.color || new THREE.BufferAttribute(new Float32Array(pos.count * 3), 3)) : null;
+
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
     const wx = x + ox, wz = z + oz;
@@ -60,10 +62,22 @@ export function aplicarRelieveOrganicoMalla(mesh, amplitud = 0.30, freq = 0.58, 
     if (modo === "suelo") {
       pos.setY(i, y + d);
     } else {
-      pos.setXYZ(i, x + d, y, z + d * 0.92);
+      pos.setXYZ(i, x + d, y + d * 0.25, z + d * 0.92);
+    }
+    if (colAttr) {
+      const shade = Math.max(0.78, Math.min(1.12, 0.95 + (n1 * 0.11 + n2 * 0.09)));
+      if (geo.attributes.color) {
+        colAttr.setXYZ(i, colAttr.getX(i) * shade, colAttr.getY(i) * shade, colAttr.getZ(i) * shade);
+      } else {
+        colAttr.setXYZ(i, shade, shade, shade);
+      }
     }
   }
   pos.needsUpdate = true;
+  if (colAttr) {
+    if (!geo.attributes.color) geo.setAttribute("color", colAttr);
+    colAttr.needsUpdate = true;
+  }
   geo.computeVertexNormals();
   return mesh;
 }
@@ -135,12 +149,13 @@ function cargarMapaPBR(url, rx, ry, esColor) {
   return tex;
 }
 
-export function obtenerMaterialPBRBioma(bioma, tipo = "suelo", repOverride = null) {
+export function obtenerMaterialPBRBioma(bioma, tipo = "suelo", repOverride = null, usarVertexColors = null) {
   const cfgBioma = PBR_BIOMA_RUTAS[bioma] || PBR_BIOMA_RUTAS.minas_tirith;
   const cfg = cfgBioma[tipo] || cfgBioma.suelo;
   const rx = repOverride ? repOverride[0] : cfg.rep[0];
   const ry = repOverride ? repOverride[1] : cfg.rep[1];
-  const cacheKey = `${bioma}_${tipo}_${rx}x${ry}`;
+  const vc = usarVertexColors !== null ? Boolean(usarVertexColors) : (tipo === "suelo");
+  const cacheKey = `${bioma}_${tipo}_${rx}x${ry}_${vc ? "vc" : "std"}`;
   if (pbrMaterialCache[cacheKey]) return pbrMaterialCache[cacheKey];
 
   const map = cargarMapaPBR(`${cfg.base}_Color.jpg`, rx, ry, true);
@@ -154,10 +169,10 @@ export function obtenerMaterialPBRBioma(bioma, tipo = "suelo", repOverride = nul
     normalScale: new THREE.Vector2(cfg.norm, cfg.norm),
     roughnessMap,
     bumpMap: roughnessMap, // Micro-relieve adicional de respaldo sobre el roughnessMap lineal
-    bumpScale: 0.12,
+    bumpScale: 0.22,
     roughness: cfg.rough,
-    metalness: bioma === "helm" ? 0.12 : 0.06,
-    vertexColors: tipo === "suelo"
+    metalness: bioma === "helm" ? 0.12 : 0.05,
+    vertexColors: vc
   });
   marcarActivoCompartido(mat);
   pbrMaterialCache[cacheKey] = mat;
@@ -175,13 +190,43 @@ for (let i = 0; i < MAX_ACTIVE_FIRE_LIGHTS; i++) {
   firePointLightPool.push({ light: pl, phase: i * 1.9 });
 }
 
-// Geometrías/materiales compartidos para llamas multicapa y chispas ascendentes
-const FLAME_OUTER_GEO = new THREE.ConeGeometry(0.32, 0.95, 7);
-const FLAME_INNER_GEO = new THREE.ConeGeometry(0.16, 0.62, 6);
-const SPARK_GEO = new THREE.BoxGeometry(0.06, 0.06, 0.06);
-const FLAME_OUTER_MAT = new THREE.MeshBasicMaterial({ color: 0xff6a14, transparent: true, opacity: 0.84, blending: THREE.AdditiveBlending, depthWrite: false });
-const FLAME_INNER_MAT = new THREE.MeshBasicMaterial({ color: 0xfff0a6, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
-const SPARK_MAT = new THREE.MeshBasicMaterial({ color: 0xffcc55, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
+// Textura procedural orgánica de llama suave (CERO ConeGeometry: planos cruzados difuminados + chispas ascendentes)
+function crearTexturaLlamaOrganica(esNucleo = false) {
+  const c = document.createElement("canvas");
+  c.width = 64; c.height = 96;
+  const g = c.getContext("2d");
+  const grad = g.createRadialGradient(32, 68, 2, 32, 48, esNucleo ? 22 : 34);
+  if (esNucleo) {
+    grad.addColorStop(0.0, "rgba(255, 252, 224, 1.0)");
+    grad.addColorStop(0.42, "rgba(255, 214, 102, 0.85)");
+    grad.addColorStop(0.75, "rgba(255, 132, 32, 0.30)");
+    grad.addColorStop(1.0, "rgba(255, 80, 0, 0.0)");
+  } else {
+    grad.addColorStop(0.0, "rgba(255, 196, 84, 0.92)");
+    grad.addColorStop(0.38, "rgba(255, 108, 22, 0.72)");
+    grad.addColorStop(0.72, "rgba(204, 42, 8, 0.28)");
+    grad.addColorStop(1.0, "rgba(120, 12, 0, 0.0)");
+  }
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 96);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.userData = { sharedAsset: true };
+  return tex;
+}
+
+const FLAME_OUTER_GEO = new THREE.PlaneGeometry(0.82, 1.18);
+const FLAME_INNER_GEO = new THREE.PlaneGeometry(0.46, 0.76);
+const SPARK_GEO = new THREE.BoxGeometry(0.055, 0.055, 0.055);
+const FLAME_OUTER_MAT = new THREE.MeshBasicMaterial({
+  map: crearTexturaLlamaOrganica(false), transparent: true, opacity: 0.90,
+  blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+});
+const FLAME_INNER_MAT = new THREE.MeshBasicMaterial({
+  map: crearTexturaLlamaOrganica(true), transparent: true, opacity: 0.96,
+  blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+});
+const SPARK_MAT = new THREE.MeshBasicMaterial({ color: 0xffcc55, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false });
 for (const a of [FLAME_OUTER_GEO, FLAME_INNER_GEO, SPARK_GEO, FLAME_OUTER_MAT, FLAME_INNER_MAT, SPARK_MAT]) {
   a.userData = { sharedAsset: true };
 }
@@ -200,20 +245,29 @@ export function crearLlamaYChispas3D(parent, x, y, z, escala = 1.0) {
   const grp = new THREE.Group();
   grp.position.set(x, y, z);
 
-  const outer = new THREE.Mesh(FLAME_OUTER_GEO, FLAME_OUTER_MAT);
-  outer.position.y = 0.45 * escala;
+  // Planos cruzados orgánicos (visibles desde cualquier ángulo, 0 conos amarillos)
+  const outer = new THREE.Group();
+  outer.position.y = 0.46 * escala;
+  const o1 = new THREE.Mesh(FLAME_OUTER_GEO, FLAME_OUTER_MAT);
+  const o2 = new THREE.Mesh(FLAME_OUTER_GEO, FLAME_OUTER_MAT);
+  o2.rotation.y = Math.PI / 2;
+  outer.add(o1, o2);
   outer.scale.setScalar(escala);
   grp.add(outer);
 
-  const inner = new THREE.Mesh(FLAME_INNER_GEO, FLAME_INNER_MAT);
+  const inner = new THREE.Group();
   inner.position.y = 0.34 * escala;
+  const i1 = new THREE.Mesh(FLAME_INNER_GEO, FLAME_INNER_MAT);
+  const i2 = new THREE.Mesh(FLAME_INNER_GEO, FLAME_INNER_MAT);
+  i2.rotation.y = Math.PI / 2;
+  inner.add(i1, i2);
   inner.scale.setScalar(escala);
   grp.add(inner);
 
   const sparks = [];
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 5; i++) {
     const sp = new THREE.Mesh(SPARK_GEO, SPARK_MAT);
-    sp.userData = { phase: i * 1.57 + Math.random() * 2.0, rad: (0.14 + Math.random() * 0.22) * escala, hMax: (1.25 + Math.random() * 0.65) * escala };
+    sp.userData = { phase: i * 1.25 + Math.random() * 2.0, rad: (0.14 + Math.random() * 0.24) * escala, hMax: (1.35 + Math.random() * 0.7) * escala };
     grp.add(sp);
     sparks.push(sp);
   }
@@ -298,14 +352,14 @@ export function aplicarMaterialesPBRAlEscenario(bioma, grupoEsc) {
 
     if (geoType === "PlaneGeometry") {
       if (m.vertexColors) {
-        // Suelo principal subdividido en TODOS los niveles: material PBR + ondulación orgánica sutil
+        // Suelo principal subdividido en TODOS los niveles: material PBR + ondulación sutil (0.05m) + variación tonal
         n.material = matSuelo;
         if (!n.userData._relieveAplicado) {
           n.userData._relieveAplicado = true;
-          aplicarRelieveOrganicoMalla(n, 0.06, 0.34, "suelo");
+          aplicarRelieveOrganicoMalla(n, 0.05, 0.34, "suelo", true);
         }
       } else {
-        // Techos de pasadizos, rampas o planos de piedra: UV repeat proporcional a su tamaño real
+        // Techos de pasadizos, rampas o planos de piedra: UV repeat proporcional + relieve sutil
         const gp = n.geometry.parameters || {};
         const pw = (gp.width || 8) * Math.abs(n.scale.x || 1);
         const ph = (gp.height || 8) * Math.abs(n.scale.y || 1);
@@ -331,26 +385,29 @@ export function aplicarMaterialesPBRAlEscenario(bioma, grupoEsc) {
       const ph = (gp.height || 0) * Math.abs(n.scale.y || 1);
       const pd = (gp.depth || 0) * Math.abs(n.scale.z || 1);
       if (Math.max(pw, pd) >= 0.45 && ph >= 0.10) {
-        // UV repeat proporcional al tamaño real de cada muro, techo, viga, escalón o plataforma
         const spanHoriz = Math.max(pw, pd);
         const repU = Math.max(1, Math.round(spanHoriz / 3.2));
         const repV = Math.max(1, Math.round(Math.max(ph, Math.min(pw, pd), 1.0) / 3.0));
-        n.material = obtenerMaterialPBRBioma(bioma, "muros", [repU, repV]);
         // Evita z-fighting en tapas/plataformas delgadas superpuestas
         if (ph <= 0.35 && spanHoriz >= 2.0 && !n.userData._zFightFixed) {
           n.userData._zFightFixed = true;
           n.position.y += 0.02;
         }
-        // Subdivide realmente los muros exteriores/grandes y aplica salientes/entrantes orgánicos
-        if (!n.userData._relieveAplicado && !n.userData.sinRelieveOrganico && ph >= 2.8 && spanHoriz >= 2.2) {
+        // Subdivide y aplica relieve orgánico + variación tonal a muros, techos de pasadizos, escaleras y plataformas
+        if (!n.userData._relieveAplicado && spanHoriz >= 1.6) {
           n.userData._relieveAplicado = true;
-          const sx = Math.max(2, Math.min(8, Math.round(pw / 1.6)));
-          const sy = Math.max(2, Math.min(8, Math.round(ph / 1.7)));
-          const sz = Math.max(2, Math.min(8, Math.round(pd / 1.6)));
+          const esSueloOEscalon = ph < 2.4 && !n.userData.esTechoPasadizo;
+          const sx = Math.max(2, Math.min(6, Math.round(pw / 2.0)));
+          const sy = Math.max(1, Math.min(6, Math.round(ph / 2.0)));
+          const sz = Math.max(2, Math.min(6, Math.round(pd / 2.0)));
           const oldGeo = n.geometry;
           n.geometry = new THREE.BoxGeometry(gp.width, gp.height, gp.depth, sx, sy, sz);
           if (oldGeo && !oldGeo.userData?.sharedAsset) oldGeo.dispose();
-          aplicarRelieveOrganicoMalla(n, bioma === "minas_tirith" ? 0.28 : 0.40, 0.56, "muro");
+          const amp = esSueloOEscalon ? 0.045 : (n.userData.esPasadizo ? 0.15 : (bioma === "minas_tirith" ? 0.16 : 0.22));
+          aplicarRelieveOrganicoMalla(n, amp, 0.56, esSueloOEscalon ? "suelo" : "muro", true);
+          n.material = obtenerMaterialPBRBioma(bioma, "muros", [repU, repV], true);
+        } else {
+          n.material = obtenerMaterialPBRBioma(bioma, "muros", [repU, repV], false);
         }
       }
     }
