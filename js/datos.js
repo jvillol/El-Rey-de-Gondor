@@ -589,10 +589,14 @@
         { id: "orthanc",   nombre: "Torre de Orthanc",            minZ: -999, maxZ: -26 }
       ],
       minas_tirith: [
-        { id: "patio_asedio",    nombre: "Patio del Asedio",        minZ: 38,   maxZ: 999 },
-        { id: "adarve_muralla",  nombre: "Adarve de la Muralla",    minZ: 10,   maxZ: 38 },
-        { id: "gran_avenida",    nombre: "Gran Avenida Escalonada", minZ: -26,  maxZ: 10 },
-        { id: "plaza_ciudadela", nombre: "Plaza de la Ciudadela",   minZ: -999, maxZ: -26 }
+        // Fase 18B · Gran Distrito Abierto de 7 Zonas Interconectadas (detección 3D por x, z, y)
+        { id: "plaza_ciudadela",      nombre: "Plaza de la Ciudadela y el Árbol Blanco", bounds: { minX: -26, maxX: 26,  minZ: -78, maxZ: -26, minY: 3.2,  maxY: 20 } },
+        { id: "atalaya_baluarte",     nombre: "Atalaya del Baluarte",                    bounds: { minX: -58, maxX: -27, minZ: 2,   maxZ: 28,  minY: 1.6,  maxY: 20 } },
+        { id: "gran_avenida",         nombre: "Gran Avenida Escalonada",                 bounds: { minX: -13, maxX: 13,  minZ: -26, maxZ: 2,   minY: -1,   maxY: 20 } },
+        { id: "plaza_fuente",         nombre: "Plaza de la Fuente y los Cuarteles",      bounds: { minX: -27, maxX: 25,  minZ: 2,   maxZ: 28,  minY: -1,   maxY: 2.0 } },
+        { id: "callejuela_artesanos", nombre: "Callejuela de los Artesanos",             bounds: { minX: -36, maxX: -7,  minZ: 28,  maxZ: 58,  minY: -1,   maxY: 20 } },
+        { id: "adarve_muralla_ext",   nombre: "Adarve de la Muralla Exterior",           bounds: { minX: 7,   maxX: 26,  minZ: 28,  maxZ: 58,  minY: -1,   maxY: 20 } },
+        { id: "puerta_primer_circulo", nombre: "Puerta del Primer Círculo",              bounds: { minX: -26, maxX: 26,  minZ: 58,  maxZ: 90,  minY: -1,   maxY: 20 } }
       ],
       helm: [
         { id: "calzada_muro",           nombre: "Calzada del Muro del Bajo",           minZ: 50,   maxZ: 999 },
@@ -609,6 +613,29 @@
         { id: "monte_destino",     nombre: "Cima del Monte del Destino", minZ: -999, maxZ: -26 }
       ]
     };
+
+    // Fase 18B · Detección dinámica de zona/distrito por coordenadas 3D (x, z, y) en todos los niveles
+    export function detectarZonaActual(bioma, wx, wz, wy = 0, room = null) {
+      const zonas = ZONAS_NIVEL[bioma];
+      if (!zonas || zonas.length === 0) return { id: "zona", nombre: "Tierra Media", esJefe: false };
+      if (room && room.fogGateCrossed) {
+        const zBoss = zonas.find((z) => z.id === "plaza_ciudadela" || z.id === "camara" || z.id === "orthanc" || z.id === "patio_cuernavilla" || z.id === "monte_destino") || zonas[zonas.length - 1];
+        return { id: zBoss.id, nombre: zBoss.nombre, esJefe: true };
+      }
+      for (let i = 0; i < zonas.length; i++) {
+        const z = zonas[i];
+        const b = z.bounds || z;
+        const okZ = wz >= (b.minZ !== undefined ? b.minZ : -9999) && wz <= (b.maxZ !== undefined ? b.maxZ : 9999);
+        const okX = wx >= (b.minX !== undefined ? b.minX : -9999) && wx <= (b.maxX !== undefined ? b.maxX : 9999);
+        const okY = wy >= (b.minY !== undefined ? b.minY : -9999) && wy <= (b.maxY !== undefined ? b.maxY : 9999);
+        if (okZ && okX && okY) {
+          const esJefe = wz < -26.0 || z.id === "plaza_ciudadela";
+          return { id: z.id, nombre: z.nombre, esJefe };
+        }
+      }
+      const fallback = zonas[zonas.length - 1];
+      return { id: fallback.id, nombre: fallback.nombre, esJefe: wz < -26.0 };
+    }
 
     export const CARTEL_JEFE_DERROTADO = {
       balrog:          "BALROG DERROTADO",

@@ -21,6 +21,11 @@ export function obtenerAlturaSuelo(wx, wz, yActual = 0, roomOverride = null) {
     return bestY;
   }
 
+  // Fase 18B · Al cruzar la Puerta de Niebla en Minas Tirith, asegura apoyo inmediato sobre la Plaza de la Ciudadela (y = 4.5)
+  if (state.activeBiomeType === "minas_tirith" && wz <= -26.0 && Math.abs(wx) <= 24.5 && ((room && room.fogGateCrossed) || yActual >= 3.0)) {
+    bestY = Math.max(bestY, 4.5);
+  }
+
   const maxStepUp = (yActual !== undefined ? yActual : 0) + 0.95;
   const seamPad = 0.45; // Margen de solapamiento en uniones entre rampas, escaleras y plataformas (sin grietas al cruzar bordes)
   for (let i = 0; i < room.walkableSurfaces.length; i++) {
@@ -127,16 +132,7 @@ export function resolverColisionesSolidasConProps(entity, room) {
     if (!pushed) break;
   }
 
-  // Fase 12 · Bloqueo sólido de muro a muro en la barrera cerrada de Sala 1 y perímetro de Puerta Baja (Minas Tirith)
-  if (entity.isPlayer || entity.weapon !== undefined) {
-    if (!room.room1Cleared) {
-      entity.y = Math.max(entity.y, to2DY(33.4));
-      if (state.activeBiomeType === "minas_tirith") {
-        entity.x = Math.max(to2DX(-23.0), Math.min(to2DX(23.0), entity.x));
-        entity.y = Math.min(entity.y, to2DY(71.4));
-      }
-    }
-  }
+  // Fase 18B · Sin barreras rígidas entre zonas abiertas (solo se mantiene el perímetro físico real con crearMuroSolido)
 
   // Fase 15A · Mordor (Puente sobre la Lava): si Aragorn o un enemigo cae por debajo del nivel del puente sobre la lava, recibe daño de fuego y regresa arriba
   if (state.activeBiomeType === "mordor") {
@@ -184,25 +180,24 @@ export function acotarEntidadAMuros(entity) {
   entity.y = Math.max(minY, Math.min(maxY, entity.y));
 }
 
-// Acota a un enemigo/jefe dentro de los límites de su sala asignada (Sala 1, Sala 2 o Arena del Jefe)
+// Acota a un enemigo/jefe dentro de los límites de su zona (Arena del Jefe vs distrito abierto)
 export function acotarEnemigoASala(orc) {
   if (!orc) return;
   if (orc.isBoss || orc.campId === 99 || orc.roomStage === 3) {
     if (state.activeBiomeType === "minas_tirith") {
-      // Fase 17A · Plaza de la Ciudadela (44m x 44m centrada en x=0, wz ∈ [-70, -26])
-      orc.x = Math.max(to2DX(-20.2), Math.min(to2DX(20.2), orc.x));
-      orc.y = Math.max(to2DY(-68.5), Math.min(to2DY(-28.0), orc.y));
+      // Fase 18B · Plaza de la Ciudadela y el Árbol Blanco (48m x 48m centrada en x=0, wz ∈ [-74, -26])
+      orc.x = Math.max(to2DX(-22.2), Math.min(to2DX(22.2), orc.x));
+      orc.y = Math.max(to2DY(-72.2), Math.min(to2DY(-28.0), orc.y));
     } else {
       orc.x = Math.max(to2DX(-20.2), Math.min(to2DX(20.2), orc.x));
       orc.y = Math.max(to2DY(-71.5), Math.min(to2DY(-28.4), orc.y));
     }
   } else if (state.activeBiomeType === "minas_tirith") {
-    // Zonas 1-3 abiertas y continuas en Minas Tirith (sin puerta cerrada entre Sala 1 y 2)
-    orc.x = Math.max(to2DX(-19.5), Math.min(to2DX(19.5), orc.x));
-    orc.y = Math.max(to2DY(-24.4), Math.min(to2DY(69.0), orc.y));
-  } else if (orc.roomStage === 1) {
-    orc.y = Math.max(to2DY(33.6), Math.min(to2DY(70.5), orc.y));
+    // Fase 18B · Distrito abierto de Minas Tirith (incluye Atalaya Oeste hasta wx=-55 y Plaza Baja hasta wz=82)
+    orc.x = Math.max(to2DX(-53.5), Math.min(to2DX(22.0), orc.x));
+    orc.y = Math.max(to2DY(-24.4), Math.min(to2DY(80.5), orc.y));
   } else {
-    orc.y = Math.max(to2DY(-24.4), Math.min(to2DY(30.4), orc.y));
+    // Zonas abiertas sin barrera intermedia rígida (solo tope antes de la Puerta de Niebla)
+    orc.y = Math.max(to2DY(-24.4), Math.min(to2DY(70.5), orc.y));
   }
 }

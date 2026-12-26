@@ -1,4 +1,4 @@
-import { CONFIG, NIVELES, LEVELS, obtenerRangoPerfecto } from "./datos.js";
+import { CONFIG, NIVELES, LEVELS, obtenerRangoPerfecto, detectarZonaActual } from "./datos.js";
 import {
   state, aragorn, mouse, gpState, effects,
   getCurrentLevel, getCurrentRoom, getBowMaxCharge, getDamageReduction,
@@ -28,8 +28,46 @@ import {
       const mx = (wx) => mapX + 10 + (wx / CONFIG.worldWidth) * (mapW - 20);
       const my = (wy) => mapY + 10 + (wy / CONFIG.worldHeight) * (mapH - 20);
 
-      // Detalle ambiental del bioma en el minimapa (foso de lava en Mordor, pilares en Moria)
-      if (biomeHasFluidPlane()) {
+      // Detalle ambiental y trazado del bioma en el minimapa
+      if (state.activeBiomeType === "minas_tirith") {
+        // Fase 18B · Trazado bifurcado de las 7 zonas de Minas Tirith (Ruta Oeste, Ruta Este, Plaza de la Fuente, Atalaya y Ciudadela)
+        const fillRectW = (x1, z1, x2, z2, col) => {
+          const rx1 = mx(to2DX(x1)), ry1 = my(to2DY(z1));
+          const rx2 = mx(to2DX(x2)), ry2 = my(to2DY(z2));
+          ctx.fillStyle = col;
+          ctx.fillRect(Math.min(rx1, rx2), Math.min(ry1, ry2), Math.abs(rx2 - rx1), Math.abs(ry2 - ry1));
+        };
+        // 1) Puerta del Primer Círculo (Plaza Baja)
+        fillRectW(-23, 58, 23, 82, "rgba(225, 222, 212, 0.22)");
+        // 2) Callejuela de los Artesanos (Ruta Oeste) + Plazoleta lateral
+        fillRectW(-22, 28, -8, 58, "rgba(210, 205, 192, 0.24)");
+        fillRectW(-34, 38, -22, 48, "rgba(255, 217, 102, 0.22)");
+        // 3) Adarve de la Muralla Exterior (Ruta Este)
+        fillRectW(8, 28, 23, 58, "rgba(218, 224, 232, 0.24)");
+        // 4) Plaza de la Fuente y los Cuarteles
+        fillRectW(-22, 2, 23, 28, "rgba(225, 222, 212, 0.26)");
+        // Fuente central azul
+        ctx.fillStyle = "rgba(96, 188, 255, 0.78)";
+        ctx.beginPath(); ctx.arc(mx(to2DX(0)), my(to2DY(18)), 3.2, 0, Math.PI * 2); ctx.fill();
+        // 5) Atalaya del Baluarte (Mirador Oeste elevado) + Rampa
+        fillRectW(-31, 11, -22, 19, "rgba(214, 190, 140, 0.34)");
+        fillRectW(-55, 4, -31, 26, "rgba(235, 210, 145, 0.28)");
+        // 6) Gran Avenida Escalonada
+        fillRectW(-8, -26, 8, 2, "rgba(235, 230, 218, 0.30)");
+        // 7) Plaza de la Ciudadela y el Árbol Blanco
+        fillRectW(-24, -74, 24, -26, "rgba(238, 236, 230, 0.28)");
+        // Árbol Blanco
+        ctx.fillStyle = "#e6f2ff";
+        ctx.beginPath(); ctx.arc(mx(to2DX(0)), my(to2DY(-68)), 2.8, 0, Math.PI * 2); ctx.fill();
+        // Cofres opcionales en minimapa
+        if (room.extraChests) {
+          for (const ch of room.extraChests) {
+            if (ch.opened) continue;
+            ctx.fillStyle = "#ffd700";
+            ctx.fillRect(mx(ch.x) - 2.5, my(ch.y) - 2.5, 5, 5);
+          }
+        }
+      } else if (biomeHasFluidPlane()) {
         ctx.fillStyle = "rgba(230, 80, 20, 0.38)";
         ctx.fillRect(mapX + 10, my(to2DY(14)), mapW - 20, 18);
       } else if (state.activeBiomeType === "moria") {
@@ -38,35 +76,14 @@ import {
         ctx.fillRect(mx(to2DX(7)), mapY + 18, 4, mapH - 36);
       }
 
-      // Divisiones de las 3 salas conectadas y estado de las barreras en el minimapa
-      ctx.strokeStyle = "rgba(218, 186, 118, 0.45)";
-      ctx.lineWidth = 1.4;
-      const div1Y = my(to2DY(32));
+      // Umbral de la Puerta de Niebla del Jefe en el minimapa (única barrera activa)
       const div2Y = my(to2DY(-26));
-      ctx.beginPath();
-      ctx.moveTo(mapX + 10, div1Y); ctx.lineTo(mx(to2DX(-5)), div1Y);
-      ctx.moveTo(mx(to2DX(5)), div1Y); ctx.lineTo(mapX + mapW - 10, div1Y);
-      ctx.moveTo(mapX + 10, div2Y); ctx.lineTo(mx(to2DX(-4.2)), div2Y);
-      ctx.moveTo(mx(to2DX(4.2)), div2Y); ctx.lineTo(mapX + mapW - 10, div2Y);
-      ctx.stroke();
-
-      // Barrera de la Sala 1 (roja si sigue cerrada)
-      if (!room.room1Cleared) {
-        ctx.strokeStyle = "#ff4d3d";
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.moveTo(mx(to2DX(-5)), div1Y);
-        ctx.lineTo(mx(to2DX(5)), div1Y);
-        ctx.stroke();
-      }
-
-      // Puerta de Niebla del Jefe (roja mientras Sala 2 tenga enemigos, dorada cuando ya puedes cruzar)
       if (!room.bossDefeated) {
-        ctx.strokeStyle = room.room2Cleared ? "#ffe066" : "#ff4d3d";
+        ctx.strokeStyle = "#ffe066";
         ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.moveTo(mx(to2DX(-4.2)), div2Y);
-        ctx.lineTo(mx(to2DX(4.2)), div2Y);
+        ctx.moveTo(mx(to2DX(-4.4)), div2Y);
+        ctx.lineTo(mx(to2DX(4.4)), div2Y);
         ctx.stroke();
       }
 
@@ -619,12 +636,6 @@ import {
           promptText = `Abrir Cofre de Gondor [${btnInteract}]`;
         } else if (isNearFogGate(room)) {
           promptText = `Atravesar la niebla [${btnInteract}]`;
-        } else if (isNearLockedRoom1Gate(room)) {
-          const rem1 = room.orcs.filter((o) => o.roomStage === 1 && o.hp > 0).length;
-          promptText = `Barrera sellada · Derrota a los enemigos de la Sala 1 (${rem1})`;
-        } else if (isNearLockedFogGate(room)) {
-          const rem2 = room.orcs.filter((o) => o.roomStage === 2 && o.hp > 0).length;
-          promptText = `Puerta de Niebla sellada · Despeja la Sala 2 (${rem2})`;
         } else if (isNearGrace(room)) {
           const enemigoCerca = room.orcs.some((o) => o.hp > 0 && o.aggroed && Math.hypot(o.x - aragorn.x, o.y - aragorn.y) < 112.5);
           promptText = enemigoCerca
@@ -668,34 +679,12 @@ import {
         }
       }
 
-      // Etiqueta de nivel, sala actual (muestra X/5 en Moria e Isengard y X/3 en niveles de 3 zonas) y contador de FPS
+      // Fase 18B · Etiqueta dinámica de nivel y nombre de zona/distrito actual (adiós "Sala X/Y" rígido)
       const lvl = getCurrentLevel();
-      const zoneInfo = getCurrentZoneInfo(room);
-      let zoneLabel = zoneInfo.short;
-      let zoneColor = zoneInfo.color;
-      if (lvl.bioma === "moria" || lvl.bioma === "isengard") {
-        const hz = to3DZ(aragorn.y);
-        const rem1 = room.orcs.filter((o) => o.roomStage === 1 && o.hp > 0).length;
-        const rem2 = room.orcs.filter((o) => o.roomStage === 2 && o.hp > 0).length;
-        const isM = lvl.bioma === "moria";
-        if (room.fogGateCrossed || hz < -26.2) {
-          zoneLabel = `Sala 5/5 · ${isM ? "Cámara de Mazarbul" : "Torre de Orthanc"} · Jefe`;
-          zoneColor = "#ff857a";
-        } else if (hz <= 2.0) {
-          zoneLabel = `Sala 4/5 · ${isM ? "Galería Estrecha" : "Trinchera"} · Enemigos: ${rem2}`;
-          zoneColor = rem2 === 0 ? "#8ce99a" : "#ffd166";
-        } else if (hz <= 32.0) {
-          zoneLabel = `Sala 3/5 · ${isM ? "Sala de los Pilares" : "Foso de Guerra"} · Enemigos: ${rem2}`;
-          zoneColor = rem2 === 0 ? "#8ce99a" : "#ffd166";
-        } else if (hz <= (isM ? 51.0 : 50.0)) {
-          zoneLabel = `Sala 2/5 · ${isM ? "Pasadizo de las Minas" : "Pasadizo de las Forjas"} · Enemigos: ${rem1}`;
-          zoneColor = rem1 === 0 ? "#8ce99a" : "#ffd166";
-        } else {
-          zoneLabel = `Sala 1/5 · ${isM ? "Vestíbulo" : "Anillo Exterior"} · Enemigos: ${rem1}`;
-          zoneColor = rem1 === 0 ? "#8ce99a" : "#e2cfa2";
-        }
-      }
-      const badgeW = 326, badgeH = 44, badgeX = CONFIG.width - badgeW - 14, badgeY = 14;
+      const zonaDinamica = detectarZonaActual(lvl.bioma, to3DX(aragorn.x), to3DZ(aragorn.y), aragorn.z || 0, room);
+      const zoneLabel = zonaDinamica.esJefe ? `${zonaDinamica.nombre} · Jefe` : zonaDinamica.nombre;
+      const zoneColor = zonaDinamica.esJefe ? "#ff857a" : "#e8d8b0";
+      const badgeW = 342, badgeH = 44, badgeX = CONFIG.width - badgeW - 14, badgeY = 14;
       ctx.fillStyle = "rgba(8, 14, 24, 0.84)";
       ctx.fillRect(badgeX, badgeY, badgeW, badgeH);
       ctx.strokeStyle = "rgba(226, 207, 162, 0.48)";

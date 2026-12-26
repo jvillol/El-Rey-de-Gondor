@@ -661,12 +661,9 @@ window.addEventListener("keydown", (e) => {
         }
       }
 
-      // 2. BARRERA ENTRE SALA 1 Y SALA 2 (wz = 32): Arco + Rastrillo de Hierro forjado (colisión de muro a muro hasta limpiar Sala 1)
+      // 2. ARCO DE PASO ENTRE ZONA INICIAL Y ZONA INTERMEDIA (wz = 32): paso abierto sin reja bloqueada (Fase 18B)
       pushCollider3D(-78, 30.3, -4.6, 33.7, 16);
       pushCollider3D(4.6, 30.3, 78, 33.7, 16);
-      if (!room || !room.room1Cleared) {
-        pushCollider3D(-25.0, 30.8, 25.0, 33.4, 16, { isRoom1Barrier: true });
-      }
       {
         const archY = getTerrainHeight3D(0, 32);
         for (const side of [-1, 1]) {
@@ -687,7 +684,7 @@ window.addEventListener("keydown", (e) => {
         const archH = isMoria ? 9.5 : 7.4;
         addBox(grupoEscenario, 2.2, archH + 1.5, 3.0, -5.5, archY + archH * 0.5 - 0.5, 32, trimMat);
         addBox(grupoEscenario, 2.2, archH + 1.5, 3.0, 5.5, archY + archH * 0.5 - 0.5, 32, trimMat);
-        // Colisionadores sólidos individuales en ambos pilares del arco Sala 1 -> Sala 2 (vano central libre)
+        // Colisionadores sólidos individuales en ambos pilares del arco (vano central abierto)
         pushCollider3D(-6.8, 30.2, -4.2, 33.8, archH + 2.0);
         pushCollider3D(4.2, 30.2, 6.8, 33.8, archH + 2.0);
         addBox(grupoEscenario, 13.4, 1.7, 3.2, 0, archY + archH + 0.5, 32, wallMat);
@@ -701,20 +698,9 @@ window.addEventListener("keydown", (e) => {
           buildStandingTorch3D(5.8, 35.0, 2.3);
         }
 
-        // Fase 7B: barrera medieval con barrotes oscuros y brillo rojizo sutil (sustituida por Arch_bars en decorarNivelConProps3D)
+        // Contenedor oculto para compatibilidad (sin reja cerrada)
         state.roomGate1Mesh = new THREE.Group();
-        state.roomGate1Mesh.position.set(0, archY, 32);
-        state.roomGate1Mesh.add(buildPortcullisGrate(8.8, archH - 0.3));
-
-        const gate1Sill = new THREE.Mesh(
-          new THREE.BoxGeometry(8.8, 0.12, 0.75),
-          makeMat(0x2c2e33, 0.58, 0.72, 0x3a2618, 0.22)
-        );
-        gate1Sill.position.y = 0.06;
-        state.roomGate1Mesh.add(gate1Sill);
-
-        state.roomGate1Mesh.visible = !(room && room.room1Cleared);
-        grupoEscenario.add(state.roomGate1Mesh);
+        state.roomGate1Mesh.visible = false;
       }
 
       // 3. Cierre lateral de SALA 2
@@ -1189,15 +1175,24 @@ window.addEventListener("keydown", (e) => {
         });
 
         // =====================================================================
-        // FASE 17A · BORRÓN Y CUENTA NUEVA DE MINAS TIRITH ("EL RETORNO DEL REY")
-        // 4 grandes zonas abiertas, luminosas y monumentales en eje continuo (0 túneles, 0 rocas flotantes, 0 z-fighting):
-        //   1) Patio del Asedio (40m x 32m, y = 0)
-        //   2) Adarve de la Muralla (14m x 28m, y = 0)
-        //   3) Gran Avenida Escalonada (16m subida recta y=0->2.2, descansillo 22m x 16m y=2.2, subida 16m y=2.2->4.5)
-        //   4) Plaza de la Ciudadela (44m x 44m, y = 4.5) + Árbol Blanco + Torre Blanca de Ecthelion
+        // FASE 18B · GRAN DISTRITO ABIERTO DE MINAS TIRITH (7 ZONAS INTERCONECTADAS)
+        // Ciudad explorable estilo "El Retorno del Rey" con Box3 automático en todo muro/fachada
+        // y bases macizas bajo toda rampa/escalinata (0 huecos, 0 z-fighting):
+        //   1) Puerta del Primer Círculo (46m x 24m, y=0) -> bifurca en Ruta Oeste y Ruta Este
+        //   2) Callejuela de los Artesanos (Ruta Oeste, 14m x 30m + Plazoleta lateral con Cofre, y=0)
+        //   3) Adarve de la Muralla Exterior (Ruta Este panorámica, 15m x 30m, y=0)
+        //   4) Plaza de la Fuente y los Cuarteles (45m x 26m, y=0) con Fuente central y Hoguera Principal
+        //   5) Atalaya del Baluarte (Mirador opcional Oeste, 24m x 22m, y=2.6) con rampa sólida
+        //   6) Gran Avenida Escalonada (16m ancho, subida maciza y=0->4.5 con descansillo 22m x 10m)
+        //   7) Plaza de la Ciudadela y el Árbol Blanco (48m x 48m, y=4.5) + Torre Blanca de Ecthelion
         // =====================================================================
         const mtMarbleMat = wallMat;
         const mtTrimMat = trimMat;
+        const gondorBlueMat = makeMat(0x1f3a5c, 0.72, 0.08);
+        const gondorBannerMat = makeMat(0xeef2f7, 0.65, 0.05);
+        const fountainWaterMat = new THREE.MeshStandardMaterial({
+          color: 0x3888b8, roughness: 0.16, metalness: 0.18, emissive: 0x103850, emissiveIntensity: 0.25
+        });
         const addStone = (w, h, d, x, y, z, mat = mtMarbleMat) => {
           const m = addBox(grupoEscenario, w, h, d, x, y, z, mat);
           m.castShadow = false;
@@ -1205,106 +1200,207 @@ window.addEventListener("keydown", (e) => {
           m.frustumCulled = false;
           return m;
         };
-
-        // --- ZONA 1: PATIO DEL ASEDIO (40m x 32m: wx ∈ [-20, 20], wz ∈ [38, 70], y = 0) ---
-        addStone(40.0, 0.30, 32.0, 0.0, -0.14, 54.0, mtMarbleMat);
-        // Parapetos perimetrales continuos no saltables (Box3 acoplado con crearMuroSolido)
-        crearMuroSolido(grupoEscenario, 42.4, 2.8, 1.4, 0.0, 1.4, 70.7, mtMarbleMat, { h3D: 16 });
-        crearMuroSolido(grupoEscenario, 1.4, 2.8, 33.4, -20.7, 1.4, 54.0, mtMarbleMat, { h3D: 16 });
-        crearMuroSolido(grupoEscenario, 1.4, 2.8, 33.4, 20.7, 1.4, 54.0, mtMarbleMat, { h3D: 16 });
-        // Muros norte del Patio flanqueando la gran abertura central de 14m (wx ∈ [-7, 7]) hacia el Adarve
-        crearMuroSolido(grupoEscenario, 14.4, 3.6, 1.6, -14.2, 1.8, 38.0, mtMarbleMat, { h3D: 16 });
-        crearMuroSolido(grupoEscenario, 14.4, 3.6, 1.6, 14.2, 1.8, 38.0, mtMarbleMat, { h3D: 16 });
-        for (let mx = -18; mx <= 18; mx += 4.5) {
-          addStone(1.8, 1.0, 1.5, mx, 3.2, 70.7, mtTrimMat);
-        }
-        // Carros/barricadas espaciadas en el Patio del Asedio (visual + colisión)
-        for (const [wx, wz] of [[-11.0, 52.0], [11.0, 52.0]]) {
-          crearMuroSolido(grupoEscenario, 3.8, 1.35, 1.4, wx, 0.68, wz, woodPlankMat, { h3D: 1.8 });
-        }
-        // Decorado lejano exterior sin colisión: torres de asedio de Mordor y columnas de humo en el horizonte del Pelennor
-        const smokeMat = new THREE.MeshBasicMaterial({ color: 0x26242a, transparent: true, opacity: 0.38, depthWrite: false });
-        for (const [tx, tz] of [[-36, 55], [36, 50], [34, 22]]) {
-          addStone(5.2, 18.0, 5.2, tx, 9.0, tz, obsidianMat);
-          addStone(6.0, 1.2, 6.0, tx, 18.4, tz, darkIronMat);
-          const plume = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 1.2, 26, 8, 1, true), smokeMat);
-          plume.position.set(tx + 2.5, 22, tz - 2.0);
-          grupoEscenario.add(plume);
-        }
-
-        // --- ZONA 2: ADARVE DE LA MURALLA (14m ancho x 28m largo: wx ∈ [-7, 7], wz ∈ [10, 38], y = 0) ---
-        addStone(14.0, 0.30, 28.0, 0.0, -0.14, 24.0, mtTrimMat);
-        // Lado Este (wx = +7.7): muro almenado alto dejando ver el horizonte del Pelennor
-        crearMuroSolido(grupoEscenario, 1.4, 2.5, 28.6, 7.7, 1.25, 24.0, mtMarbleMat, { h3D: 16 });
-        for (let cz = 12; cz <= 36; cz += 4.0) {
-          addStone(1.5, 1.1, 1.8, 7.7, 3.0, cz, mtTrimMat);
-        }
-        // Lado Oeste (wx = -7.7): fachada monumental blanca con contrafuertes/arcos (aire libre, sin techo bajo)
-        crearMuroSolido(grupoEscenario, 1.8, 9.5, 28.6, -7.9, 4.75, 24.0, mtMarbleMat, { h3D: 16 });
-        for (let cz = 13; cz <= 35; cz += 5.5) {
-          addStone(1.0, 9.8, 1.5, -6.9, 4.9, cz, mtTrimMat);
-        }
-
-        // --- ZONA 3: GRAN AVENIDA ESCALONADA (subida recta 16m y=0->2.2, descansillo 22m x 16m y=2.2, subida 16m y=2.2->4.5) ---
-        const buildSolidRamp = (w, zMin, zMax, yStart, yEnd, steps = 12) => {
-          const dTotal = zMax - zMin;
-          const stepD = dTotal / steps;
+        const addGondorBannerWall = (x, y, z, rotY = 0) => {
+          const bGrp = new THREE.Group();
+          bGrp.position.set(x, y, z);
+          bGrp.rotation.y = rotY;
+          addBox(bGrp, 1.35, 3.2, 0.08, 0, 0, 0, gondorBlueMat);
+          addBox(bGrp, 0.85, 2.2, 0.10, 0, 0.1, 0.01, gondorBannerMat);
+          addBox(bGrp, 1.55, 0.16, 0.16, 0, 1.65, 0, mtTrimMat);
+          grupoEscenario.add(bGrp);
+        };
+        const buildSolidRampZ = (w, zMin, zMax, yStart, yEnd, steps = 12) => {
+          const stepD = (zMax - zMin) / steps;
           for (let i = 0; i < steps; i++) {
             const t = (i + 0.5) / steps;
             const sy = yStart + (yEnd - yStart) * t;
-            const hBlock = Math.max(0.4, sy + 0.4);
+            const hBlock = Math.max(0.45, sy + 0.45);
             const sz = zMin + (i + 0.5) * stepD;
             addStone(w, hBlock, stepD + 0.08, 0.0, sy - hBlock * 0.5, sz, i % 2 === 0 ? mtMarbleMat : mtTrimMat);
           }
         };
-        // Tramo inferior recto (16m ancho: wx ∈ [-8, 8], wz ∈ [-2, 10], y = 0 -> 2.2) con parapetos continuos
-        buildSolidRamp(16.0, -2.0, 10.0, 2.2, 0.0, 12);
-        crearMuroSolido(grupoEscenario, 1.4, 5.2, 12.6, -8.7, 2.6, 4.0, mtMarbleMat, { h3D: 16 });
-        crearMuroSolido(grupoEscenario, 1.4, 5.2, 12.6, 8.7, 2.6, 4.0, mtMarbleMat, { h3D: 16 });
+        const buildSolidRampX = (d, xMin, xMax, zCenter, yStart, yEnd, steps = 10) => {
+          const stepW = (xMax - xMin) / steps;
+          for (let i = 0; i < steps; i++) {
+            const t = (i + 0.5) / steps;
+            const sy = yStart + (yEnd - yStart) * t;
+            const hBlock = Math.max(0.45, sy + 0.45);
+            const sx = xMin + (i + 0.5) * stepW;
+            addStone(stepW + 0.08, hBlock, d, sx, sy - hBlock * 0.5, zCenter, i % 2 === 0 ? mtMarbleMat : mtTrimMat);
+          }
+        };
 
-        // Descansillo central amplio (22m x 16m: wx ∈ [-11, 11], wz ∈ [-18, -2], y = 2.2) con hoguera intermedia
-        addStone(22.0, 2.4, 16.0, 0.0, 2.2 - 1.22, -10.0, mtMarbleMat);
-        addStone(22.4, 0.22, 16.4, 0.0, 2.2 - 0.11, -10.0, mtTrimMat);
-        crearMuroSolido(grupoEscenario, 1.4, 3.0, 16.8, -11.7, 2.2 + 1.5, -10.0, mtMarbleMat, { h3D: 16 });
-        crearMuroSolido(grupoEscenario, 1.4, 3.0, 16.8, 11.7, 2.2 + 1.5, -10.0, mtMarbleMat, { h3D: 16 });
-        // Cierres de transición entre 22m y 16m en wz=-2 y wz=-18
-        for (const side of [-1, 1]) {
-          crearMuroSolido(grupoEscenario, 3.6, 3.0, 1.2, side * 9.8, 2.2 + 1.5, -2.0, mtTrimMat, { h3D: 16 });
-          crearMuroSolido(grupoEscenario, 3.6, 3.0, 1.2, side * 9.8, 2.2 + 1.5, -18.0, mtTrimMat, { h3D: 16 });
+        // --- ZONA 1: PUERTA DEL PRIMER CÍRCULO (Plaza Baja: wx ∈ [-23, 23], wz ∈ [58, 82], y = 0) ---
+        addStone(46.0, 0.30, 24.0, 0.0, -0.14, 70.0, mtMarbleMat);
+        crearMuroSolido(grupoEscenario, 48.0, 3.0, 1.4, 0.0, 1.5, 82.7, mtMarbleMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 1.4, 3.0, 25.4, -23.7, 1.5, 70.0, mtMarbleMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 1.4, 3.0, 25.4, 23.7, 1.5, 70.0, mtMarbleMat, { h3D: 16 });
+        for (let mx = -21; mx <= 21; mx += 4.2) {
+          addStone(1.8, 1.0, 1.5, mx, 3.5, 82.7, mtTrimMat);
+        }
+        // Carros volcados, barricadas espaciadas y catapulta de Gondor en Plaza Baja (visual + colisión)
+        for (const [wx, wz] of [[-12.5, 67.0], [12.5, 67.0]]) {
+          crearMuroSolido(grupoEscenario, 3.6, 1.35, 1.4, wx, 0.68, wz, woodPlankMat, { h3D: 1.8 });
+        }
+        // Catapulta defensiva de Gondor en el flanco Este de la Plaza Baja
+        {
+          const cat = new THREE.Group();
+          cat.position.set(16.5, 0, 74.5);
+          cat.rotation.y = -0.35;
+          addBox(cat, 3.4, 0.55, 4.4, 0, 0.55, 0, woodPlankMat);
+          addBox(cat, 0.45, 2.8, 0.45, -1.3, 1.8, 0.4, woodPlankMat);
+          addBox(cat, 0.45, 2.8, 0.45, 1.3, 1.8, 0.4, woodPlankMat);
+          const arm = addBox(cat, 0.35, 0.35, 5.2, 0, 2.4, -0.4, woodPlankMat);
+          arm.rotation.x = 0.48;
+          addBox(cat, 3.2, 0.35, 0.4, 0, 3.1, 0.4, darkIronMat);
+          grupoEscenario.add(cat);
+          pushCollider3D(14.3, 72.0, 18.8, 77.0, 3.8);
+        }
+        // Humo de batalla y torres de asedio de Mordor en el horizonte exterior del Pelennor
+        const smokeMat = new THREE.MeshBasicMaterial({ color: 0x26242a, transparent: true, opacity: 0.36, depthWrite: false });
+        for (const [tx, tz] of [[-40, 72], [40, 66], [38, 42], [39, 18]]) {
+          addStone(5.4, 19.0, 5.4, tx, 9.5, tz, obsidianMat);
+          addStone(6.2, 1.2, 6.2, tx, 19.4, tz, darkIronMat);
+          const plume = new THREE.Mesh(new THREE.CylinderGeometry(3.6, 1.3, 28, 8, 1, true), smokeMat);
+          plume.position.set(tx + 2.4, 24, tz - 2.0);
+          grupoEscenario.add(plume);
         }
 
-        // Tramo superior recto (16m ancho: wx ∈ [-8, 8], wz ∈ [-26, -18], y = 2.2 -> 4.5) hasta la Puerta de Niebla
-        buildSolidRamp(16.0, -26.0, -18.0, 4.5, 2.2, 10);
+        // --- BLOQUE URBANO CENTRAL DE GONDOR (wx ∈ [-8, 8], wz ∈ [28, 58]) que bifurca Ruta Oeste y Ruta Este ---
+        crearMuroSolido(grupoEscenario, 16.0, 10.5, 30.0, 0.0, 5.25, 43.0, mtMarbleMat, { h3D: 16 });
+        addStone(16.6, 0.75, 30.6, 0.0, 10.6, 43.0, mtTrimMat); // Cornisa superior
+        addGondorBannerWall(0.0, 5.6, 58.15, 0);
+        addGondorBannerWall(0.0, 5.6, 27.85, Math.PI);
+        // Puertas de madera, contrafuertes y estandartes en ambos flancos del bloque central
+        for (let cz = 32; cz <= 54; cz += 7.2) {
+          addStone(0.8, 10.2, 1.4, -8.3, 5.1, cz, mtTrimMat);
+          addStone(0.8, 10.2, 1.4, 8.3, 5.1, cz, mtTrimMat);
+          addStone(0.28, 2.8, 1.9, -8.1, 1.4, cz + 3.4, woodPlankMat);
+          addGondorBannerWall(-8.2, 6.0, cz + 3.4, -Math.PI / 2);
+          addGondorBannerWall(8.2, 6.0, cz + 3.4, Math.PI / 2);
+        }
+
+        // --- ZONA 2: CALLEJUELA DE LOS ARTESANOS (Ruta Oeste: wx ∈ [-22, -8], wz ∈ [28, 58], y = 0) + Plazoleta lateral ---
+        addStone(14.0, 0.30, 30.0, -15.0, -0.14, 43.0, mtTrimMat);
+        // Plazoleta lateral Oeste escondida (wx ∈ [-34, -22], wz ∈ [38, 48], y = 0) con Cofre de Gondor
+        addStone(12.0, 0.30, 10.0, -28.0, -0.14, 43.0, mtMarbleMat);
+        // Fachadas urbanas Oeste flanqueando la entrada a la plazoleta
+        crearMuroSolido(grupoEscenario, 1.8, 9.2, 10.4, -22.9, 4.6, 53.0, mtMarbleMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 1.8, 9.2, 10.4, -22.9, 4.6, 33.0, mtMarbleMat, { h3D: 16 });
+        // Cierre perimetral sólido de la Plazoleta lateral Oeste
+        crearMuroSolido(grupoEscenario, 12.6, 8.5, 1.4, -28.5, 4.25, 48.7, mtMarbleMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 12.6, 8.5, 1.4, -28.5, 4.25, 37.3, mtMarbleMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 1.4, 8.5, 12.4, -34.7, 4.25, 43.0, mtMarbleMat, { h3D: 16 });
+        // Toldos/marquesinas de madera sobre las fachadas (altos, sin bloquear cámara)
+        for (const tz of [52.0, 33.5]) {
+          addStone(2.2, 0.18, 4.2, -21.0, 3.8, tz, gondorBlueMat);
+        }
+
+        // --- ZONA 3: ADARVE DE LA MURALLA EXTERIOR (Ruta Este panorámica: wx ∈ [8, 23], wz ∈ [28, 58], y = 0) ---
+        addStone(15.0, 0.30, 30.0, 15.5, -0.14, 43.0, mtTrimMat);
+        // Muralla exterior almenada a la derecha (no saltable, abierta al cielo del Pelennor)
+        crearMuroSolido(grupoEscenario, 1.4, 2.7, 30.6, 23.7, 1.35, 43.0, mtMarbleMat, { h3D: 16 });
+        for (let cz = 30; cz <= 56; cz += 4.0) {
+          addStone(1.5, 1.2, 1.8, 23.7, 3.2, cz, mtTrimMat);
+        }
+        // Trebuchet decorativo de Gondor sobre el Adarve Exterior
+        {
+          const treb = new THREE.Group();
+          treb.position.set(19.8, 0, 44.0);
+          addBox(treb, 2.8, 0.5, 4.0, 0, 0.35, 0, woodPlankMat);
+          addBox(treb, 0.4, 4.2, 0.4, -1.0, 2.2, 0, woodPlankMat);
+          addBox(treb, 0.4, 4.2, 0.4, 1.0, 2.2, 0, woodPlankMat);
+          const beam = addBox(treb, 0.32, 0.32, 5.8, 0, 3.8, 0, woodPlankMat);
+          beam.rotation.x = -0.35;
+          grupoEscenario.add(treb);
+          pushCollider3D(18.0, 41.8, 21.6, 46.2, 4.5);
+        }
+
+        // --- ZONA 4: PLAZA DE LA FUENTE Y LOS CUARTELES (Nudo central: wx ∈ [-22, 23], wz ∈ [2, 28], y = 0) ---
+        addStone(45.0, 0.30, 26.0, 0.5, -0.14, 15.0, mtMarbleMat);
+        // Muro Este continuo
+        crearMuroSolido(grupoEscenario, 1.4, 3.0, 26.8, 23.7, 1.5, 15.0, mtMarbleMat, { h3D: 16 });
+        for (let cz = 4; cz <= 26; cz += 4.2) addStone(1.5, 1.1, 1.8, 23.7, 3.4, cz, mtTrimMat);
+        // Muro Oeste dividido alrededor de la rampa a la Atalaya del Baluarte (wz ∈ [11, 19] abierto)
+        crearMuroSolido(grupoEscenario, 1.6, 4.2, 9.4, -22.8, 2.1, 23.3, mtMarbleMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 1.6, 4.2, 9.4, -22.8, 2.1, 6.7, mtMarbleMat, { h3D: 16 });
+        // Muro Norte flanqueando la Gran Avenida Escalonada (wx ∈ [-8, 8] abierto)
+        crearMuroSolido(grupoEscenario, 15.2, 4.5, 1.6, -15.4, 2.25, 2.0, mtMarbleMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 16.2, 4.5, 1.6, 15.9, 2.25, 2.0, mtMarbleMat, { h3D: 16 });
+        // Fuente central de piedra blanca de Gondor en (0, 18, y = 0)
+        {
+          const fGrp = new THREE.Group();
+          fGrp.position.set(0.0, 0.0, 18.0);
+          addCyl(fGrp, 4.2, 4.5, 0.85, 0, 0.42, 0, mtMarbleMat, 12);
+          addCyl(fGrp, 3.6, 3.6, 0.14, 0, 0.78, 0, fountainWaterMat, 12);
+          addCyl(fGrp, 0.75, 1.15, 2.4, 0, 1.5, 0, mtTrimMat, 10);
+          addCyl(fGrp, 1.85, 0.7, 0.45, 0, 2.6, 0, mtMarbleMat, 10);
+          addCyl(fGrp, 0.35, 0.55, 1.3, 0, 3.3, 0, mtTrimMat, 8);
+          grupoEscenario.add(fGrp);
+          pushCollider3D(-4.3, 13.7, 4.3, 22.3, 4.2);
+        }
+
+        // --- ZONA 5: ATALAYA DEL BALUARTE (Mirador elevado opcional Oeste: rampa wx ∈ [-31, -22], terraza wx ∈ [-55, -31], wz ∈ [4, 26], y = 2.6) ---
+        buildSolidRampX(8.0, -31.0, -22.0, 15.0, 2.6, 0.0, 10);
+        crearMuroSolido(grupoEscenario, 9.6, 4.6, 1.4, -26.5, 2.3, 10.3, mtMarbleMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 9.6, 4.6, 1.4, -26.5, 2.3, 19.7, mtMarbleMat, { h3D: 16 });
+        // Base maciza de la Atalaya (y = -0.2 .. 2.6) para impedir meterse debajo
+        addStone(24.0, 2.8, 22.0, -43.0, 2.6 - 1.42, 15.0, mtMarbleMat);
+        addStone(24.4, 0.22, 22.4, -43.0, 2.6 - 0.11, 15.0, mtTrimMat);
+        // Parapetos perimetrales almenados no saltables de la Atalaya
+        crearMuroSolido(grupoEscenario, 25.6, 2.8, 1.4, -43.0, 2.6 + 1.4, 3.3, mtMarbleMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 25.6, 2.8, 1.4, -43.0, 2.6 + 1.4, 26.7, mtMarbleMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 1.4, 2.8, 24.4, -55.7, 2.6 + 1.4, 15.0, mtMarbleMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 1.4, 2.8, 7.6, -30.3, 2.6 + 1.4, 7.2, mtMarbleMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 1.4, 2.8, 7.6, -30.3, 2.6 + 1.4, 22.8, mtMarbleMat, { h3D: 16 });
+        for (let az = 6; az <= 24; az += 4.5) addStone(1.5, 1.0, 1.6, -55.7, 2.6 + 3.2, az, mtTrimMat);
+
+        // --- ZONA 6: GRAN AVENIDA ESCALONADA (16m ancho, subida maciza continua y = 0 -> 4.5 con descansillo 22m x 10m) ---
+        buildSolidRampZ(16.0, -8.0, 2.0, 2.2, 0.0, 12);
+        crearMuroSolido(grupoEscenario, 1.4, 5.2, 10.6, -8.7, 2.6, -3.0, mtMarbleMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 1.4, 5.2, 10.6, 8.7, 2.6, -3.0, mtMarbleMat, { h3D: 16 });
+        // Descansillo central amplio de combate (22m x 10m: wx ∈ [-11, 11], wz ∈ [-18, -8], y = 2.2)
+        addStone(22.0, 2.4, 10.0, 0.0, 2.2 - 1.22, -13.0, mtMarbleMat);
+        addStone(22.4, 0.22, 10.4, 0.0, 2.2 - 0.11, -13.0, mtTrimMat);
+        crearMuroSolido(grupoEscenario, 1.4, 3.0, 10.8, -11.7, 2.2 + 1.5, -13.0, mtMarbleMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 1.4, 3.0, 10.8, 11.7, 2.2 + 1.5, -13.0, mtMarbleMat, { h3D: 16 });
+        for (const side of [-1, 1]) {
+          crearMuroSolido(grupoEscenario, 3.6, 3.0, 1.2, side * 9.8, 2.2 + 1.5, -8.0, mtTrimMat, { h3D: 16 });
+          crearMuroSolido(grupoEscenario, 3.6, 3.0, 1.2, side * 9.8, 2.2 + 1.5, -18.0, mtTrimMat, { h3D: 16 });
+          // Columnas monumentales flanqueando la Avenida
+          addStone(1.5, 6.2, 1.5, side * 9.6, 2.2 + 3.1, -13.0, mtTrimMat);
+        }
+        // Tramo superior macizo (16m ancho: wx ∈ [-8, 8], wz ∈ [-26, -18], y = 2.2 -> 4.5)
+        buildSolidRampZ(16.0, -26.0, -18.0, 4.5, 2.2, 10);
         crearMuroSolido(grupoEscenario, 1.4, 7.2, 8.6, -8.7, 3.6, -22.0, mtMarbleMat, { h3D: 16 });
         crearMuroSolido(grupoEscenario, 1.4, 7.2, 8.6, 8.7, 3.6, -22.0, mtMarbleMat, { h3D: 16 });
 
-        // --- ZONA 4: PLAZA DE LA CIUDADELA (44m x 44m: wx ∈ [-22, 22], wz ∈ [-70, -26], y = 4.5) ---
-        addStone(44.0, 4.6, 44.0, 0.0, 4.5 - 2.34, -48.04, mtMarbleMat);
-        addStone(44.4, 0.24, 44.4, 0.0, 4.5 - 0.12, -48.04, mtTrimMat);
+        // --- ZONA 7: PLAZA DE LA CIUDADELA Y EL ÁRBOL BLANCO (48m x 48m: wx ∈ [-24, 24], wz ∈ [-74, -26], y = 4.5) ---
+        addStone(48.0, 4.7, 48.0, 0.0, 4.5 - 2.38, -50.04, mtMarbleMat);
+        addStone(48.4, 0.24, 48.4, 0.0, 4.5 - 0.12, -50.04, mtTrimMat);
         // Columnata perimetral cerrada no saltable (Box3 acoplado en los 4 lados)
-        crearMuroSolido(grupoEscenario, 45.6, 3.2, 1.6, 0.0, 4.5 + 1.6, -70.6, mtMarbleMat, { h3D: 18 });
-        crearMuroSolido(grupoEscenario, 1.6, 3.2, 45.6, -22.6, 4.5 + 1.6, -48.0, mtMarbleMat, { h3D: 18 });
-        crearMuroSolido(grupoEscenario, 1.6, 3.2, 45.6, 22.6, 4.5 + 1.6, -48.0, mtMarbleMat, { h3D: 18 });
-        crearMuroSolido(grupoEscenario, 17.6, 3.6, 1.6, -14.2, 4.5 + 1.8, -26.0, mtMarbleMat, { h3D: 18 });
-        crearMuroSolido(grupoEscenario, 17.6, 3.6, 1.6, 14.2, 4.5 + 1.8, -26.0, mtMarbleMat, { h3D: 18 });
-        // Columnata monumental decorativa pegada al perímetro interior (sin estorbar el combate central)
+        crearMuroSolido(grupoEscenario, 49.6, 3.4, 1.6, 0.0, 4.5 + 1.7, -74.6, mtMarbleMat, { h3D: 18 });
+        crearMuroSolido(grupoEscenario, 1.6, 3.4, 49.6, -24.6, 4.5 + 1.7, -50.0, mtMarbleMat, { h3D: 18 });
+        crearMuroSolido(grupoEscenario, 1.6, 3.4, 49.6, 24.6, 4.5 + 1.7, -50.0, mtMarbleMat, { h3D: 18 });
+        crearMuroSolido(grupoEscenario, 19.6, 3.8, 1.6, -15.2, 4.5 + 1.9, -26.0, mtMarbleMat, { h3D: 18 });
+        crearMuroSolido(grupoEscenario, 19.6, 3.8, 1.6, 15.2, 4.5 + 1.9, -26.0, mtMarbleMat, { h3D: 18 });
         for (const side of [-1, 1]) {
-          for (let cz = -66; cz <= -32; cz += 8.5) {
-            addStone(1.5, 6.2, 1.5, side * 20.8, 4.5 + 3.1, cz, mtTrimMat);
+          for (let cz = -70; cz <= -32; cz += 9.0) {
+            addStone(1.5, 6.6, 1.5, side * 22.6, 4.5 + 3.3, cz, mtTrimMat);
           }
         }
 
-        // Anillo central sutil de losas en la Plaza de la Ciudadela (0, -49, y = 4.5)
-        const ringOuter = new THREE.Mesh(new THREE.RingGeometry(8.5, 13.5, 36), mtTrimMat);
+        // Anillo central de losas en la Plaza de la Ciudadela (0, -50, y = 4.5)
+        const ringOuter = new THREE.Mesh(new THREE.RingGeometry(9.0, 14.2, 36), mtTrimMat);
         ringOuter.rotation.x = -Math.PI / 2;
-        ringOuter.position.set(0.0, 4.54, -49.0);
+        ringOuter.position.set(0.0, 4.54, -50.0);
         ringOuter.receiveShadow = true;
         ringOuter.castShadow = false;
         grupoEscenario.add(ringOuter);
 
-        // Árbol Blanco de Gondor al fondo Norte de la Plaza de la Ciudadela (0, 4.5, -64.5)
+        // Árbol Blanco de Gondor al fondo Norte de la Plaza de la Ciudadela (0, 4.5, -68.0)
         const treeGrp = new THREE.Group();
-        treeGrp.position.set(0.0, 4.5, -64.5);
+        treeGrp.position.set(0.0, 4.5, -68.0);
         const treeMat = makeMat(0xedf2fa, 0.35, 0.1, 0xd8e6ff, 0.42);
         addCyl(treeGrp, 2.8, 3.1, 0.45, 0, 0.22, 0, mtTrimMat, 14);
         addCyl(treeGrp, 0.42, 0.68, 4.2, 0, 2.3, 0, treeMat, 8);
@@ -1315,18 +1411,18 @@ window.addEventListener("keydown", (e) => {
           br.rotation.x = Math.sin(ang) * 0.62;
         }
         grupoEscenario.add(treeGrp);
-        pushCollider3D(-2.6, -67.1, 2.6, -61.9, 10.0);
+        pushCollider3D(-2.6, -70.6, 2.6, -65.4, 10.0);
 
-        // Gran Torre Blanca de Ecthelion elevándose majestuosa fuera del perímetro Norte (decorado sin colisión)
+        // Gran Torre Blanca de Ecthelion elevándose detrás de la Ciudadela (decorado sin colisión)
         const whiteTower = new THREE.Group();
-        whiteTower.position.set(0, 4.5, -92);
-        addCyl(whiteTower, 6.2, 8.0, 46, 0, 23, 0, mtMarbleMat, 12);
-        addCyl(whiteTower, 4.2, 5.8, 22, 0, 56, 0, mtTrimMat, 12);
-        addCyl(whiteTower, 0.3, 4.0, 14, 0, 73, 0, mtMarbleMat, 12);
+        whiteTower.position.set(0, 4.5, -96);
+        addCyl(whiteTower, 6.4, 8.2, 48, 0, 24, 0, mtMarbleMat, 12);
+        addCyl(whiteTower, 4.4, 6.0, 22, 0, 58, 0, mtTrimMat, 12);
+        addCyl(whiteTower, 0.3, 4.2, 14, 0, 75, 0, mtMarbleMat, 12);
         grupoEscenario.add(whiteTower);
 
         // Llamas 3D suaves en 4 pebeteros de la Plaza de la Ciudadela
-        for (const [bx, bz] of [[-16.5, -34.0], [16.5, -34.0], [-16.5, -62.0], [16.5, -62.0]]) {
+        for (const [bx, bz] of [[-18.0, -34.0], [18.0, -34.0], [-18.0, -66.0], [18.0, -66.0]]) {
           addCyl(grupoEscenario, 0.55, 0.38, 1.0, bx, 4.5 + 0.5, bz, mtTrimMat, 8).castShadow = false;
           crearLlamaYChispas3D(grupoEscenario, bx, 4.5 + 1.02, bz, 1.0);
         }

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { CONFIG, NIVELES, ARQUETIPOS, COMBATE_SOULS, DIALOGOS_COMPANEROS, FASE2_SUBTITULOS_JEFES, obtenerArquetipo } from "./datos.js";
+import { CONFIG, NIVELES, ARQUETIPOS, COMBATE_SOULS, DIALOGOS_COMPANEROS, FASE2_SUBTITULOS_JEFES, obtenerArquetipo, detectarZonaActual } from "./datos.js";
 import {
   equiparArquetipoEnemigo, establecerActivacionEnemigo, establecerDestelloArma,
   reproducirClipEnemigo, finalizarClipEnemigo
@@ -843,6 +843,41 @@ function iaLancero(orc, target, dx, dy, dist, dt) {
 export function updateOrcs(dt) {
   const room = getCurrentRoom();
 
+  // Fase 18B · Detección dinámica 3D (x, z, y) de zonas/distritos: dispara cartel serif la primera vez que entras en cada zona
+  if (room && state.gameState === "playing" && !state.nivelCargandoGPU) {
+    const zInfo = detectarZonaActual(state.activeBiomeType, to3DX(aragorn.x), to3DZ(aragorn.y), aragorn.z || 0, room);
+    if (zInfo && zInfo.id) {
+      if (!room.visitedZones3D) room.visitedZones3D = {};
+      if (!room.visitedZones3D[zInfo.id]) {
+        room.visitedZones3D[zInfo.id] = true;
+        state.zoneBannerText = zInfo.nombre;
+        state.zoneBannerMax = 2.8;
+        state.zoneBannerTimer = 2.8;
+      }
+    }
+    // Sincroniza cofres múltiples (Callejuela de los Artesanos + Atalaya del Baluarte) con optionalChestPos
+    if (room.extraChests && room.extraChests.length > 0) {
+      if (room.optionalChestOpened && room._activeChestRef) {
+        room._activeChestRef.opened = true;
+        room.optionalChestOpened = false;
+        room._activeChestRef = null;
+      }
+      let bestChest = null, bestD = Infinity;
+      for (const ch of room.extraChests) {
+        if (ch.opened) continue;
+        const d = Math.hypot(aragorn.x - ch.x, aragorn.y - ch.y);
+        if (d < bestD) { bestD = d; bestChest = ch; }
+      }
+      if (bestChest) {
+        room._activeChestRef = bestChest;
+        room.optionalChestPos = { x: bestChest.x, y: bestChest.y };
+        room.optionalChestOpened = false;
+      } else {
+        room.optionalChestOpened = true;
+      }
+    }
+  }
+
   // FASE 9A · Tokens de ataque frontal: máximo 2 enemigos cuerpo a cuerpo presionando de frente a la vez;
   // el resto flanquea/rodea a media distancia (3.5-5.5m) esperando hueco.
   const candidatosToken = [];
@@ -908,15 +943,8 @@ export function updateOrcs(dt) {
     }
 
     if (!orc._arquetipoInit) inicializarArquetipoEnemigo(orc);
-    if (orc.arquetipo) {
-      if (!orc.arquetipoListo && equiparArquetipoEnemigo(orc)) orc.arquetipoListo = true;
-      const activa = Math.hypot(aragorn.x - orc.x, aragorn.y - orc.y) <= ARQUETIPOS[orc.arquetipo].radioActivacion;
-      establecerActivacionEnemigo(orc, activa);
-      if (!activa) {
-        orc.vx = 0; orc.vy = 0;
-        orc.guardiaActiva = false;
-        continue;
-      }
+    if (orc.arquetipo && !orc.arquetipoListo && equiparArquetipoEnemigo(orc)) {
+      orc.arquetipoListo = true;
     }
 
     if ((orc.isBoss || orc.campId === 99) && !room.fogGateCrossed) {
@@ -925,17 +953,29 @@ export function updateOrcs(dt) {
       orc.vy = 0;
       continue;
     }
-    const heroWZ = to3DZ(aragorn.y);
-    const heroRoomNum = room.fogGateCrossed || heroWZ < -26.2 ? 3 : (heroWZ > 32.0 ? 1 : 2);
-    const orcInDifferentRoom = (orc.roomStage || 2) !== heroRoomNum;
-    if (orcInDifferentRoom && !orc.isBoss) {
-      orc.aggroed = false;
+
+    // Fase 18B · Activación / dormido real por distancia al jugador (~32m = 800u, arqueros 34m = 850u) para 60 FPS en mapas grandes
+    const distHero2D = Math.hypot(aragorn.x - orc.x, aragorn.y - orc.y);
+    if (!orc.isBoss) {
+      const radioAct = orc.role === "archer" ? 850 : 800;
+      const activa = distHero2D <= radioAct;
+      establecerActivacionEnemigo(orc, activa);
+      if (!activa) {
+        orc.vx = 0;
+        orc.vy = 0;
+        orc.aggroed = false;
+        orc.guardiaActiva = false;
+        continue;
+      }
     }
-    const aggroRange = orc.isBoss ? 900 : (orc.roomStage === 1 ? 455 : 530);
-    if (!orc.aggroed && dist < aggroRange && !orcInDifferentRoom) {
+
+    const aggroRange = orc.isBoss ? 950 : (orc.role === "archer" ? 680 : 520);
+    if (!orc.aggroed && dist < aggroRange) {
       orc.aggroed = true;
       for (const mate of room.orcs) {
-        if (mate.campId === orc.campId && mate.roomStage === orc.roomStage) mate.aggroed = true;
+        if (mate.campId === orc.campId && !mate.isBoss && Math.hypot(mate.x - orc.x, mate.y - orc.y) < 340) {
+          mate.aggroed = true;
+        }
       }
     }
     if (!orc.aggroed) {
@@ -954,12 +994,8 @@ export function updateOrcs(dt) {
       orc.y += (orc.vy + orc.knockbackVy) * dt;
       orc.knockbackVx *= Math.max(0, 1 - 9.5 * dt);
       orc.knockbackVy *= Math.max(0, 1 - 9.5 * dt);
-      if (orc.roomStage === 1) {
-        orc.y = Math.max(to2DY(33.6), Math.min(to2DY(70.5), orc.y));
-      } else if (orc.roomStage === 2) {
-        orc.y = Math.max(to2DY(-24.4), Math.min(to2DY(30.4), orc.y));
-      }
-      resolveObstacles(orc, room);
+      acotarEnemigoASala(orc);
+      resolverColisionesSolidasConProps(orc, room);
       continue;
     }
     orc.facing = dx >= 0 ? 1 : -1;
@@ -1236,61 +1272,19 @@ export function updateOrcs(dt) {
     if ((orc._jumpCd || 0) > 0) orc._jumpCd = Math.max(0, orc._jumpCd - dt);
   }
 
-  // 1. DESBLOQUEO DE SALA 1 -> SALA 2
-  if (!room.room1Cleared) {
-    const aliveStage1 = room.orcs.filter((o) => o.roomStage === 1 && o.hp > 0).length;
-    if (aliveStage1 === 0) {
-      room.room1Cleared = true;
-      room.currentStage = 2;
-      if (state.roomGate1Mesh) state.roomGate1Mesh.visible = false;
-      if (room.biomeColliders) {
-        room.biomeColliders = room.biomeColliders.filter((c) => !c.isRoom1Barrier);
-      }
-      const gx = to2DX(0), gy = to2DY(32.0);
-      const gh = Math.max(WATER_Y, getTerrainHeight3D(0, 32.0));
-      spawnWaterOrAirRing(gx, gy, gh + 0.14, 0xffe07d, 4.0);
-      spawnParticles(gx, gy, 24, ["#ffe066", "#ff9e5e", "#ffffff"]);
-      showBanner("¡ZONA DESPEJADA! El camino está abierto", "La barrera de la Sala 1 se ha disuelto · Avanza a la Sala 2", 2.0);
-      emitirDialogoCompanero("sala");
-      spawnSala2Enemies(room, getCurrentLevel());
-    }
-  }
-
+  // Fase 18B · Sin barreras rígidas por sala: zonas abiertas conectadas hasta la Puerta de Niebla del Jefe
   // Aviso de lore del compañero al cruzar la Puerta de Niebla del Jefe
   if (room.fogGateCrossed && !room._bossDialogueFired) {
     room._bossDialogueFired = true;
     emitirDialogoCompanero("jefe");
   }
 
-  // 2. DESBLOQUEO DE SALA 2 -> SALA 3
-  if (room.room1Cleared && room.room2Spawned && !room.room2Cleared) {
-    const aliveStage2 = room.orcs.filter((o) => o.roomStage === 2 && o.hp > 0).length;
-    if (aliveStage2 === 0) {
-      room.room2Cleared = true;
-      room.room2RearLocked = false;
-      if (state.roomGate1Mesh) state.roomGate1Mesh.visible = false;
-      // En Minas Tirith libera el colisionador de la Puerta de Niebla elevada (30, -26, y=4.5) para cruzar caminando a la Plaza del Árbol Blanco
-      if (state.activeBiomeType === "minas_tirith" && room.biomeColliders) {
-        room.biomeColliders = room.biomeColliders.filter((c) => !c.isFogGate);
-      }
-      actualizarVisualPuertaSala3(room);
-      const fgCX = state.activeBiomeType === "minas_tirith" ? 30.0 : 0.0;
-      const fgx = to2DX(fgCX), fgy = to2DY(-26.0);
-      const fgh = state.activeBiomeType === "minas_tirith" ? 4.5 : Math.max(WATER_Y, getTerrainHeight3D(0, -26.0));
-      spawnWaterOrAirRing(fgx, fgy, fgh + 0.14, 0xffe07d, 4.2);
-      spawnParticles(fgx, fgy, 26, ["#ffe066", "#fff3bf", "#ffffff"]);
-      state.bonfireBannerTimer = 0;
-      showBanner("¡ZONA DESPEJADA! El camino está abierto", "La Puerta de Niebla dorada ya permite entrar al Jefe", 2.0);
-    }
-  }
-
-  // Fase 13 · Disparador del Jefe con comprobación estricta de altura Y (solo al cruzar el umbral a la altura correcta, nunca desde abajo)
-  if (room.room2Cleared && !room.fogGateCrossed && !room.bossDefeated) {
+  // Disparador del Jefe con comprobación estricta de altura Y al cruzar la Puerta de Niebla (0, -26)
+  if (!room.fogGateCrossed && !room.bossDefeated) {
     const awx = to3DX(aragorn.x), awz = to3DZ(aragorn.y);
     const isMT = state.activeBiomeType === "minas_tirith";
     const bossY = isMT ? 4.5 : obtenerAlturaSuelo2D(room.bossMarkerPos.x, room.bossMarkerPos.y, 0, room);
-    const fgCX = isMT ? 30.0 : 0.0;
-    if (awz < -26.4 && Math.abs(awx - fgCX) < 12.0 && Math.abs(aragorn.z - bossY) < 1.8) {
+    if (awz < -26.4 && Math.abs(awx) < 10.0 && Math.abs(aragorn.z - bossY) < 1.8) {
       room.fogGateCrossed = true;
       room.fogGateLocked = true;
       room.currentStage = 3;
