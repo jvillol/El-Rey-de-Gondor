@@ -10,12 +10,21 @@ import { sync3DScene } from "./render3d.js";
 import { rebloquearPunteroCamara } from "./camara.js";
 import { drawHUD } from "./hud.js";
 
-// Al hacer clic en una carta de mejora o cerrar la tienda (transición menu -> playing), re-bloquea el puntero en el mismo gesto
+// Fase 18A · Estado inicial TITLE (congela IA y combate hasta completar precarga y pulsar COMENZAR AVENTURA)
+state.gameState = "TITLE";
+state.titleLoadProgress = 0.08;
+state.titleReady = false;
+state.graphicsQuality = "high";
+
+// Al hacer clic en una carta de mejora, tienda, inicio o pausa (transición menu -> playing), re-bloquea el puntero en el mismo gesto
 if (typeof window !== "undefined") {
   let _estadoAntesDelClic = null;
   const capturarEstado = () => { _estadoAntesDelClic = state.gameState; };
   const reactivarSiVolvioAJugar = () => {
-    if ((_estadoAntesDelClic === "levelup" || _estadoAntesDelClic === "shop") && state.gameState === "playing") {
+    if (
+      (_estadoAntesDelClic === "levelup" || _estadoAntesDelClic === "shop" || _estadoAntesDelClic === "TITLE" || _estadoAntesDelClic === "PAUSED") &&
+      state.gameState === "playing"
+    ) {
       rebloquearPunteroCamara();
     }
     _estadoAntesDelClic = null;
@@ -32,7 +41,6 @@ function gameLoop(ts) {
   const rawDt = state.lastTime > 0 ? (ts - state.lastTime) / 1000 : 0.016;
   const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
   state.lastTime = ts;
-  state.worldTime += dt;
 
   if (rawDt > 0 && rawDt < 1.0) {
     fpsFrameAcc += 1;
@@ -44,16 +52,31 @@ function gameLoop(ts) {
     }
   }
 
+  // Avance real de barra de precarga en la pantalla de título hasta que generateDungeon() finalice GPU + modelos
+  if (state.gameState === "TITLE") {
+    if (state.nivelCargandoGPU) {
+      state.titleLoadProgress = Math.min(0.92, (state.titleLoadProgress || 0.08) + dt * 0.42);
+      state.titleReady = false;
+    } else {
+      state.titleLoadProgress = 1.0;
+      state.titleReady = true;
+    }
+  }
+
+  const esPausa = state.gameState === "PAUSED";
+  const esTitulo = state.gameState === "TITLE";
+  if (!esPausa) state.worldTime += dt;
+
   // Fase 9B · Hitstop (micro-pausa de impacto): congela física y animaciones manteniendo cámara/sacudida y render
   const enHitstop = (state.hitstopTimer || 0) > 0;
-  if (enHitstop) {
+  if (enHitstop && !esPausa) {
     state.hitstopTimer = Math.max(0, state.hitstopTimer - dt);
   }
 
-  if (!state.nivelCargandoGPU && !enHitstop) {
+  if (!enHitstop) {
     pollXboxGamepad(dt);
 
-    if (state.gameState === "playing") {
+    if (!state.nivelCargandoGPU && state.gameState === "playing") {
       updateAragorn(dt);
       updateCompanion(dt);
       updateProjectiles(dt);
@@ -61,9 +84,9 @@ function gameLoop(ts) {
       updateBossHazards(dt);
     }
   }
-  if (!enHitstop) updatePickupsAndFx(dt);
+  if (!enHitstop && !esPausa && !esTitulo) updatePickupsAndFx(dt);
 
-  sync3DScene(enHitstop ? 0 : dt);
+  sync3DScene((enHitstop || esPausa) ? 0 : dt);
   renderer.render(scene, camera);
   drawHUD();
 

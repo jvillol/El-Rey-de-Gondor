@@ -20,6 +20,46 @@ import {
   spawnSala3Boss, setCompanion, enterNextDungeonLevel, advanceToNextLevel, irANivelDePrueba, resetGame, respawnAtCheckpoint
 } from "./niveles.js";
 import { reaparecerEnHogueraConservandoProgreso } from "./combate.js";
+import { aplicarCalidadGrafica } from "./render3d.js";
+import { rebloquearPunteroCamara } from "./camara.js";
+
+// Fase 18A · Rectángulos compartidos para botones de Pantalla de Título y Menú de Pausa
+export function getTitleStartButtonRect() {
+  return { x: CONFIG.width / 2 - 165, y: CONFIG.height * 0.62, w: 330, h: 56 };
+}
+
+export function getPauseMenuRects() {
+  const bw = 340, bh = 44, gap = 12;
+  const x = CONFIG.width / 2 - bw / 2;
+  const startY = CONFIG.height * 0.34;
+  const labels = [
+    "Reanudar",
+    "Reaparecer en última hoguera",
+    `Calidad gráfica: ${state.graphicsQuality === "medium" ? "Media" : "Alta"}`,
+    state.showControlsOverlay ? "Ocultar Controles" : "Ver Controles",
+    "Volver al menú principal"
+  ];
+  return labels.map((label, index) => ({ index, label, x, y: startY + index * (bh + gap), w: bw, h: bh }));
+}
+
+export function ejecutarAccionPausa(idx) {
+  if (idx === 0) {
+    state.showControlsOverlay = false;
+    state.gameState = "playing";
+    rebloquearPunteroCamara();
+  } else if (idx === 1) {
+    state.showControlsOverlay = false;
+    reaparecerEnHogueraConservandoProgreso();
+  } else if (idx === 2) {
+    aplicarCalidadGrafica(state.graphicsQuality === "high" ? "medium" : "high");
+  } else if (idx === 3) {
+    state.showControlsOverlay = !state.showControlsOverlay;
+  } else if (idx === 4) {
+    state.showControlsOverlay = false;
+    state.gameState = "TITLE";
+    if (document.pointerLockElement === stage) document.exitPointerLock();
+  }
+}
 
     window.addEventListener("gamepadconnected", (e) => {
       gpState.connected = true;
@@ -94,20 +134,43 @@ import { reaparecerEnHogueraConservandoProgreso } from "./combate.js";
       const startHeld = btn(9);                  // Botón Start (Menu): Reiniciar en "Has caído"
       const lockOnHeld = btn(11);                // R3 (pulsar stick derecho): Fijar objetivo
 
-      // Debounce al entrar en menús (levelup / gameover / shop) para no confirmar por accidente un botón pulsado en combate
+      // Debounce al entrar en menús (TITLE / PAUSED / levelup / gameover / shop) para no confirmar por accidente un botón pulsado en combate
       if (gpState._lastState !== state.gameState) {
         gpState._lastState = state.gameState;
-        gpState._menuDebounce = (state.gameState === "levelup" || state.gameState === "gameover" || state.gameState === "shop") ? 0.35 : 0;
+        gpState._menuDebounce = (state.gameState === "levelup" || state.gameState === "gameover" || state.gameState === "shop" || state.gameState === "PAUSED" || state.gameState === "TITLE") ? 0.30 : 0;
         if (state.gameState === "levelup") gpState.menuIndex = 0;
         if (state.gameState === "shop") gpState.shopIndex = 0;
+        if (state.gameState === "PAUSED") gpState.pauseIndex = 0;
       }
       if ((gpState._menuDebounce || 0) > 0) {
         gpState._menuDebounce = Math.max(0, gpState._menuDebounce - dt);
       }
       const menuListo = (gpState._menuDebounce || 0) <= 0;
 
-      // Botón Start (Menu) o A en "Has caído": reaparecer en última hoguera conservando nivel, mejoras y oro
-      if (menuListo && ((startHeld && !gpState.prevStart) || (state.gameState === "gameover" && jumpHeld && !gpState.prevJump))) {
+      // Fase 18A · Pantalla de Título (A / Start comienza la aventura cuando termina la precarga)
+      if (state.gameState === "TITLE") {
+        if (menuListo && state.titleReady && ((jumpHeld && !gpState.prevJump) || (startHeld && !gpState.prevStart))) {
+          state.gameState = "playing";
+        }
+      } else if (state.gameState === "PAUSED") {
+        // Fase 18A · Menú de Pausa con mando (D-Pad/Stick Up/Down + A confirma, Start/B reanuda)
+        const navY = gpState.moveY > 0.5 ? 1 : (gpState.moveY < -0.5 ? -1 : 0);
+        if (navY !== 0 && gpState.prevMenuNavY === 0) {
+          gpState.pauseIndex = ((gpState.pauseIndex || 0) + navY + 5) % 5;
+        }
+        gpState.prevMenuNavY = navY;
+        if (menuListo) {
+          if ((startHeld && !gpState.prevStart) || (rollHeld && !gpState.prevRoll)) {
+            ejecutarAccionPausa(0);
+          } else if (jumpHeld && !gpState.prevJump) {
+            ejecutarAccionPausa(gpState.pauseIndex || 0);
+          }
+        }
+      } else if (state.gameState === "playing" && startHeld && !gpState.prevStart) {
+        state.gameState = "PAUSED";
+        gpState.pauseIndex = 0;
+        if (document.pointerLockElement === stage) document.exitPointerLock();
+      } else if (menuListo && ((startHeld && !gpState.prevStart) || (state.gameState === "gameover" && jumpHeld && !gpState.prevJump))) {
         if (state.gameState === "gameover") {
           reaparecerEnHogueraConservandoProgreso();
         } else if (state.gameState === "victory" && startHeld && !gpState.prevStart) {
@@ -843,6 +906,25 @@ import { reaparecerEnHogueraConservandoProgreso } from "./combate.js";
       if (!e.repeat && (e.code === "Minus" || e.code === "NumpadSubtract")) changeCameraSensitivity(-0.15);
       if (!e.repeat && (e.code === "Equal" || e.code === "NumpadAdd")) changeCameraSensitivity(0.15);
 
+      if (e.code === "Escape" && !e.repeat) {
+        if (state.gameState === "playing") {
+          state.gameState = "PAUSED";
+          gpState.pauseIndex = 0;
+          if (document.pointerLockElement === stage) document.exitPointerLock();
+          return;
+        }
+        if (state.gameState === "PAUSED") {
+          ejecutarAccionPausa(0);
+          return;
+        }
+      }
+      if (e.code === "Enter" && !e.repeat && state.gameState === "TITLE" && state.titleReady) {
+        state.gameState = "playing";
+        rebloquearPunteroCamara();
+        return;
+      }
+      if (state.gameState === "TITLE" || state.gameState === "PAUSED") return;
+
       if (state.gameState === "levelup" && !e.repeat) {
         if (e.code === "Digit1") { chooseLevelUp(0); return; }
         if (e.code === "Digit2") { chooseLevelUp(1); return; }
@@ -932,6 +1014,27 @@ import { reaparecerEnHogueraConservandoProgreso } from "./combate.js";
       const mx = (e.clientX - rect.left) * (CONFIG.width / rect.width);
       const my = (e.clientY - rect.top) * (CONFIG.height / rect.height);
 
+      if (state.gameState === "TITLE") {
+        if (e.button === 0 && state.titleReady) {
+          const tb = getTitleStartButtonRect();
+          if (mx >= tb.x && mx <= tb.x + tb.w && my >= tb.y && my <= tb.y + tb.h) {
+            state.gameState = "playing";
+            rebloquearPunteroCamara();
+          }
+        }
+        return;
+      }
+      if (state.gameState === "PAUSED") {
+        if (e.button === 0) {
+          for (const b of getPauseMenuRects()) {
+            if (mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h) {
+              ejecutarAccionPausa(b.index);
+              break;
+            }
+          }
+        }
+        return;
+      }
       if (state.gameState === "levelup") {
         if (e.button === 0) {
           for (const c of getLevelUpCardRects()) {

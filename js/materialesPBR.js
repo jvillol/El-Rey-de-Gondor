@@ -268,6 +268,74 @@ export function crearTexturaNieblaDarkSouls() {
   return tex;
 }
 
+// Fase 18A · Mampostería procedural de piedra blanca envejecida de Gondor (sillares con juntas, manchas sutiles y relieve)
+let _gondorMasonryCache = null;
+function obtenerTexturasMamposteriaGondor(rx, ry) {
+  if (!_gondorMasonryCache) {
+    const size = 512;
+    const cCol = document.createElement("canvas");
+    cCol.width = size; cCol.height = size;
+    const g = cCol.getContext("2d");
+    // Fondo de mortero gris cálido
+    g.fillStyle = "#5c5955";
+    g.fillRect(0, 0, size, size);
+
+    let seed = 7331;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+    const cBump = document.createElement("canvas");
+    cBump.width = size; cBump.height = size;
+    const gb = cBump.getContext("2d");
+    gb.fillStyle = "#303030";
+    gb.fillRect(0, 0, size, size);
+
+    const rows = 8;
+    const rowH = size / rows;
+    for (let r = 0; r < rows; r++) {
+      const y = r * rowH;
+      const offset = (r % 2) * 42;
+      let x = -offset;
+      while (x < size) {
+        const w = 74 + Math.floor(rnd() * 44);
+        const shade = Math.floor(178 + rnd() * 28);
+        const warm = Math.floor(rnd() * 8 - 3);
+        g.fillStyle = `rgb(${shade + warm}, ${shade}, ${shade - 4})`;
+        g.fillRect(x + 2, y + 2, w - 4, rowH - 4);
+        // Relieve del sillar en el mapa de altura/rugosidad
+        const bv = Math.floor(168 + rnd() * 42);
+        gb.fillStyle = `rgb(${bv},${bv},${bv})`;
+        gb.fillRect(x + 2, y + 2, w - 4, rowH - 4);
+        // Manchas sutiles de envejecimiento y humedad en piedra blanca
+        if (rnd() < 0.45) {
+          g.fillStyle = `rgba(92, 88, 82, ${0.08 + rnd() * 0.10})`;
+          g.fillRect(x + 4, y + rowH * 0.55, w - 8, rowH * 0.4);
+        }
+        x += w;
+      }
+    }
+    // Grano mineral fino sobre toda la mampostería
+    for (let i = 0; i < 6500; i++) {
+      const px = rnd() * size, py = rnd() * size;
+      const a = 0.04 + rnd() * 0.08;
+      g.fillStyle = rnd() < 0.5 ? `rgba(40,38,36,${a})` : `rgba(245,242,235,${a})`;
+      g.fillRect(px, py, 1.4, 1.4);
+    }
+    _gondorMasonryCache = { cCol, cBump };
+  }
+  const map = new THREE.CanvasTexture(_gondorMasonryCache.cCol);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(Math.max(1, rx), Math.max(1, ry));
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  map.userData = { sharedAsset: true };
+
+  const bumpMap = new THREE.CanvasTexture(_gondorMasonryCache.cBump);
+  bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(Math.max(1, rx), Math.max(1, ry));
+  bumpMap.colorSpace = THREE.NoColorSpace;
+  bumpMap.userData = { sharedAsset: true };
+  return { map, bumpMap };
+}
+
 export function obtenerMaterialPBRBioma(bioma, tipo = "suelo", repOverride = null, usarVertexColors = null) {
   const cfgBioma = PBR_BIOMA_RUTAS[bioma] || PBR_BIOMA_RUTAS.minas_tirith;
   const cfg = cfgBioma[tipo] || cfgBioma.suelo;
@@ -276,6 +344,24 @@ export function obtenerMaterialPBRBioma(bioma, tipo = "suelo", repOverride = nul
   const vc = usarVertexColors !== null ? Boolean(usarVertexColors) : (tipo === "suelo");
   const cacheKey = `${bioma}_${tipo}_${rx}x${ry}_${vc ? "vc" : "std"}`;
   if (pbrMaterialCache[cacheKey]) return pbrMaterialCache[cacheKey];
+
+  // Fase 18A · Mampostería de piedra blanca envejecida de Gondor para muros/estructuras de Minas Tirith
+  if (bioma === "minas_tirith" && tipo === "muros") {
+    const { map, bumpMap } = obtenerTexturasMamposteriaGondor(rx, ry);
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0xd6d4ce,
+      map,
+      bumpMap,
+      bumpScale: 0.28,
+      roughnessMap: bumpMap,
+      roughness: 0.86,
+      metalness: 0.05,
+      vertexColors: false
+    });
+    marcarActivoCompartido(mat);
+    pbrMaterialCache[cacheKey] = mat;
+    return mat;
+  }
 
   // Fase 11B + 15A: suelo/gravilla de Isengard sin vertexColors oscuros ovalados (textura continua de barro/piedra)
   if (bioma === "isengard" && (tipo === "suelo" || tipo === "gravilla")) {
@@ -582,14 +668,14 @@ export function aplicarMaterialesPBRAlEscenario(bioma, grupoEsc) {
   }
 }
 
-// Atmósfera e iluminación épica con mayor legibilidad en Moria (1), Isengard (2), Helm (4) y Mordor (5)
+// Fase 18A · Iluminación cinematográfica con mayor contraste cielo/suelo (menor luz ambiente plana para ganar volumen y profundidad)
 export function aplicarAtmosferaEpicaNivel(bioma) {
   const presets = {
-    moria:        { fog: 0x151b2b, dens: 0.0072, bg: 0x121726, sky: 0x7a92bd, gnd: 0x453b34, hInt: 1.32, dCol: 0xffc082, dInt: 1.95, aInt: 0.72, fCol: 0x8aa7d6, fInt: 0.72 },
-    isengard:     { fog: 0x342c26, dens: 0.0062, bg: 0x2c2520, sky: 0x9aa8ba, gnd: 0x574030, hInt: 1.35, dCol: 0xffbf7d, dInt: 2.15, aInt: 0.74, fCol: 0xeb8440, fInt: 0.76 },
-    minas_tirith: { fog: 0x32333d, dens: 0.0072, bg: 0x2c2f3a, sky: 0x768eb3, gnd: 0x463e3a, hInt: 0.94, dCol: 0xffbc78, dInt: 1.85, aInt: 0.52, fCol: 0x94a9cc, fInt: 0.48 },
-    helm:         { fog: 0x1e2f4a, dens: 0.0060, bg: 0x19273d, sky: 0x86aed9, gnd: 0x425066, hInt: 1.38, dCol: 0xc2defc, dInt: 2.10, aInt: 0.76, fCol: 0x8db5e6, fInt: 0.74 },
-    mordor:       { fog: 0x451a10, dens: 0.0060, bg: 0x3b150c, sky: 0xc96547, gnd: 0x6b2a19, hInt: 1.36, dCol: 0xff9857, dInt: 2.30, aInt: 0.74, fCol: 0xff6e30, fInt: 0.80 }
+    moria:        { fog: 0x131826, dens: 0.0074, bg: 0x101421, sky: 0x7e99c7, gnd: 0x261f1b, hInt: 1.25, dCol: 0xffbc78, dInt: 2.15, aInt: 0.40, fCol: 0x7f9fd1, fInt: 0.58 },
+    isengard:     { fog: 0x2e2620, dens: 0.0064, bg: 0x26201b, sky: 0x9aa9bd, gnd: 0x332419, hInt: 1.28, dCol: 0xffba73, dInt: 2.30, aInt: 0.42, fCol: 0xe67c35, fInt: 0.62 },
+    minas_tirith: { fog: 0x3a404f, dens: 0.0056, bg: 0x343b4a, sky: 0xa6c0e6, gnd: 0x383430, hInt: 1.18, dCol: 0xffcf94, dInt: 2.35, aInt: 0.36, fCol: 0x8da6cf, fInt: 0.45 },
+    helm:         { fog: 0x192840, dens: 0.0062, bg: 0x142136, sky: 0x88b2e0, gnd: 0x222b38, hInt: 1.28, dCol: 0xc2defc, dInt: 2.25, aInt: 0.42, fCol: 0x7ba8de, fInt: 0.58 },
+    mordor:       { fog: 0x3d150c, dens: 0.0062, bg: 0x331109, sky: 0xd16443, gnd: 0x3d160c, hInt: 1.26, dCol: 0xff924d, dInt: 2.45, aInt: 0.40, fCol: 0xff6224, fInt: 0.68 }
   };
   const p = presets[bioma] || presets.minas_tirith;
   scene.background = new THREE.Color(p.bg);

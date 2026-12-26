@@ -10,7 +10,7 @@ import {
 } from "./escena.js";
 import {
   getCurrentZoneInfo, isNearGrace, isNearLockedRoom1Gate, isNearLockedFogGate,
-  isNearFogGate, computeBowAim3D
+  isNearFogGate, computeBowAim3D, getTitleStartButtonRect, getPauseMenuRects
 } from "./controles.js";
 
     export function drawMinimap() {
@@ -109,6 +109,12 @@ import {
 
     export function drawHUD() {
       ctx.clearRect(0, 0, CONFIG.width, CONFIG.height);
+
+      // Fase 18A · Pantalla de Inicio con precarga real antes de mostrar el HUD de combate
+      if (state.gameState === "TITLE") {
+        drawTitleScreen();
+        return;
+      }
 
       // Barras de vida 2D proyectadas sobre enemigos cercanos, acompañante, Lock-On y textos flotantes
       const room = getCurrentRoom();
@@ -564,20 +570,21 @@ import {
         ctx.restore();
       }
 
-      // Aviso discreto adaptativo (mando vs. teclado/ratón) y guía rápida de controles [H]
-      if (state.gameState === "playing") {
+      // Fase 18A · Única franja inferior discreta de controles (oculta si hay Jefe activo para 0 solapamientos)
+      if (state.gameState === "playing" && !room.fogGateCrossed) {
         ctx.save();
-        ctx.fillStyle = "rgba(8, 12, 18, 0.68)";
-        ctx.fillRect(CONFIG.width - 420, CONFIG.height - 32, 406, 22);
+        const hint = gpState.connected
+          ? "A: Saltar/Interact · B: Rodar · X/RT: Atacar · LT/LB: Bloquear · R3: Fijar · Start: Pausa"
+          : (camState.pointerLocked
+            ? "Esc: Pausa · [H] Controles · E: Interactuar · Sens: (-/+)"
+            : "Clic: cámara · Esc: Pausa · [H] Controles · Espacio: Saltar · C: Rodar · E: Interactuar");
         ctx.font = "500 11px 'Segoe UI', sans-serif";
+        const hw = Math.min(540, Math.max(300, ctx.measureText(hint).width + 26));
+        ctx.fillStyle = "rgba(8, 12, 18, 0.66)";
+        ctx.fillRect(CONFIG.width - hw - 14, CONFIG.height - 30, hw, 22);
         ctx.textAlign = "center";
         ctx.fillStyle = "#cfdbe8";
-        const hint = gpState.connected
-          ? "A: Saltar/Interact · B: Rodar · X/RT: Atacar · LT/LB: Bloquear · R3: Fijar · [H] Controles"
-          : (camState.pointerLocked
-            ? `[H] Controles · Sens: ${Math.round(camState.sensitivity * 100)}% (-/+) · E: Interactuar · Esc libera`
-            : "Clic: cámara · [H] Controles · Espacio: Saltar · C: Rodar · E: Hogueras/Atajos");
-        ctx.fillText(hint, CONFIG.width - 217, CONFIG.height - 17);
+        ctx.fillText(hint, CONFIG.width - hw / 2 - 14, CONFIG.height - 15);
         ctx.restore();
       }
 
@@ -1064,10 +1071,108 @@ import {
         ctx.restore();
       }
 
-      // Pantallas de Subida de Nivel, Tienda y Fin de Partida
+      // Pantallas de Pausa, Subida de Nivel, Tienda y Fin de Partida
+      if (state.gameState === "PAUSED") drawPauseScreen();
       if (state.gameState === "levelup") drawLevelUpScreen();
       if (state.gameState === "shop") drawShop();
       if (state.gameState === "gameover" || state.gameState === "victory") drawEndScreen();
+    }
+
+    export function drawTitleScreen() {
+      ctx.save();
+      const bgGrad = ctx.createLinearGradient(0, 0, 0, CONFIG.height);
+      bgGrad.addColorStop(0, "rgba(6, 9, 16, 0.80)");
+      bgGrad.addColorStop(0.5, "rgba(8, 11, 18, 0.68)");
+      bgGrad.addColorStop(1, "rgba(4, 6, 12, 0.90)");
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, CONFIG.width, CONFIG.height);
+
+      ctx.textAlign = "center";
+      ctx.font = "600 15px Georgia, 'Times New Roman', serif";
+      ctx.fillStyle = "#c8b58a";
+      ctx.fillText("CRÓNICAS DE LA TIERRA MEDIA", CONFIG.width / 2, CONFIG.height * 0.28);
+
+      ctx.font = "700 58px Georgia, 'Times New Roman', serif";
+      ctx.shadowColor = "rgba(255, 200, 90, 0.55)";
+      ctx.shadowBlur = 22;
+      ctx.fillStyle = "#f5dc96";
+      ctx.fillText("EL REY DE GONDOR", CONFIG.width / 2, CONFIG.height * 0.39);
+      ctx.shadowBlur = 0;
+
+      const lineG = ctx.createLinearGradient(CONFIG.width * 0.25, 0, CONFIG.width * 0.75, 0);
+      lineG.addColorStop(0, "rgba(226, 207, 162, 0)");
+      lineG.addColorStop(0.5, "rgba(226, 207, 162, 0.8)");
+      lineG.addColorStop(1, "rgba(226, 207, 162, 0)");
+      ctx.fillStyle = lineG;
+      ctx.fillRect(CONFIG.width * 0.25, CONFIG.height * 0.43, CONFIG.width * 0.5, 1.5);
+
+      const pct = Math.round((state.titleLoadProgress || 0) * 100);
+      const barW = 360, barH = 10, barX = CONFIG.width / 2 - barW / 2, barY = CONFIG.height * 0.52;
+      ctx.fillStyle = "rgba(18, 22, 30, 0.9)";
+      ctx.fillRect(barX, barY, barW, barH);
+      ctx.fillStyle = state.titleReady ? "#63e6be" : "#e7c160";
+      ctx.fillRect(barX, barY, barW * Math.min(1, state.titleLoadProgress || 0), barH);
+      ctx.strokeStyle = "rgba(226, 207, 162, 0.55)";
+      ctx.strokeRect(barX, barY, barW, barH);
+
+      ctx.font = "500 13.5px 'Segoe UI', sans-serif";
+      ctx.fillStyle = state.titleReady ? "#b8f2c9" : "#d8ccb2";
+      ctx.fillText(
+        state.titleReady ? "Recursos y texturas PBR listos (100%)" : `Cargando texturas y modelos... ${pct}%`,
+        CONFIG.width / 2, barY - 12
+      );
+
+      const btn = getTitleStartButtonRect();
+      const hover = mouse.screenX >= btn.x && mouse.screenX <= btn.x + btn.w && mouse.screenY >= btn.y && mouse.screenY <= btn.y + btn.h;
+      ctx.fillStyle = state.titleReady ? (hover ? "#2d6a43" : "#1e4d30") : "rgba(35, 38, 45, 0.75)";
+      ctx.fillRect(btn.x, btn.y, btn.w, btn.h);
+      ctx.strokeStyle = state.titleReady ? (hover ? "#ffe066" : "#e2cfa2") : "rgba(140, 145, 155, 0.45)";
+      ctx.lineWidth = state.titleReady ? 2.2 : 1.2;
+      ctx.strokeRect(btn.x, btn.y, btn.w, btn.h);
+      ctx.font = "700 18px Georgia, 'Segoe UI', serif";
+      ctx.fillStyle = state.titleReady ? "#fff5d6" : "#8b949e";
+      ctx.fillText(state.titleReady ? "COMENZAR AVENTURA" : "CARGANDO...", CONFIG.width / 2, btn.y + 35);
+
+      ctx.font = "500 12.5px 'Segoe UI', sans-serif";
+      ctx.fillStyle = "#9fb3c8";
+      ctx.fillText(
+        gpState.connected ? "Pulsa [A] o [Start] en el mando para comenzar" : "Haz clic o pulsa [Enter] para comenzar · [Esc] Pausa",
+        CONFIG.width / 2, btn.y + 84
+      );
+      ctx.restore();
+    }
+
+    export function drawPauseScreen() {
+      const btns = getPauseMenuRects();
+      ctx.save();
+      ctx.fillStyle = "rgba(5, 8, 14, 0.82)";
+      ctx.fillRect(0, 0, CONFIG.width, CONFIG.height);
+      ctx.textAlign = "center";
+      ctx.font = "700 36px Georgia, 'Times New Roman', serif";
+      ctx.fillStyle = "#f2dca0";
+      ctx.fillText("P A U S A", CONFIG.width / 2, CONFIG.height * 0.24);
+
+      for (const b of btns) {
+        const hover = (mouse.screenX >= b.x && mouse.screenX <= b.x + b.w && mouse.screenY >= b.y && mouse.screenY <= b.y + b.h) || (gpState.connected && (gpState.pauseIndex || 0) === b.index);
+        ctx.fillStyle = hover ? "rgba(34, 52, 74, 0.96)" : "rgba(15, 22, 34, 0.92)";
+        ctx.fillRect(b.x, b.y, b.w, b.h);
+        ctx.strokeStyle = hover ? "#ffe066" : "rgba(226, 207, 162, 0.55)";
+        ctx.lineWidth = hover ? 2.4 : 1.3;
+        ctx.strokeRect(b.x, b.y, b.w, b.h);
+        ctx.font = "600 15.5px 'Segoe UI', sans-serif";
+        ctx.fillStyle = hover ? "#fff5d6" : "#dce6f2";
+        ctx.fillText(b.label, b.x + b.w / 2, b.y + 28);
+      }
+
+      if (state.showControlsOverlay) {
+        ctx.font = "500 12px 'Segoe UI', sans-serif";
+        ctx.fillStyle = "#ffd966";
+        ctx.fillText(
+          "WASD/Stick: Mover · Espacio/A: Saltar · Clic/X: Atacar · V: Pesado · Clic Der/LT: Bloquear/Parry · C/B: Rodar · E/A: Interactuar · R3/Tab: Fijar",
+          CONFIG.width / 2, CONFIG.height - 46
+        );
+      }
+      ctx.restore();
     }
 
     export function drawLevelUpScreen() {

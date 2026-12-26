@@ -735,6 +735,11 @@ window.addEventListener("keydown", (e) => {
         }
       }
       } // fin !isMT
+      // Fase 18A · En Minas Tirith mantiene un contenedor vacío oculto para evitar que niveles.js genere Arch_bars en medio del patio
+      if (isMT) {
+        state.roomGate1Mesh = new THREE.Group();
+        state.roomGate1Mesh.visible = false;
+      }
 
       // 4. BARRERA DEL JEFE (wz = -26, centrada en x=0 en TODOS los niveles incluida Minas Tirith a y=4.5)
       const fogGateCX = 0.0;
@@ -916,17 +921,24 @@ window.addEventListener("keydown", (e) => {
         grupoEscenario.add(state.roomBossMarkerMesh);
       }
 
-      // Cierre perimetral lejano de montañas/roca (deja despejado el horizonte norte para ver Orthanc, la Ciudadela o el Ojo de Sauron)
-      for (let i = 0; i < 48; i++) {
-        const ang = (i / 48) * Math.PI * 2;
-        const rx = Math.cos(ang) * (W3 * 0.515 + (i % 3) * 3.2);
-        const rz = Math.sin(ang) * (H3 * 0.515 + ((i + 1) % 3) * 3.2);
-        if (!isMoria && rz < -78 && Math.abs(rx) < 34) continue;
-        const rad = isMoria ? (7.8 + (i % 3) * 1.6) : (5.6 + (i % 4) * 1.35);
-        const sy = isMoria ? (2.3 + (i % 3) * 0.45) : (1.1 + (i % 3) * 0.38);
-        const rockMat = i % 2 === 0 ? sceneryMat : darkCliffMat;
-        const crag = addLowPolyIco(grupoEscenario, rad, rx, rad * sy * 0.42, rz, rockMat, i * 17 + level.id, 1, 0.28, 1.15, sy, 0.95, true);
+      // Fase 18A · Siluetas lejanas oscuras difuminadas en FogExp2 (reemplaza las montañas blancas low-poly cortantes)
+      const horizonSilMat = new THREE.MeshStandardMaterial({
+        color: new THREE.Color(biomeAtmos.fog).multiplyScalar(0.65),
+        roughness: 0.97,
+        metalness: 0.02,
+        flatShading: true
+      });
+      for (let i = 0; i < 36; i++) {
+        const ang = (i / 36) * Math.PI * 2;
+        const rx = Math.cos(ang) * (W3 * 0.62 + (i % 3) * 4.5);
+        const rz = Math.sin(ang) * (H3 * 0.62 + ((i + 1) % 3) * 4.5);
+        if (!isMoria && rz < -76 && Math.abs(rx) < 40) continue;
+        const rad = isMoria ? (8.5 + (i % 3) * 1.8) : (9.0 + (i % 4) * 2.2);
+        const sy = isMoria ? (2.2 + (i % 3) * 0.45) : (1.15 + (i % 3) * 0.35);
+        const crag = addLowPolyIco(grupoEscenario, rad, rx, rad * sy * 0.36, rz, horizonSilMat, i * 17 + level.id, 1, 0.24, 1.35, sy, 1.15, true);
         crag.rotation.y = i * 0.73;
+        crag.castShadow = false;
+        crag.receiveShadow = false;
       }
 
       const structures3D = [];

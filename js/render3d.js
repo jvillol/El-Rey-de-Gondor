@@ -3,7 +3,7 @@ import { CONFIG, COMBATE_SOULS } from "./datos.js";
 import { state, aragorn, S, getCurrentRoom, getBowMaxCharge } from "./estado.js";
 import {
   to3DX, to3DZ, WATER_Y, getTerrainHeight3D, getTerrainHeight2D,
-  scene, camera, camState, ambientLight, hemiLight, dirLight, fillLight, heroLight,
+  renderer, scene, camera, camState, ambientLight, hemiLight, dirLight, fillLight, heroLight,
   skyGroup, ambCount, ambPositions, ambPhases, ambGeo, ambParticles,
   sharedWaterBumpTex, sharedFogGateTex, torchLights, campBonfire3D, aragornMesh, grupoEscenario, fxGroup
 } from "./escena.js";
@@ -58,6 +58,42 @@ function crearTexturaEstelaEspada() {
   return tex;
 }
 const SLASH_TRAIL_TEX = crearTexturaEstelaEspada();
+
+// Fase 18A · Renderizador cinematográfico (ACESFilmic, SRGB, PCFSoftShadowMap con frustum dinámico 45m) + selector Calidad Alta/Media
+export function aplicarCalidadGrafica(calidad = "high") {
+  state.graphicsQuality = calidad === "medium" ? "medium" : "high";
+  const esAlta = state.graphicsQuality === "high";
+  if (renderer) {
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    const maxPR = esAlta ? (state.activeBiomeType === "minas_tirith" ? 1.25 : 1.5) : 1.05;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxPR));
+  }
+  if (dirLight) {
+    dirLight.castShadow = true;
+    const sz = esAlta ? 2048 : 1024;
+    if (dirLight.shadow.mapSize.width !== sz) {
+      dirLight.shadow.mapSize.set(sz, sz);
+      if (dirLight.shadow.map) {
+        dirLight.shadow.map.dispose();
+        dirLight.shadow.map = null;
+      }
+    }
+    dirLight.shadow.camera.left = -24;
+    dirLight.shadow.camera.right = 24;
+    dirLight.shadow.camera.top = 24;
+    dirLight.shadow.camera.bottom = -24;
+    dirLight.shadow.camera.near = 4;
+    dirLight.shadow.camera.far = 115;
+    dirLight.shadow.bias = -0.0005;
+    dirLight.shadow.normalBias = 0.03;
+    dirLight.shadow.camera.updateProjectionMatrix();
+  }
+}
+aplicarCalidadGrafica("high");
 
 let _andurilTrailMesh = null;
 let _andurilTrailTimer = 0;
@@ -329,8 +365,11 @@ function aplicarArmaActivaAragorn(u) {
       actualizarFuegosActivos();
       // Fase 9B: actualiza estela de Andúril y chispas metálicas con gravedad
       actualizarEfectosCombate3D(dt > 0 ? dt : 0.016);
-      // Fase 16: visor de depuración de colisiones [F9]
+      // Fase 16 + 18A: visor de colisiones [F9] y ocultar cualquier reja residual en Minas Tirith
       actualizarVisorColisionesF9();
+      if (state.activeBiomeType === "minas_tirith" && state.roomGate1Mesh) {
+        state.roomGate1Mesh.visible = false;
+      }
       if (state.roomPortalMesh && state.roomPortalMesh.visible) {
         if (state.roomPortalMesh.userData && state.roomPortalMesh.userData.portalRing) {
           state.roomPortalMesh.userData.portalRing.rotation.z = state.worldTime * 2.1;
