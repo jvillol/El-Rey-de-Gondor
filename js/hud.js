@@ -126,6 +126,15 @@ import {
             ctx.fillRect(sp.x - bw / 2 - 1, sp.y - 4, bw + 2, 7);
             ctx.fillStyle = orc.staggerTimer > 0 ? "#ffd966" : "#b83227";
             ctx.fillRect(sp.x - bw / 2, sp.y - 3, bw * Math.max(0, orc.hp / orc.maxHp), 5);
+            // Fase 10B · Barra fina de postura amarilla/ámbar bajo la vida de élites y escuderos
+            const esEliteOEscudero = orc.arquetipo === "escudero" || orc.role === "troll" || orc.role === "brute" || orc.role === "mumakil" || orc.role === "black_guard";
+            if (esEliteOEscudero && orc.maxPoise > 0) {
+              const poiseDmgFrac = Math.max(0, Math.min(1, 1 - (orc.poise || 0) / orc.maxPoise));
+              ctx.fillStyle = "rgba(12, 12, 14, 0.82)";
+              ctx.fillRect(sp.x - bw / 2 - 1, sp.y + 4, bw + 2, 4);
+              ctx.fillStyle = poiseDmgFrac > 0.75 ? "#fff08a" : "#f0a829";
+              ctx.fillRect(sp.x - bw / 2, sp.y + 4.5, bw * poiseDmgFrac, 3);
+            }
           }
           if (orc.staggerTimer > 0) {
             ctx.font = "700 11px 'Segoe UI', sans-serif";
@@ -553,18 +562,18 @@ import {
         ctx.restore();
       }
 
-      // Aviso discreto de cámara con ratón y ajuste de sensibilidad
+      // Aviso discreto de cámara con ratón, sensibilidad y guía rápida de controles [H]
       if (state.gameState === "playing") {
         ctx.save();
-        ctx.fillStyle = "rgba(8, 12, 18, 0.65)";
-        ctx.fillRect(CONFIG.width - 332, CONFIG.height - 32, 318, 22);
+        ctx.fillStyle = "rgba(8, 12, 18, 0.68)";
+        ctx.fillRect(CONFIG.width - 372, CONFIG.height - 32, 358, 22);
         ctx.font = "500 11px 'Segoe UI', sans-serif";
         ctx.textAlign = "center";
         ctx.fillStyle = "#cfdbe8";
         const hint = camState.pointerLocked
-          ? `Sensibilidad ratón: ${Math.round(camState.sensitivity * 100)}% (- / +) · Esc libera`
-          : "Clic en el juego: cámara con ratón · Espacio: Saltar · C/Shift: Rodar";
-        ctx.fillText(hint, CONFIG.width - 173, CONFIG.height - 17);
+          ? `[H] Controles · Sens: ${Math.round(camState.sensitivity * 100)}% (-/+) · E: Interactuar · Esc libera`
+          : "Clic: cámara · [H] Controles · Espacio: Saltar · C: Rodar · E: Hogueras/Atajos";
+        ctx.fillText(hint, CONFIG.width - 193, CONFIG.height - 17);
         ctx.restore();
       }
 
@@ -801,6 +810,19 @@ import {
           ctx.closePath();
           ctx.fill();
         }
+
+        // Fase 10B · Barra fina de postura del Jefe (amarilla/ámbar) bajo la barra de vida para leer el Riposte
+        if (mainBoss.maxPoise > 0) {
+          const bossPoiseDmg = Math.max(0, Math.min(1, 1 - (mainBoss.poise || 0) / mainBoss.maxPoise));
+          const py = by + bh + 5;
+          ctx.fillStyle = "#17140d";
+          ctx.fillRect(bx, py, bw, 4);
+          ctx.fillStyle = bossPoiseDmg > 0.75 ? "#fff08a" : "#e6a82e";
+          ctx.fillRect(bx, py, bw * bossPoiseDmg, 4);
+          ctx.strokeStyle = "rgba(226, 207, 162, 0.35)";
+          ctx.lineWidth = 0.8;
+          ctx.strokeRect(bx, py, bw, 4);
+        }
         ctx.restore();
       } else {
         state.bossUiLastBossRef = null;
@@ -973,6 +995,47 @@ import {
         ctx.restore();
       }
 
+      // Fase 10B · Guía rápida de controles estilo Dark Souls (tecla H)
+      if (state.showControlsOverlay && state.gameState === "playing") {
+        const cw = 520, ch = 310, cx0 = CONFIG.width / 2 - cw / 2, cy0 = CONFIG.height / 2 - ch / 2;
+        ctx.save();
+        ctx.fillStyle = "rgba(7, 10, 16, 0.90)";
+        ctx.fillRect(cx0, cy0, cw, ch);
+        ctx.strokeStyle = "rgba(226, 207, 162, 0.72)";
+        ctx.lineWidth = 1.6;
+        ctx.strokeRect(cx0, cy0, cw, ch);
+        ctx.textAlign = "center";
+        ctx.font = "700 20px Georgia, 'Times New Roman', serif";
+        ctx.fillStyle = "#ffe29a";
+        ctx.fillText("GUÍA DE CONTROLES · EL REY DE GONDOR", CONFIG.width / 2, cy0 + 34);
+        const filas = [
+          ["WASD / Stick Izq",       "Moverse · Mantener Shift: Correr"],
+          ["Espacio / Botón A",      "Saltar"],
+          ["Clic Izq / X",           "Ataque ligero (Espada) · Tensar y disparar (Arco)"],
+          ["V (Espada)",             "Ataque pesado (rompe postura y escudos)"],
+          ["Clic Der / LT / LB",     "Bloquear · Justo antes del golpe: PARRY PERFECTO"],
+          ["C / Toque Shift / B",    "Esquiva rodando con i-frames (evita ataques rojos)"],
+          ["Clic Izq (cerca aturd.)", "REMATE / RIPOSTE crítico (x2.5 daño)"],
+          ["Q / Y · R · F / Tab",    "Cambiar Espada/Arco · Frasco Athelas · Fijar objetivo"],
+          ["E",                      "Interactuar: Hogueras, Cofres, Atajos y Puerta de Niebla"]
+        ];
+        ctx.textAlign = "left";
+        for (let i = 0; i < filas.length; i++) {
+          const ry = cy0 + 68 + i * 24;
+          ctx.font = "700 12.5px 'Segoe UI', sans-serif";
+          ctx.fillStyle = "#ffd966";
+          ctx.fillText(filas[i][0], cx0 + 24, ry);
+          ctx.font = "500 12.5px 'Segoe UI', sans-serif";
+          ctx.fillStyle = "#dbe4ee";
+          ctx.fillText(filas[i][1], cx0 + 195, ry);
+        }
+        ctx.textAlign = "center";
+        ctx.font = "600 11.5px 'Segoe UI', sans-serif";
+        ctx.fillStyle = "#9fb3c8";
+        ctx.fillText("Pulsa [H] para cerrar esta guía", CONFIG.width / 2, cy0 + ch - 16);
+        ctx.restore();
+      }
+
       // Pantallas de Subida de Nivel, Tienda y Fin de Partida
       if (state.gameState === "levelup") drawLevelUpScreen();
       if (state.gameState === "shop") drawShop();
@@ -1105,21 +1168,36 @@ import {
       ctx.save();
       ctx.fillStyle = "rgba(6, 9, 15, 0.88)";
       ctx.fillRect(0, 0, CONFIG.width, CONFIG.height);
+      const cy = CONFIG.height / 2 - 42;
+      if (!isWin) {
+        const bGrad = ctx.createLinearGradient(0, cy - 52, 0, cy + 44);
+        bGrad.addColorStop(0, "rgba(0,0,0,0)");
+        bGrad.addColorStop(0.5, "rgba(18, 4, 4, 0.92)");
+        bGrad.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = bGrad;
+        ctx.fillRect(0, cy - 52, CONFIG.width, 96);
+      }
       ctx.textAlign = "center";
-      ctx.font = "700 46px Georgia, 'Segoe UI', serif";
-      ctx.fillStyle = isWin ? "#ffd966" : "#e05a5a";
-      ctx.fillText(isWin ? "¡Sauron ha caído · Victoria para Gondor!" : "Has caído", CONFIG.width / 2, CONFIG.height / 2 - 42);
+      ctx.font = "700 48px Georgia, 'Segoe UI', serif";
+      ctx.fillStyle = isWin ? "#ffd966" : "#c92a2a";
+      ctx.fillText(isWin ? "¡Sauron ha caído · Victoria para Gondor!" : "H A S   C A Í D O", CONFIG.width / 2, cy);
       if (isWin) {
         ctx.font = "600 19px Georgia, 'Segoe UI', serif";
         ctx.fillStyle = "#f2e3bc";
-        ctx.fillText("La Torre Oscura se derrumba y Aragorn es coronado Rey de Gondor", CONFIG.width / 2, CONFIG.height / 2 - 6);
+        ctx.fillText("La Torre Oscura se derrumba y Aragorn es coronado Rey de Gondor", CONFIG.width / 2, cy + 36);
       }
-      ctx.font = "500 17px 'Segoe UI', sans-serif"; ctx.fillStyle = "#d8e1eb";
-      ctx.fillText(`Nivel alcanzado: ${state.currentLevelIndex + 1}/${NIVELES.length}   ·   Enemigos derrotados: ${state.orcsDefeated}`, CONFIG.width / 2, CONFIG.height / 2 + 26);
+      ctx.font = "500 16.5px 'Segoe UI', sans-serif"; ctx.fillStyle = "#d8e1eb";
+      ctx.fillText(`Nivel alcanzado: ${state.currentLevelIndex + 1}/${NIVELES.length}   ·   Enemigos derrotados: ${state.orcsDefeated}`, CONFIG.width / 2, CONFIG.height / 2 + 24);
       ctx.fillStyle = "#1b4d2e"; ctx.fillRect(restartButton.x, restartButton.y, restartButton.width, restartButton.height);
       ctx.strokeStyle = "#e2cfa2"; ctx.lineWidth = 2; ctx.strokeRect(restartButton.x, restartButton.y, restartButton.width, restartButton.height);
-      ctx.font = "600 17px 'Segoe UI', sans-serif"; ctx.fillStyle = "#f4f8ff";
-      ctx.fillText("Jugar de nuevo (R / Start)", CONFIG.width / 2, restartButton.y + 30);
+      ctx.font = "600 16px 'Segoe UI', sans-serif"; ctx.fillStyle = "#f4f8ff";
+      const hasCp = Boolean(state.checkpoint && state.checkpoint.levelIndex === state.currentLevelIndex);
+      ctx.fillText(isWin ? "Jugar de nuevo (R / Start)" : (hasCp ? "Reaparecer en Hoguera (R / Start)" : "Reintentar (R / Start)"), CONFIG.width / 2, restartButton.y + 30);
+      if (!isWin) {
+        ctx.font = "500 12px 'Segoe UI', sans-serif";
+        ctx.fillStyle = "#9fb3c8";
+        ctx.fillText("Consejo: Bloquea justo al destello dorado (Parry) · Rueda con C en avisos rojos · Remata con Clic Izq", CONFIG.width / 2, restartButton.y + 74);
+      }
       ctx.restore();
     }
 

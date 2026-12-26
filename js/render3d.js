@@ -60,6 +60,42 @@ for (let i = 0; i < METAL_SPARK_POOL_SIZE; i++) {
   metalSparksPool.push({ mesh: m, active: false, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0.32 });
 }
 
+// Fase 10B · Pool reciclado de cenizas oscuras/humo para disolución de enemigos y jefes al morir
+const ASH_POOL_SIZE = 32;
+const ASH_GEO = new THREE.DodecahedronGeometry(0.11, 0);
+const ASH_MAT_DARK = new THREE.MeshBasicMaterial({ color: 0x262426, transparent: true, opacity: 0.82, depthWrite: false });
+const ASH_MAT_EMBER = new THREE.MeshBasicMaterial({ color: 0xd96226, transparent: true, opacity: 0.88, blending: THREE.AdditiveBlending, depthWrite: false });
+const ashPool = [];
+for (let i = 0; i < ASH_POOL_SIZE; i++) {
+  const m = new THREE.Mesh(ASH_GEO, i % 4 === 0 ? ASH_MAT_EMBER : ASH_MAT_DARK);
+  m.visible = false;
+  m.renderOrder = 5;
+  fxGroup.add(m);
+  ashPool.push({ mesh: m, active: false, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0.65 });
+}
+
+export function dispararCenizasMuerte3D(x2D, y2D, count = 10, radio = 0.8) {
+  const wx = to3DX(x2D), wz = to3DZ(y2D);
+  const wy = obtenerAlturaSuelo2D(x2D, y2D, 0) + 0.55;
+  let spawned = 0;
+  for (let i = 0; i < ashPool.length && spawned < count; i++) {
+    const a = ashPool[i];
+    if (a.active) continue;
+    a.active = true;
+    const ang = Math.random() * Math.PI * 2;
+    const r = Math.random() * radio;
+    a.vx = Math.cos(ang) * (0.4 + Math.random() * 1.1);
+    a.vy = 1.2 + Math.random() * 2.2;
+    a.vz = Math.sin(ang) * (0.4 + Math.random() * 1.1);
+    a.maxLife = 0.55 + Math.random() * 0.35;
+    a.life = a.maxLife;
+    a.mesh.position.set(wx + Math.cos(ang) * r, wy + Math.random() * 1.1, wz + Math.sin(ang) * r);
+    a.mesh.scale.setScalar(0.8 + Math.random() * 0.9);
+    a.mesh.visible = true;
+    spawned++;
+  }
+}
+
 export function dispararChispasMetalicas3D(x2D, y2D, count = 12) {
   const wx = to3DX(x2D), wz = to3DZ(y2D);
   const wy = obtenerAlturaSuelo2D(x2D, y2D, 0) + 1.35;
@@ -107,6 +143,22 @@ function actualizarEfectosCombate3D(dt) {
     sp.mesh.position.set(nx, ny, nz);
     const ratio = sp.life / sp.maxLife;
     sp.mesh.scale.set(ratio, ratio, 0.5 + ratio * 0.8);
+  }
+  for (let i = 0; i < ashPool.length; i++) {
+    const a = ashPool[i];
+    if (!a.active) continue;
+    a.life -= dt;
+    if (a.life <= 0) {
+      a.active = false;
+      a.mesh.visible = false;
+      continue;
+    }
+    a.mesh.position.x += a.vx * dt;
+    a.mesh.position.y += a.vy * dt;
+    a.mesh.position.z += a.vz * dt;
+    a.mesh.rotation.y += dt * 2.4;
+    const sc = Math.max(0.05, (a.life / a.maxLife) * 1.15);
+    a.mesh.scale.setScalar(sc);
   }
 }
 
@@ -194,16 +246,54 @@ function aplicarArmaActivaAragorn(u) {
         if (bmu.outerRune) bmu.outerRune.rotation.z = state.worldTime * 0.35;
         if (bmu.innerRune) bmu.innerRune.rotation.z = -state.worldTime * 0.65;
       }
+      // Fase 10B · Partículas ambientales vivas por bioma con el único THREE.Points reciclado (ambParticles)
+      const biomaAct = state.activeBiomeType || "moria";
+      if (ambParticles && ambParticles.material) {
+        const ambPreset = {
+          moria:        { col: 0xd4a872, size: 0.24, op: 0.62 },
+          isengard:     { col: 0xff8c38, size: 0.28, op: 0.68 },
+          minas_tirith: { col: 0xffe6a3, size: 0.22, op: 0.58 },
+          helm:         { col: 0xb8d4f2, size: 0.20, op: 0.66 },
+          mordor:       { col: 0xff5a1a, size: 0.34, op: 0.78 }
+        }[biomaAct] || { col: 0xffe6a3, size: 0.22, op: 0.6 };
+        ambParticles.material.color.setHex(ambPreset.col);
+        ambParticles.material.size = ambPreset.size;
+        ambParticles.material.opacity = ambPreset.op;
+      }
       const posAttr = ambGeo.attributes.position;
       for (let i = 0; i < ambCount; i++) {
         const ph = ambPhases[i];
-        let px = posAttr.getX(i) + Math.sin(state.worldTime * 0.7 + ph) * dt * 0.38 + dt * 0.16;
-        let py = posAttr.getY(i) + (0.18 + Math.sin(state.worldTime * 1.1 + ph * 1.7) * 0.22) * dt;
-        let pz = posAttr.getZ(i) + Math.cos(state.worldTime * 0.6 + ph * 1.3) * dt * 0.34;
+        let px = posAttr.getX(i), py = posAttr.getY(i), pz = posAttr.getZ(i);
+        if (biomaAct === "helm") {
+          // Lluvia diagonal oscura/plateada cayendo en ángulo
+          px -= dt * 3.8;
+          py -= dt * 15.5;
+          pz += dt * 1.4;
+        } else if (biomaAct === "mordor") {
+          // Ceniza volcánica densa y chispas anaranjadas subiendo desde el suelo
+          px += Math.sin(state.worldTime * 1.4 + ph) * dt * 0.85;
+          py += (1.85 + Math.sin(ph) * 0.65) * dt;
+          pz += Math.cos(state.worldTime * 1.2 + ph) * dt * 0.75;
+        } else if (biomaAct === "isengard") {
+          // Ceniza oscura y chispas ascendentes de forja
+          px += Math.sin(state.worldTime * 0.9 + ph) * dt * 0.55 + dt * 0.28;
+          py += (1.05 + Math.cos(ph) * 0.35) * dt;
+          pz += Math.cos(state.worldTime * 0.8 + ph) * dt * 0.45;
+        } else if (biomaAct === "minas_tirith") {
+          // Motas doradas suaves y polvo de piedra flotando en la luz
+          px += Math.sin(state.worldTime * 0.55 + ph) * dt * 0.32;
+          py += Math.sin(state.worldTime * 0.75 + ph * 1.4) * dt * 0.24;
+          pz += Math.cos(state.worldTime * 0.50 + ph) * dt * 0.30;
+        } else {
+          // Moria: polvo mineral y brasas lejanas en suspensión
+          px += Math.sin(state.worldTime * 0.65 + ph) * dt * 0.34;
+          py += (0.38 + Math.sin(state.worldTime * 1.1 + ph) * 0.22) * dt;
+          pz += Math.cos(state.worldTime * 0.6 + ph * 1.3) * dt * 0.32;
+        }
         if (px > 29) px = -29;
         if (px < -29) px = 29;
-        if (py > 14) py = 0.5;
-        if (py < 0.35) py = 13.5;
+        if (py > 14) py = 0.45;
+        if (py < 0.35) py = 13.6;
         if (pz > 29) pz = -29;
         if (pz < -29) pz = 29;
         posAttr.setXYZ(i, px, py, pz);
@@ -215,6 +305,29 @@ function aplicarArmaActivaAragorn(u) {
       sharedWaterBumpTex.offset.y = (sharedWaterBumpTex.offset.y + dt * 0.015) % 1;
 
       const ax = to3DX(aragorn.x), az = to3DZ(aragorn.y);
+      // Fase 10B · Contraste atmosférico suave (lerp) al entrar en pasadizos techados vs. plazas abiertas
+      const curRoomAtmos = getCurrentRoom();
+      let enPasadizoTechado = false;
+      if (curRoomAtmos && curRoomAtmos.corridorZones) {
+        for (let ci = 0; ci < curRoomAtmos.corridorZones.length; ci++) {
+          const cz = curRoomAtmos.corridorZones[ci];
+          if (ax >= cz.minX && ax <= cz.maxX && az >= cz.minZ && az <= cz.maxZ) {
+            enPasadizoTechado = true;
+            break;
+          }
+        }
+      }
+      const atmosLerp = Math.min(1, dt * 3.2);
+      const baseFogD = state.currentBiomeBaseFogDens || 0.0065;
+      const baseAmbI = state.currentBiomeBaseAmbInt || 0.70;
+      const baseHemiI = state.currentBiomeBaseHemiInt || 1.25;
+      if (scene.fog && scene.fog.isFogExp2) {
+        scene.fog.density += ((enPasadizoTechado ? baseFogD * 1.48 : baseFogD) - scene.fog.density) * atmosLerp;
+      }
+      if (!(biomaAct === "helm" && state.stormFlashIntensity > 0)) {
+        ambientLight.intensity += ((enPasadizoTechado ? baseAmbI * 0.72 : baseAmbI) - ambientLight.intensity) * atmosLerp;
+        hemiLight.intensity += ((enPasadizoTechado ? baseHemiI * 0.76 : baseHemiI) - hemiLight.intensity) * atmosLerp;
+      }
       const camBackX = -Math.sin(camState.yaw) * 2.4;
       const camBackZ = Math.cos(camState.yaw) * 2.4;
       heroLight.position.set(ax + camBackX, 3.0 + aragorn.z, az + camBackZ);
@@ -521,10 +634,10 @@ function aplicarArmaActivaAragorn(u) {
               const pulse = 1 + Math.sin(state.worldTime * 26) * 0.28;
               ou.telegraphBeacon.scale.set(pulse, pulse, pulse);
               if (ou.haloRing) ou.haloRing.rotation.z = state.worldTime * 7.5;
-              const colHex = orc.bossState === "phase_transition"
-                ? 0xff2a00
-                : (orc.bossAttackType === "heavy_slash" ? (orc.phaseTwoActive ? 0xff4d1a : 0xffe066) : (orc.bossAttackType === "jump_shockwave" ? 0xff3b1a : 0xff9500));
-              if (ou.coreOrb) ou.coreOrb.material.color.setHex(0xffffff);
+              // Fase 10B · Código de color: dorado/blanco en golpes parryables (heavy_slash/rush_charge) y rojo intenso en imbloqueables (AoE/especiales)
+              const esImbloqueable = orc.bossState === "phase_transition" || orc.bossAttackType === "jump_shockwave" || orc.bossAttackType === "lore_special";
+              const colHex = esImbloqueable ? 0xff1e1e : 0xffe066;
+              if (ou.coreOrb) ou.coreOrb.material.color.setHex(esImbloqueable ? 0xff5a40 : 0xffffff);
               if (ou.haloRing) ou.haloRing.material.color.setHex(colHex);
               if (ou.telegraphLight) {
                 ou.telegraphLight.color.setHex(colHex);

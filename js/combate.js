@@ -28,8 +28,8 @@ import { actualizarVisualPuertaSala3 } from "./biomas.js";
 import { spawnSala2Enemies, setCompanion, advanceToNextLevel, enterRoom, revivirEnemigosMenoresNivel } from "./niveles.js";
 import { isSprintHeld, getFreeAimAngle, getCameraMoveInput, computeBowAim3D } from "./controles.js";
 import { resolverColisionesSolidasConProps, obtenerAlturaSuelo2D, desactivarColisionAtajo } from "./colisiones.js";
-import { activarZoomRemate } from "./camara.js";
-import { activarEstelaAnduril, dispararChispasMetalicas3D } from "./render3d.js";
+import { activarZoomRemate, rebloquearPunteroCamara } from "./camara.js";
+import { activarEstelaAnduril, dispararChispasMetalicas3D, dispararCenizasMuerte3D } from "./render3d.js";
 import {
   updateCompanion, updateOrcs, terminarAccionArquetipo, emitirDialogoCompanero,
   pickNextBossAttack, startBossTelegraphedAttack, updateEldenBossAI
@@ -166,17 +166,37 @@ export function intentarInteractuarAtajo(room = getCurrentRoom()) {
   return false;
 }
 
-// Captura tecla E antes que controles.js únicamente para hogueras (riesgo/recompensa) y atajos
+// Captura tecla E (hogueras/atajos), H (guía de controles) y R en gameover (rebloqueo limpio de cámara)
 if (typeof window !== "undefined" && !window.__reyGondorFase9DListener) {
   window.__reyGondorFase9DListener = true;
   window.addEventListener("keydown", (e) => {
-    if (e.code !== "KeyE" || e.repeat || state.gameState !== "playing") return;
+    if (e.repeat) return;
+    if (e.code === "KeyH" && state.gameState === "playing") {
+      state.showControlsOverlay = !state.showControlsOverlay;
+      return;
+    }
+    if (e.code === "KeyR" && state.gameState === "gameover") {
+      state.bannerTimer = 0;
+      state.zoneBannerTimer = 0;
+      state.bonfireBannerTimer = 0;
+      state.victoryBannerTimer = 0;
+      rebloquearPunteroCamara();
+      return;
+    }
+    if (e.code !== "KeyE" || state.gameState !== "playing") return;
     const room = getCurrentRoom();
     if (!room) return;
     if (intentarInteractuarAtajo(room) || descansarEnHoguera(room)) {
       e.stopImmediatePropagation();
     }
   }, true);
+  window.addEventListener("click", () => {
+    if (state.gameState === "gameover") {
+      setTimeout(() => {
+        if (state.gameState === "playing") rebloquearPunteroCamara();
+      }, 0);
+    }
+  });
 }
 
     export function grantXp(amount) {
@@ -304,15 +324,15 @@ if (typeof window !== "undefined" && !window.__reyGondorFase9DListener) {
         const room = getCurrentRoom();
         if (state.lockedTarget === orc) state.lockedTarget = null;
         if (orc.mesh) {
-          // Enemigos normales: animación de muerte (Morir_Orco.fbx), cuerpo en el suelo ~3.5 s y luego se libera.
-          // Jefes, Olífantes (modelo estático) o modelos sin esqueleto: desaparecen como antes.
+          // Fase 10B · Muerte en cenizas/humo: enemigos animados caen y se disuelven en cenizas; jefes/estáticos se hunden suavemente en ~0.6s soltando cenizas
+          dispararCenizasMuerte3D(orc.x, orc.y, orc.isBoss ? 24 : 10, orc.isBoss ? 1.55 : 0.75);
           const giMuerte = orc.mesh.userData && orc.mesh.userData.glbInst;
           const muerte = (!orc.isBoss && orc.role !== "mumakil" && giMuerte && giMuerte.mixer) ? iniciarMuerteEnemigo(giMuerte) : null;
           if (muerte) {
             orc.mesh.rotation.x = 0;
-            corpses.push({ mesh: orc.mesh, gi: giMuerte, action: muerte.action, duracion: muerte.duracion, pausado: false, descanso: 3.5 });
+            corpses.push({ mesh: orc.mesh, gi: giMuerte, action: muerte.action, duracion: muerte.duracion, pausado: false, descanso: 3.5, x: orc.x, y: orc.y });
           } else {
-            entityGroup.remove(orc.mesh);
+            corpses.push({ mesh: orc.mesh, gi: giMuerte, dissolveOnly: true, pausado: true, descanso: 0.65, maxDescanso: 0.65, x: orc.x, y: orc.y, isBoss: orc.isBoss });
           }
         }
         const rangoXp = obtenerRangoPerfecto(state.perfectMeter || 0);
@@ -528,6 +548,11 @@ if (typeof window !== "undefined" && !window.__reyGondorFase9DListener) {
       addFloatingText(aragorn.x, aragorn.y, `-${finalDmg}`, "#ff6b6b", 14);
       if (aragorn.hp <= 0) {
         state.gameState = "gameover";
+        state.showControlsOverlay = false;
+        state.bannerTimer = 0;
+        state.zoneBannerTimer = 0;
+        state.bonfireBannerTimer = 0;
+        state.victoryBannerTimer = 0;
         aragorn.isBlocking = false;
         aragorn.isChargingBow = false;
         aragorn.bowCharge = 0;
@@ -940,10 +965,27 @@ if (typeof window !== "undefined" && !window.__reyGondorFase9DListener) {
       enemyArrows.push({ x, y, vx, vy, damage, style, mesh: createProjectileMesh(col, style === "fire" ? 0.9 : 1.2) });
     }
 
-    // Cadáveres: reproduce la caída una vez, congela el AnimationMixer al terminar, deja el cuerpo ~3.5 s y lo libera (FPS altos)
+    // Cadáveres: reproduce la caída una vez, congela el AnimationMixer y se desvanece suavemente en ~0.6s soltando cenizas oscuras (pool reciclado)
     export function updateCorpses(dt) {
       for (let i = corpses.length - 1; i >= 0; i--) {
         const c = corpses[i];
+        if (c.dissolveOnly) {
+          c.descanso -= dt;
+          const ratio = Math.max(0.05, c.descanso / (c.maxDescanso || 0.65));
+          c.mesh.position.y -= dt * (c.isBoss ? 2.4 : 1.7);
+          c.mesh.scale.multiplyScalar(Math.max(0.85, 1 - dt * 0.45));
+          if (!c._ashMid && ratio < 0.55) {
+            c._ashMid = true;
+            dispararCenizasMuerte3D(c.x, c.y, c.isBoss ? 16 : 8, c.isBoss ? 1.4 : 0.7);
+          }
+          if (c.descanso <= 0) {
+            entityGroup.remove(c.mesh);
+            if (c.gi) liberarInstanciaAnimada(c.gi);
+            disposeObjeto3D(c.mesh);
+            corpses.splice(i, 1);
+          }
+          continue;
+        }
         if (!c.pausado) {
           c.gi.mixer.update(dt);
           if (c.action.time >= c.duracion - 0.03) {
@@ -953,7 +995,13 @@ if (typeof window !== "undefined" && !window.__reyGondorFase9DListener) {
           continue;
         }
         c.descanso -= dt;
-        if (c.descanso < 0.8) c.mesh.position.y -= dt * 1.3; // se hunde suavemente en el suelo antes de desaparecer
+        if (c.descanso < 0.65) {
+          c.mesh.position.y -= dt * 1.45;
+          if (!c._ashEnd) {
+            c._ashEnd = true;
+            if (c.x !== undefined) dispararCenizasMuerte3D(c.x, c.y, 7, 0.65);
+          }
+        }
         if (c.descanso <= 0) {
           entityGroup.remove(c.mesh);
           liberarInstanciaAnimada(c.gi);

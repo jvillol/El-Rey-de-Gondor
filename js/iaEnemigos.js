@@ -219,19 +219,21 @@ export function startBossTelegraphedAttack(orc, target, atkType) {
   const by = Math.max(WATER_Y + 0.06, orc.z || getTerrainHeight2D(orc.x, orc.y)) + 0.08;
 
   if (atkType === "lore_special") {
-    // Ataque especial de Fase 2 propio del lore de cada Jefe (carga visual intensa y legible)
+    // Ataque especial imbloqueable de Fase 2: aviso rojo intenso (rodar con i-frames)
     orc.bossTimer = 0.72;
     orc.bossMaxTimer = 0.72;
-    const auraCol = orc.role === "orthanc_specter" ? 0x40c097 : (orc.role === "witch_king" ? 0x9b5de5 : 0xff4518);
-    spawnWaterOrAirRing(orc.x, orc.y, by, auraCol, 3.2);
-    spawnParticles(orc.x, orc.y, 14, ["#ffd966", "#ff5a26", "#ffffff"]);
+    spawnWaterOrAirRing(orc.x, orc.y, by, 0xff1e1e, 3.3);
+    spawnParticles(orc.x, orc.y, 16, ["#ff2211", "#ff6b35", "#ffffff"]);
   } else if (atkType === "heavy_slash") {
+    // Tajo pesado parryable: destello dorado/blanco
     orc.bossTimer = orc.phaseTwoActive ? 0.68 : 0.80;
     orc.bossMaxTimer = orc.bossTimer;
-    spawnWaterOrAirRing(orc.x, orc.y, by, 0xffd166, 2.0);
+    spawnWaterOrAirRing(orc.x, orc.y, by, 0xffe066, 2.1);
   } else if (atkType === "jump_shockwave") {
+    // Salto + onda expansiva imbloqueable: aviso rojo intenso
     orc.bossTimer = 0.42;
     orc.bossMaxTimer = 0.42;
+    spawnWaterOrAirRing(orc.x, orc.y, by, 0xff2211, 2.5);
     orc.jumpStartX = orc.x;
     orc.jumpStartY = orc.y;
     const maxLeap = 240;

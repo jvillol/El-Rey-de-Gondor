@@ -461,8 +461,10 @@ export function aplicarAtmosferaEpicaNivel(bioma) {
   ambientLight.intensity = p.aInt;
   fillLight.color.setHex(p.fCol);
   fillLight.intensity = p.fInt;
-  // Sincroniza los valores base para que los relámpagos de Helm no bajen la iluminación
+  // Sincroniza los valores base para relámpagos de Helm y contraste pasadizo/plaza (Fase 10B)
   state.currentBiomeBaseDirInt = p.dInt;
   state.currentBiomeBaseAmbInt = p.aInt;
+  state.currentBiomeBaseHemiInt = p.hInt;
   state.currentBiomeBaseFogHex = p.fog;
+  state.currentBiomeBaseFogDens = p.dens;
 }
