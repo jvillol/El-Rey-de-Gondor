@@ -173,7 +173,7 @@ function cargarMapaPBR(url, rx, ry, esColor) {
   return tex;
 }
 
-// Fase 11B · Textura procedural de barro apisonado, grava oscura y losas industriales irregulares para el suelo de Isengard
+// Fase 11B + 14B · Textura procedural continua de barro apisonado, tierra húmeda y grava fina para Isengard (0 manchas ovaladas repetitivas)
 let _isengardMudTexCache = null;
 function obtenerTexturasSueloIsengard(rx, ry) {
   if (!_isengardMudTexCache) {
@@ -181,29 +181,26 @@ function obtenerTexturasSueloIsengard(rx, ry) {
     const cCol = document.createElement("canvas");
     cCol.width = size; cCol.height = size;
     const g = cCol.getContext("2d");
-    // Base barro oscuro apisonado
-    g.fillStyle = "#362f29";
+    // Base continua de tierra húmeda y barro oscuro apisonado
+    g.fillStyle = "#3a332c";
     g.fillRect(0, 0, size, size);
 
-    // Losas industriales irregulares sutiles (sin manchas redondeadas repetitivas)
-    let seed = 1337;
+    let seed = 4099;
     const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
-    for (let i = 0; i < 42; i++) {
+    // Variación tonal suave de humedad sin manchas oscuras redondeadas ni bloques repetitivos
+    for (let i = 0; i < 160; i++) {
       const x = rnd() * size, y = rnd() * size;
-      const w = 34 + rnd() * 68, h = 24 + rnd() * 52;
-      const shade = Math.floor(42 + rnd() * 24);
-      g.fillStyle = `rgba(${shade + 6}, ${shade + 2}, ${shade - 2}, 0.28)`;
+      const w = 18 + rnd() * 54, h = 6 + rnd() * 18;
+      const v = Math.floor(46 + rnd() * 20);
+      g.fillStyle = `rgba(${v + 6}, ${v + 2}, ${v - 3}, 0.14)`;
       g.fillRect(x, y, w, h);
-      g.strokeStyle = "rgba(18, 15, 13, 0.32)";
-      g.lineWidth = 1.2;
-      g.strokeRect(x, y, w, h);
     }
-    // Grano fino de grava oscura y ceniza industrial (sin patrón repetitivo evidente)
-    for (let i = 0; i < 6500; i++) {
+    // Grano fino denso de piedra triturada, ceniza y grava oscura
+    for (let i = 0; i < 11000; i++) {
       const x = rnd() * size, y = rnd() * size;
-      const r = 0.7 + rnd() * 1.9;
-      const v = Math.floor(26 + rnd() * 44);
-      g.fillStyle = `rgba(${v + 4}, ${v}, ${v - 3}, ${0.22 + rnd() * 0.35})`;
+      const r = 0.6 + rnd() * 1.6;
+      const v = Math.floor(34 + rnd() * 46);
+      g.fillStyle = `rgba(${v + 5}, ${v + 1}, ${v - 3}, ${0.18 + rnd() * 0.28})`;
       g.fillRect(x, y, r, r);
     }
 
@@ -212,27 +209,63 @@ function obtenerTexturasSueloIsengard(rx, ry) {
     const gb = cBump.getContext("2d");
     gb.fillStyle = "#808080";
     gb.fillRect(0, 0, size, size);
-    for (let i = 0; i < 5200; i++) {
+    for (let i = 0; i < 8500; i++) {
       const x = rnd() * size, y = rnd() * size;
-      const v = Math.floor(60 + rnd() * 140);
+      const v = Math.floor(72 + rnd() * 116);
       gb.fillStyle = `rgb(${v},${v},${v})`;
-      gb.fillRect(x, y, 1 + rnd() * 2.2, 1 + rnd() * 2.2);
+      gb.fillRect(x, y, 1 + rnd() * 1.8, 1 + rnd() * 1.8);
     }
     _isengardMudTexCache = { cCol, cBump };
   }
+  const repX = Math.max(4, Math.min(10, Math.round(rx * 0.35)));
+  const repY = Math.max(4, Math.min(10, Math.round(ry * 0.35)));
   const map = new THREE.CanvasTexture(_isengardMudTexCache.cCol);
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(rx, ry);
+  map.repeat.set(repX, repY);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
   map.userData = { sharedAsset: true };
 
   const bumpMap = new THREE.CanvasTexture(_isengardMudTexCache.cBump);
   bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
-  bumpMap.repeat.set(rx, ry);
+  bumpMap.repeat.set(repX, repY);
   bumpMap.colorSpace = THREE.NoColorSpace;
   bumpMap.userData = { sharedAsset: true };
   return { map, bumpMap };
+}
+
+// Fase 14B · Textura procedural de niebla/humo translúcido estilo Dark Souls para la Puerta de Niebla
+let _dsFogTexCache = null;
+export function crearTexturaNieblaDarkSouls() {
+  if (_dsFogTexCache) return _dsFogTexCache;
+  const size = 256;
+  const c = document.createElement("canvas");
+  c.width = size; c.height = size;
+  const g = c.getContext("2d");
+  g.clearRect(0, 0, size, size);
+
+  let seed = 8191;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  // Capas suaves de bruma gris-plateada con matiz marfil muy sutil (sin amarillo chillón)
+  for (let i = 0; i < 75; i++) {
+    const cx = rnd() * size, cy = rnd() * size;
+    const rad = 28 + rnd() * 58;
+    const grad = g.createRadialGradient(cx, cy, 2, cx, cy, rad);
+    const warm = i % 4 === 0;
+    grad.addColorStop(0.0, warm ? "rgba(232, 224, 206, 0.22)" : "rgba(210, 218, 228, 0.24)");
+    grad.addColorStop(0.55, "rgba(182, 190, 202, 0.10)");
+    grad.addColorStop(1.0, "rgba(160, 168, 180, 0.0)");
+    g.fillStyle = grad;
+    g.beginPath();
+    g.arc(cx, cy, rad, 0, Math.PI * 2);
+    g.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.userData = { sharedAsset: true };
+  _dsFogTexCache = tex;
+  return tex;
 }
 
 export function obtenerMaterialPBRBioma(bioma, tipo = "suelo", repOverride = null, usarVertexColors = null) {
@@ -513,14 +546,14 @@ export function aplicarMaterialesPBRAlEscenario(bioma, grupoEsc) {
       const pw = (gp.width || 0) * Math.abs(n.scale.x || 1);
       const ph = (gp.height || 0) * Math.abs(n.scale.y || 1);
       const pd = (gp.depth || 0) * Math.abs(n.scale.z || 1);
-      if (Math.max(pw, pd) >= 0.25 && ph >= 0.08) {
+      if (Math.max(pw, pd) >= 0.18 && ph >= 0.06) {
         const spanHoriz = Math.max(pw, pd);
-        const repU = Math.max(1, Math.round(spanHoriz / 3.2));
+        const repU = Math.max(1, Math.round(spanHoriz / 3.0));
         const repV = Math.max(1, Math.round(Math.max(ph, Math.min(pw, pd), 1.0) / 3.0));
+        const esSueloOEscalon = ph < 2.4 && !n.userData.esTechoPasadizo;
         // Subdivide y aplica relieve orgánico + variación tonal segura (solo si la geometría tiene atributo color válido)
-        if (!n.userData._relieveAplicado && spanHoriz >= 1.6) {
+        if (!n.userData._relieveAplicado && !n.userData.sinRelieveOrganico && spanHoriz >= 1.6) {
           n.userData._relieveAplicado = true;
-          const esSueloOEscalon = ph < 2.4 && !n.userData.esTechoPasadizo;
           const sx = Math.max(2, Math.min(6, Math.round(pw / 2.0)));
           const sy = Math.max(1, Math.min(6, Math.round(ph / 2.0)));
           const sz = Math.max(2, Math.min(6, Math.round(pd / 2.0)));
@@ -529,10 +562,10 @@ export function aplicarMaterialesPBRAlEscenario(bioma, grupoEsc) {
           if (oldGeo && !oldGeo.userData?.sharedAsset) oldGeo.dispose();
           const amp = esSueloOEscalon ? 0.04 : (n.userData.esPasadizo ? 0.12 : (bioma === "minas_tirith" ? 0.14 : 0.20));
           aplicarRelieveOrganicoMalla(n, amp, 0.56, esSueloOEscalon ? "suelo" : "muro", true);
-          n.material = obtenerMaterialPBRBioma(bioma, "muros", [repU, repV], Boolean(n.geometry.attributes.color));
-        } else {
-          n.material = obtenerMaterialPBRBioma(bioma, "muros", [repU, repV], Boolean(n.geometry.attributes.color));
         }
+        // Fase 14B · Rampas y pasarelas reciben material PBR mate oscuro (sin brillo quemado en Isengard/Mordor)
+        const tipoPBR = esSueloOEscalon && (bioma === "isengard" || bioma === "mordor") ? "gravilla" : "muros";
+        n.material = obtenerMaterialPBRBioma(bioma, tipoPBR, [repU, repV], Boolean(n.geometry.attributes.color));
       }
     }
   });

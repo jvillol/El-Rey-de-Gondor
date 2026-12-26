@@ -272,9 +272,20 @@ function aplicarArmaActivaAragorn(u) {
           state.roomPortalMesh.rotation.y = state.worldTime * 1.8;
         }
       }
-      // Animación de neblina dorada en la Puerta de Niebla, pulso del Punto de Gracia y runas en el suelo de la Arena del Jefe
+      // Animación de bruma viva en la Puerta de Niebla translúcida estilo Dark Souls
       sharedFogGateTex.offset.x = (sharedFogGateTex.offset.x + dt * 0.09) % 1;
       sharedFogGateTex.offset.y = (sharedFogGateTex.offset.y + dt * 0.045) % 1;
+      if (state.roomFogGateMesh && state.roomFogGateMesh.userData) {
+        const fgu = state.roomFogGateMesh.userData;
+        if (fgu.fogMatFront && fgu.fogMatFront.map) {
+          fgu.fogMatFront.map.offset.y = (fgu.fogMatFront.map.offset.y + dt * 0.075) % 1;
+          fgu.fogMatFront.map.offset.x = (fgu.fogMatFront.map.offset.x + dt * 0.032) % 1;
+        }
+        if (fgu.fogMatGlow && fgu.fogMatGlow.map) {
+          fgu.fogMatGlow.map.offset.y = (fgu.fogMatGlow.map.offset.y - dt * 0.055 + 1) % 1;
+          fgu.fogMatGlow.map.offset.x = (fgu.fogMatGlow.map.offset.x - dt * 0.025 + 1) % 1;
+        }
+      }
       if (state.roomShrineMesh && state.roomShrineMesh.userData) {
         if (state.roomShrineMesh.userData.water) {
           state.roomShrineMesh.userData.water.rotation.y = state.worldTime * 1.4;
@@ -771,11 +782,12 @@ function aplicarArmaActivaAragorn(u) {
               orc.bossState === "phase_transition"
             );
             if (flashActive) {
-              const flashHex = orc.phaseTwoActive || orc.bossState === "phase_transition" ? 0xff4518 : 0x70cbff;
-              const pulse = 1.35 + Math.sin(state.worldTime * 34) * 0.55;
+              // Fase 14B · Tinte emisivo sutil (<= 0.35) que conserva la silueta y texturas del modelo en Fase 2
+              const flashHex = orc.phaseTwoActive || orc.bossState === "phase_transition" ? 0xd9481e : 0x6bb8e8;
+              const pulse = 0.24 + Math.sin(state.worldTime * 22) * 0.09;
               for (const entry of ou._mtTelegraphMats) {
                 entry.mat.emissive.setHex(flashHex);
-                entry.mat.emissiveIntensity = pulse;
+                entry.mat.emissiveIntensity = Math.min(0.35, pulse);
               }
               ou._mtTelegraphWasActive = true;
             } else if (ou._mtTelegraphWasActive) {

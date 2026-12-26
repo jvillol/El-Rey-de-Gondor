@@ -971,9 +971,12 @@ import {
         ctx.restore();
       }
 
-      if (state.bannerTimer > 0) {
+      // Fase 14B · Canal único de avisos temporales (sin solaparse con victoria/hoguera/zona y tope estricto de 2.5s)
+      if (state.bannerTimer > 2.5) state.bannerTimer = 2.5;
+      const hayBannerPrioritario = (state.victoryBannerTimer > 0) || (state.bonfireBannerTimer > 0) || (state.zoneBannerTimer > 0);
+      if (state.bannerTimer > 0 && !hayBannerPrioritario) {
         ctx.save();
-        ctx.globalAlpha = Math.min(1, state.bannerTimer);
+        ctx.globalAlpha = Math.min(1, state.bannerTimer * 1.4);
         // Si la barra inferior del Jefe está visible, coloca el aviso arriba bajo la brújula para no taparla nunca
         const toastY = bosses.length > 0 ? 52 : CONFIG.height - 82;
         ctx.fillStyle = "rgba(8, 12, 20, 0.84)";

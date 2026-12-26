@@ -20,6 +20,7 @@ import {
   sharedLavaFloorTex, sharedLavaBumpTex, addBiomePointLight
 } from "./escena.js";
 import { crearLlamaYChispas3D } from "./render3d.js";
+import { crearTexturaNieblaDarkSouls } from "./materialesPBR.js";
 
 let modeloArbolBase = null;
 let roomTreesGroup = null;
@@ -104,16 +105,17 @@ window.addEventListener("keydown", (e) => {
       const lockedInside = Boolean(room && room.fogGateLocked);
       if (u.portcullis) u.portcullis.visible = !unlocked;
       if (u.fogMatFront) {
-        u.fogMatFront.color.setHex(unlocked ? 0xffe285 : 0x2a1f28);
-        u.fogMatFront.opacity = lockedInside ? 0.62 : (unlocked ? 0.48 : 0.34);
+        // Fase 14B · Bruma translúcida gris-plateada con matiz marfil sutil (sin amarillo opaco)
+        u.fogMatFront.color.setHex(unlocked ? 0xd2d6dc : 0x525760);
+        u.fogMatFront.opacity = lockedInside ? 0.62 : (unlocked ? 0.56 : 0.36);
       }
       if (u.fogMatGlow) {
-        u.fogMatGlow.color.setHex(unlocked ? 0xffc94d : 0x5c3038);
-        u.fogMatGlow.opacity = lockedInside ? 0.32 : (unlocked ? 0.26 : 0.16);
+        u.fogMatGlow.color.setHex(unlocked ? 0xdfd3b8 : 0x454952);
+        u.fogMatGlow.opacity = lockedInside ? 0.28 : (unlocked ? 0.24 : 0.14);
       }
       if (u.sillMat) {
-        u.sillMat.color.setHex(unlocked ? 0xffe07d : 0x3b2226);
-        u.sillMat.emissive.setHex(unlocked ? 0xffbe3b : 0x6b1d1c);
+        u.sillMat.color.setHex(unlocked ? 0x9e9580 : 0x2d3036);
+        u.sillMat.emissive.setHex(unlocked ? 0x8a7240 : 0x262930);
       }
       if (u.fogLight) {
         u.fogLight.color.setHex(unlocked ? 0xffd466 : 0xff3824);
@@ -494,8 +496,8 @@ window.addEventListener("keydown", (e) => {
         return Math.sin(z * 0.05) * 2.4 * pinch1 * pinch2;
       };
 
-      // Calzada central conectando Sala 1 -> Sala 2 -> Sala 3
-      if (bioma === "isengard" || bioma === "minas_tirith" || bioma === "helm") {
+      // Calzada central conectando Sala 1 -> Sala 2 -> Sala 3 (en Isengard se omite el overlay de tierra con manchas ovaladas; usa el suelo PBR continuo)
+      if (bioma === "minas_tirith" || bioma === "helm") {
         const roadLen = 142;
         const roadGeo = new THREE.PlaneGeometry(6.2, roadLen, 16, 160);
         roadGeo.rotateX(-Math.PI / 2);
@@ -757,20 +759,22 @@ window.addEventListener("keydown", (e) => {
         const portcullis = buildPortcullisGrate(7.6, pH - 0.3);
         state.roomFogGateMesh.add(portcullis);
 
+        const dsFogTex1 = crearTexturaNieblaDarkSouls();
+        const dsFogTex2 = dsFogTex1.clone();
+        dsFogTex2.needsUpdate = true;
         const fogMatFront = new THREE.MeshBasicMaterial({
-          color: 0x2a1f28,
-          map: sharedFogGateTex,
+          color: 0xd2d6dc,
+          map: dsFogTex1,
           transparent: true,
-          opacity: 0.34,
+          opacity: 0.56,
           side: THREE.DoubleSide,
           depthWrite: false
         });
         const fogMatGlow = new THREE.MeshBasicMaterial({
-          color: 0x5c3038,
-          map: sharedFogGateTex,
+          color: 0xdfd3b8,
+          map: dsFogTex2,
           transparent: true,
-          opacity: 0.16,
-          blending: THREE.AdditiveBlending,
+          opacity: 0.24,
           side: THREE.DoubleSide,
           depthWrite: false
         });

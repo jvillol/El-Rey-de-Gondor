@@ -1102,6 +1102,7 @@ export function updateOrcs(dt) {
       const fgh = state.activeBiomeType === "minas_tirith" ? 4.5 : Math.max(WATER_Y, getTerrainHeight3D(0, -26.0));
       spawnWaterOrAirRing(fgx, fgy, fgh + 0.14, 0xffe07d, 4.2);
       spawnParticles(fgx, fgy, 26, ["#ffe066", "#fff3bf", "#ffffff"]);
+      state.bonfireBannerTimer = 0;
       showBanner("¡ZONA DESPEJADA! El camino está abierto", "La Puerta de Niebla dorada ya permite entrar al Jefe", 2.0);
     }
   }
