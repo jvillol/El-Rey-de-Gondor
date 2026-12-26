@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { CONFIG, NIVELES, ARQUETIPOS, obtenerArquetipo } from "./datos.js";
+import { CONFIG, NIVELES, ARQUETIPOS, COMBATE_SOULS, obtenerArquetipo } from "./datos.js";
 import {
   equiparArquetipoEnemigo, establecerActivacionEnemigo, establecerDestelloArma,
   reproducirClipEnemigo, finalizarClipEnemigo
@@ -172,6 +172,7 @@ export function pickNextBossAttack(orc, dist, avoidRepeat = false) {
   const pool = dist <= orc.radius + 94
     ? ["heavy_slash", "heavy_slash", "jump_shockwave", "rush_charge"]
     : ["rush_charge", "rush_charge", "jump_shockwave", "heavy_slash"];
+  if (orc.phaseTwoActive) pool.push("lore_special", "lore_special");
   const filtered = avoidRepeat ? pool.filter((a) => a !== orc.lastBossAttack) : pool;
   const list = filtered.length > 0 ? filtered : ["heavy_slash", "jump_shockwave", "rush_charge"];
   return list[Math.floor(Math.random() * list.length)];
@@ -191,10 +192,19 @@ export function startBossTelegraphedAttack(orc, target, atkType) {
   const dist = Math.hypot(dx, dy) || 1;
   orc.facing = dx >= 0 ? 1 : -1;
   orc.bossAttackAngle = Math.atan2(dy, dx);
+  const by = Math.max(WATER_Y + 0.06, orc.z || getTerrainHeight2D(orc.x, orc.y)) + 0.08;
 
-  if (atkType === "heavy_slash") {
-    orc.bossTimer = 0.80;
-    orc.bossMaxTimer = 0.80;
+  if (atkType === "lore_special") {
+    // Ataque especial de Fase 2 propio del lore de cada Jefe (carga visual intensa y legible)
+    orc.bossTimer = 0.72;
+    orc.bossMaxTimer = 0.72;
+    const auraCol = orc.role === "orthanc_specter" ? 0x40c097 : (orc.role === "witch_king" ? 0x9b5de5 : 0xff4518);
+    spawnWaterOrAirRing(orc.x, orc.y, by, auraCol, 3.2);
+    spawnParticles(orc.x, orc.y, 14, ["#ffd966", "#ff5a26", "#ffffff"]);
+  } else if (atkType === "heavy_slash") {
+    orc.bossTimer = orc.phaseTwoActive ? 0.68 : 0.80;
+    orc.bossMaxTimer = orc.bossTimer;
+    spawnWaterOrAirRing(orc.x, orc.y, by, 0xffd166, 2.0);
   } else if (atkType === "jump_shockwave") {
     orc.bossTimer = 0.42;
     orc.bossMaxTimer = 0.42;
@@ -204,16 +214,22 @@ export function startBossTelegraphedAttack(orc, target, atkType) {
     const leapDist = Math.min(dist, maxLeap);
     let tx = orc.x + (dx / dist) * leapDist;
     let ty = orc.y + (dy / dist) * leapDist;
-    tx = Math.max(to2DX(-18.2), Math.min(to2DX(18.2), tx));
-    ty = Math.max(to2DY(-70.2), Math.min(to2DY(-30.5), ty));
+    if (state.activeBiomeType === "minas_tirith") {
+      tx = Math.max(to2DX(-9.5), Math.min(to2DX(35.5), tx));
+      ty = Math.max(to2DY(-65.5), Math.min(to2DY(-29.0), ty));
+    } else {
+      tx = Math.max(to2DX(-18.2), Math.min(to2DX(18.2), tx));
+      ty = Math.max(to2DY(-70.2), Math.min(to2DY(-30.5), ty));
+    }
     orc.jumpTargetX = tx;
     orc.jumpTargetY = ty;
-    spawnWaterOrAirRing(tx, ty, Math.max(WATER_Y + 0.06, getTerrainHeight2D(tx, ty)) + 0.08, 0xff5522, 2.5);
+    spawnWaterOrAirRing(tx, ty, Math.max(WATER_Y + 0.06, orc.z || getTerrainHeight2D(tx, ty)) + 0.08, 0xff5522, 2.5);
   } else {
     orc.bossTimer = 0.45;
     orc.bossMaxTimer = 0.45;
     orc.chargeDirX = dx / dist;
     orc.chargeDirY = dy / dist;
+    spawnWaterOrAirRing(orc.x, orc.y, by, 0xff9500, 1.9);
     spawnParticles(orc.x, orc.y, 8, ["#ff9e3d", "#ffd166"]);
   }
 }
@@ -295,7 +311,35 @@ export function updateEldenBossAI(orc, room, target, dx, dy, dist, dt) {
     if (orc.bossTimer <= 0) {
       orc.bossState = "attack";
       orc.hasDealtDamage = false;
-      if (orc.bossAttackType === "heavy_slash") {
+      if (orc.bossAttackType === "lore_special") {
+        orc.bossTimer = 0.38;
+        orc.bossMaxTimer = 0.38;
+        const baseAng = Math.atan2(target.y - orc.y, target.x - orc.x);
+        if (orc.role === "balrog" || orc.role === "sauron") {
+          // Erupciones de fuego / Barad-dûr alrededor del objetivo + onda expansiva
+          const count = orc.role === "sauron" ? 4 : 3;
+          for (let k = 0; k < count; k++) {
+            const a = baseAng + (k - (count - 1) * 0.5) * 0.72;
+            spawnBossAoE(target.x + Math.cos(a) * 68, target.y + Math.sin(a) * 68, 92, 0.88, Math.round(orc.damage * 1.1), 0xff4518);
+          }
+          spawnBossExpandingShockwave(orc.x, orc.y, 260, 275, Math.round(orc.damage * 0.95), false, 0xff4518);
+        } else if (orc.role === "orthanc_specter" || orc.role === "witch_king") {
+          // Tormenta Espectral / Grito de los Nazgûl: abanico de proyectiles + área espectral
+          const bolts = orc.role === "orthanc_specter" ? 5 : 3;
+          for (let k = 0; k < bolts; k++) {
+            const a = baseAng + (k - (bolts - 1) * 0.5) * 0.28;
+            spawnEnemyShot(orc.x, orc.y, Math.cos(a) * 470, Math.sin(a) * 470, Math.round(orc.damage * 0.8), "wraith");
+          }
+          spawnBossAoE(target.x, target.y, 112, 0.85, Math.round(orc.damage * 1.15), 0x40c097);
+        } else {
+          // Lurtz: ráfaga de 4 flechas Uruk-hai en abanico
+          for (let k = 0; k < 4; k++) {
+            const a = baseAng + (k - 1.5) * 0.22;
+            spawnEnemyShot(orc.x, orc.y, Math.cos(a) * 530, Math.sin(a) * 530, Math.round(orc.damage * 0.85), "bolt");
+          }
+        }
+        triggerShake(8);
+      } else if (orc.bossAttackType === "heavy_slash") {
         orc.bossTimer = 0.30;
         orc.bossMaxTimer = 0.30;
         spawnParticles(orc.x + Math.cos(orc.bossAttackAngle) * 32, orc.y + Math.sin(orc.bossAttackAngle) * 32, 10, ["#ffd166", "#ff6b35", "#ffffff"]);
@@ -394,7 +438,8 @@ export function updateEldenBossAI(orc, room, target, dx, dy, dist, dt) {
       } else {
         orc.bossState = "recover";
         orc.state = "cooldown";
-        orc.bossTimer = 1.05 + Math.random() * 0.45;
+        // Fase 2 reduce la ventana entre ataques para mayor tensión estilo Dark Souls
+        orc.bossTimer = orc.phaseTwoActive ? (0.68 + Math.random() * 0.28) : (1.05 + Math.random() * 0.45);
         orc.bossMaxTimer = orc.bossTimer;
       }
     }
@@ -623,6 +668,26 @@ function iaLancero(orc, target, dx, dy, dist, dt) {
 // =========================================================================
 export function updateOrcs(dt) {
   const room = getCurrentRoom();
+
+  // FASE 9A · Tokens de ataque frontal: máximo 2 enemigos cuerpo a cuerpo presionando de frente a la vez;
+  // el resto flanquea/rodea a media distancia (3.5-5.5m) esperando hueco.
+  const candidatosToken = [];
+  for (let i = 0; i < room.orcs.length; i++) {
+    const o = room.orcs[i];
+    o._hasAttackToken = false;
+    if (o.hp > 0 && o.aggroed && !o.isBoss && o.role !== "archer" && o.staggerTimer <= 0 && o._iaActiva !== false) {
+      const d = Math.hypot(aragorn.x - o.x, aragorn.y - o.y);
+      // Prioriza los que ya están en medio de un golpe para no cortarles el ataque
+      const bonus = (o.state === "attack" || o.state === "windup") ? -160 : 0;
+      candidatosToken.push({ o, score: d + bonus });
+    }
+  }
+  candidatosToken.sort((a, b) => a.score - b.score);
+  const maxTokens = COMBATE_SOULS.maxAttackTokens || 2;
+  for (let k = 0; k < Math.min(maxTokens, candidatosToken.length); k++) {
+    candidatosToken[k].o._hasAttackToken = true;
+  }
+
   for (let i = room.orcs.length - 1; i >= 0; i--) {
     const orc = room.orcs[i];
     if (orc.hitFlashTimer > 0) orc.hitFlashTimer = Math.max(0, orc.hitFlashTimer - dt);
@@ -736,7 +801,28 @@ export function updateOrcs(dt) {
       }
     }
 
-    if (!orc.isBoss && (orc.arquetipo === "escudero" || orc.arquetipo === "lancero")) {
+    if (!orc.isBoss && orc.role !== "archer" && !orc._hasAttackToken) {
+      // Flanqueo táctico: rodea lateralmente a media distancia (3.5-5.5m) esperando un token libre
+      if (!orc._flankDir) orc._flankDir = (i % 2 === 0 ? 1 : -1);
+      orc._flankTimer = (orc._flankTimer || 1.8) - dt;
+      if (orc._flankTimer <= 0) {
+        orc._flankTimer = 1.6 + Math.random() * 1.4;
+        orc._flankDir *= -1;
+      }
+      const nx = dx / dist, ny = dy / dist;
+      const sx = -ny * orc._flankDir, sy = nx * orc._flankDir;
+      let radial = 0;
+      if (dist < COMBATE_SOULS.flankMinDist) radial = -0.65;
+      else if (dist > COMBATE_SOULS.flankMaxDist) radial = 0.72;
+      const mvx = sx * 0.78 + nx * radial;
+      const mvy = sy * 0.78 + ny * radial;
+      const ml = Math.hypot(mvx, mvy) || 1;
+      orc.state = "walk";
+      orc.guardiaActiva = false;
+      orc.vx = (mvx / ml) * orc.speed * 0.78;
+      orc.vy = (mvy / ml) * orc.speed * 0.78;
+      orc.walkCycle += dt * 8.5;
+    } else if (!orc.isBoss && (orc.arquetipo === "escudero" || orc.arquetipo === "lancero")) {
       if (orc.arquetipo === "escudero") iaEscudero(orc, target, dx, dy, dist, dt);
       else iaLancero(orc, target, dx, dy, dist, dt);
     } else if (!orc.isBoss && orc.role === "archer") {
@@ -745,21 +831,26 @@ export function updateOrcs(dt) {
       orc.shootCooldown -= dt;
       if (orc.shootRecoilTimer > 0) orc.shootRecoilTimer = Math.max(0, orc.shootRecoilTimer - dt);
 
+      // Arqueros tácticos: mantienen distancia óptima 9-14m; si Aragorn baja de 5m retroceden antes de tensar
+      const retrocediendo = !onHighGround && dist < COMBATE_SOULS.archerRetreatDist;
       if (onHighGround) {
         orc.vx = 0; orc.vy = 0;
-      } else if (dist > 370) {
+      } else if (retrocediendo) {
+        orc.vx = -(dx / dist) * orc.speed * 0.95; orc.vy = -(dy / dist) * orc.speed * 0.95; orc.walkCycle += dt * 10;
+        orc._bowDrawing = false;
+      } else if (dist > COMBATE_SOULS.archerOptMax) {
         orc.vx = (dx / dist) * orc.speed; orc.vy = (dy / dist) * orc.speed; orc.walkCycle += dt * 9;
-      } else if (dist < 185) {
-        orc.vx = -(dx / dist) * orc.speed * 0.8; orc.vy = -(dy / dist) * orc.speed * 0.8; orc.walkCycle += dt * 8;
+      } else if (dist < COMBATE_SOULS.archerOptMin) {
+        orc.vx = -(dx / dist) * orc.speed * 0.72; orc.vy = -(dy / dist) * orc.speed * 0.72; orc.walkCycle += dt * 8;
       } else {
         orc.vx = 0; orc.vy = 0;
       }
 
-      if (orc.shootCooldown <= 0.65 && orc.shootCooldown > 0 && !orc._bowDrawing) {
+      if (!retrocediendo && orc.shootCooldown <= 0.65 && orc.shootCooldown > 0 && !orc._bowDrawing) {
         orc._bowDrawing = true;
         reproducirClipEnemigo(giArch, "arcoTensar", 1.15, false);
       }
-      if (orc.shootCooldown <= 0) {
+      if (!retrocediendo && orc.shootCooldown <= 0) {
         const isFastCrossbow = orc.faction === "isengard" || orc.faction === "helm_uruk";
         orc.shootCooldown = (isFastCrossbow ? 1.55 : 1.95) + Math.random() * 0.65;
         orc.shootRecoilTimer = 0.36;
@@ -884,10 +975,17 @@ export function updateOrcs(dt) {
         } else if (orc.state === "walk") {
           if (dist <= atkRange) {
             orc.state = "windup";
-            orc.stateTimer = isFastMelee ? CONFIG.orcWindupTime * 0.65 : CONFIG.orcWindupTime;
+            orc.stateTimer = isFastMelee ? CONFIG.orcWindupTime * 0.68 : CONFIG.orcWindupTime;
             orc.vx = 0; orc.vy = 0;
+            // Breve destello telegrafiado antes de lanzar el golpe
+            spawnParticles(orc.x + (dx / dist) * 18, orc.y + (dy / dist) * 18, 4, ["#ffe066", "#ff8833"]);
           } else {
-            orc.vx = (dx / dist) * orc.speed; orc.vy = (dy / dist) * orc.speed;
+            // Espadachines / Uruk-hai: alternan presión frontal con un paso lateral breve al acercarse
+            const nx = dx / dist, ny = dy / dist;
+            orc._stepPhase = (orc._stepPhase || Math.random() * 6.28) + dt * 2.2;
+            const sideBias = dist < 170 ? Math.sin(orc._stepPhase) * 0.34 : 0;
+            orc.vx = (nx - ny * sideBias) * orc.speed;
+            orc.vy = (ny + nx * sideBias) * orc.speed;
             orc.walkCycle += dt * (orc.role === "warg" ? 22 : (orc.role === "mumakil" ? 8.5 : (orc.role === "berserker" ? 13.5 : 10)));
           }
         } else if (orc.state === "windup") {
@@ -900,7 +998,11 @@ export function updateOrcs(dt) {
             if (target === state.companion && state.companion) damageCompanion(orc.damage, orc);
             else damageAragorn(orc.damage, orc);
           }
-          if (orc.stateTimer <= 0) { orc.state = "cooldown"; orc.stateTimer = isFastMelee ? CONFIG.orcAttackCooldown * 0.72 : CONFIG.orcAttackCooldown; }
+          if (orc.stateTimer <= 0) {
+            // Ventana breve de recuperación tras golpear (oportunidad de castigo)
+            orc.state = "cooldown";
+            orc.stateTimer = isFastMelee ? CONFIG.orcAttackCooldown * 0.78 : CONFIG.orcAttackCooldown * 1.08;
+          }
         } else {
           orc.stateTimer -= dt;
           if (orc.stateTimer <= 0) orc.state = "walk";

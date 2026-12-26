@@ -407,12 +407,16 @@ import {
 
       // Barra de Resistencia / Stamina (Esmeralda)
       const stRatio = Math.max(0, aragorn.stamina / aragorn.maxStamina);
+      // Barra de Resistencia / Estamina (Esmeralda — parpadea en ámbar si baja del 25%)
       ctx.fillStyle = "#111f16";
-      ctx.fillRect(barX, barY + 20, barW * 0.86, 10);
-      ctx.fillStyle = "#2f9e44";
-      ctx.fillRect(barX, barY + 20, barW * 0.86 * stRatio, 10);
-      ctx.strokeStyle = "rgba(226, 207, 162, 0.45)";
-      ctx.strokeRect(barX, barY + 20, barW * 0.86, 10);
+      ctx.fillRect(barX, barY + 20, barW * 0.86, 12);
+      ctx.fillStyle = stRatio < 0.25 ? "#e09f3e" : "#2f9e44";
+      ctx.fillRect(barX, barY + 20, barW * 0.86 * stRatio, 12);
+      ctx.strokeStyle = aragorn.parryWindowTimer > 0 ? "#ffd966" : "rgba(226, 207, 162, 0.5)";
+      ctx.strokeRect(barX, barY + 20, barW * 0.86, 12);
+      ctx.font = "600 9.5px 'Segoe UI', sans-serif";
+      ctx.fillStyle = "#e6f4ea";
+      ctx.fillText(`Estamina ${Math.round(aragorn.stamina)}/${aragorn.maxStamina}`, barX + 6, barY + 29);
 
       // Barra de XP (Dorada)
       ctx.fillStyle = "#1a1812";
@@ -614,7 +618,7 @@ import {
       drawMinimap();
 
       // INTERFAZ ÉPICA DE BOSS ESTILO ELDEN RING (en la parte inferior en cuanto Aragorn cruza la Puerta de Niebla, oculta fuera de la Arena)
-      const inBossArena = Boolean(room.fogGateCrossed && zoneInfo.id === 3);
+      const inBossArena = Boolean(room.fogGateCrossed);
       const bosses = inBossArena ? room.orcs.filter((o) => o.isBoss && o.hp > 0) : [];
       if (bosses.length > 0) {
         const mainBoss = bosses[0];

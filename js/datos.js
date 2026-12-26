@@ -496,6 +496,20 @@
       }
     };
 
+    // Fase 9A · Constantes tácticas de combate estilo Dark Souls (IA, flanqueo, i-frames y parry)
+    export const COMBATE_SOULS = {
+      maxAttackTokens: 2,
+      flankMinDist: 88,      // ~3.5 m
+      flankMaxDist: 138,     // ~5.5 m
+      archerOptMin: 225,     // ~9 m
+      archerOptMax: 350,     // ~14 m
+      archerRetreatDist: 125,// ~5 m
+      dodgeIFrames: 0.35,
+      parryWindow: 0.22,
+      parryStagger: 1.6,
+      riposteMult: 2.0
+    };
+
     // Reparte arquetipos según facción/nivel: Uruk-hai (Isengard/Helm) y trasgos de Moria conservan su espada por defecto;
     // Minas Tirith y Mordor usan mezcla completa de asedio (escudero, lancero, normal).
     let _contadorGuerreros = 0;

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { CONFIG, NIVELES, LEVELS, ARQUETIPOS, obtenerArquetipo } from "./datos.js";
+import { CONFIG, NIVELES, LEVELS, ARQUETIPOS, COMBATE_SOULS, obtenerArquetipo } from "./datos.js";
 import {
   disposeObjeto3D, iniciarMuerteEnemigo, liberarInstanciaAnimada,
   equiparArquetipoEnemigo, establecerActivacionEnemigo, establecerDestelloArma,
@@ -295,28 +295,30 @@ export {
     export function damageAragorn(amount, attackerOrc = null) {
       if (state.gameState !== "playing" || aragorn.invulnTimer > 0) return;
 
-      // Esquiva rodando estilo Elden Ring (i-frames generosos al rodar a pie con Espacio)
-      if (aragorn.dashTimer > 0) {
+      // FASE 9A · Esquiva rodando con ventana clara de i-frames (~0.35s) para atravesar golpes y áreas
+      if (aragorn.dashTimer > 0 || (aragorn.dodgeIFrameTimer && aragorn.dodgeIFrameTimer > 0)) {
         addFloatingText(aragorn.x, aragorn.y, "¡Esquiva perfecta!", "#80ffdb", 14);
         spawnParticles(aragorn.x, aragorn.y, 8, ["#80ffdb", "#ffffff"]);
-        aragorn.invulnTimer = 0.24;
+        aragorn.invulnTimer = COMBATE_SOULS.dodgeIFrames;
         return;
       }
       if (aragorn.isBlocking && aragorn.weapon === "sword") {
-        // PARRY PERFECTO si pulsas Clic Derecho justo antes del golpe
+        // PARRY PERFECTO si bloqueas justo antes del golpe (~0.22s): destello dorado, 0 daño, 0 coste estamina, aturde 1.6s
         if (aragorn.parryWindowTimer > 0) {
-          spawnParticles(aragorn.x, aragorn.y, 20, ["#ffd966", "#ffffff", "#70cbff"]);
+          spawnParticles(aragorn.x, aragorn.y, 22, ["#ffd966", "#ffffff", "#70cbff"]);
           addFloatingText(aragorn.x, aragorn.y, "¡PARRY PERFECTO!", "#ffd966", 17);
+          triggerShake(7);
           aragorn.stamina = Math.min(aragorn.maxStamina, aragorn.stamina + 25);
           aragorn.invulnTimer = 0.35;
           if (attackerOrc) {
-            attackerOrc.staggerTimer = attackerOrc.isBoss ? 1.8 : 2.1;
+            attackerOrc.staggerTimer = COMBATE_SOULS.parryStagger;
             attackerOrc.state = "walk";
+            if (attackerOrc.arquetipo) terminarAccionArquetipo(attackerOrc);
             if (attackerOrc.isBoss) {
               attackerOrc.bossJumpZ = 0;
               attackerOrc.bossComboLeft = 0;
               attackerOrc.bossState = "recover";
-              attackerOrc.bossTimer = 0.75;
+              attackerOrc.bossTimer = 1.2;
             }
             const dx = attackerOrc.x - aragorn.x, dy = attackerOrc.y - aragorn.y;
             const d = Math.hypot(dx, dy) || 1;
@@ -372,6 +374,10 @@ export {
       if (keys.camRight) camState.targetYaw += 1.05 * dt;
 
       if (aragorn.invulnTimer > 0) aragorn.invulnTimer = Math.max(0, aragorn.invulnTimer - dt);
+      if (aragorn.dodgeIFrameTimer > 0) aragorn.dodgeIFrameTimer = Math.max(0, aragorn.dodgeIFrameTimer - dt);
+      if (aragorn.dashTimer > 0 && (!aragorn.dodgeIFrameTimer || aragorn.dodgeIFrameTimer <= 0)) {
+        aragorn.dodgeIFrameTimer = COMBATE_SOULS.dodgeIFrames;
+      }
       if (aragorn.parryWindowTimer > 0) aragorn.parryWindowTimer = Math.max(0, aragorn.parryWindowTimer - dt);
       if (aragorn.swordTimer > 0) aragorn.swordTimer = Math.max(0, aragorn.swordTimer - dt);
       if (aragorn.swordCooldownTimer > 0) aragorn.swordCooldownTimer = Math.max(0, aragorn.swordCooldownTimer - dt);
