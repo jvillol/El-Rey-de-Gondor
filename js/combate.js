@@ -969,10 +969,12 @@ if (typeof window !== "undefined" && !window.__reyGondorFase9DListener) {
         let remove = false;
         for (let j = room.orcs.length - 1; j >= 0; j--) {
           const orc = room.orcs[j];
-          if (Math.hypot(a.x - orc.x, a.y - orc.y) < orc.radius + 15) {
-            const oy = Math.max(WATER_Y - 0.14, getTerrainHeight2D(orc.x, orc.y)) + (orc.bossJumpZ || 0);
-            const enemyTop = oy + (orc.role === "balrog" ? 5.2 : orc.role === "sauron" ? 5.1 : (orc.role === "troll" || orc.role === "brute" || orc.role === "cave_troll") ? 4.7 : (orc.role === "witch_king" || orc.role === "orthanc_specter" || orc.role === "lurtz") ? 3.85 : orc.role === "wraith" ? 3.25 : 2.75);
-            if (a.y3 >= oy - 0.45 && a.y3 <= enemyTop + 0.65) {
+          const hitRad2D = orc.radius + (orc.isBoss ? 24 : 16);
+          if (Math.hypot(a.x - orc.x, a.y - orc.y) < hitRad2D) {
+            // Fase 23C · Usa la altura real 3D sobre walkableSurface (orc.z, ej. y=4.5 en Minas Tirith/Mordor) para la hitbox vertical
+            const oy = (orc.z !== undefined ? orc.z : obtenerAlturaSuelo2D(orc.x, orc.y, 0, room)) + (orc.bossJumpZ || 0);
+            const alturaVisual = orc.role === "balrog" ? 5.2 : orc.role === "sauron" ? 5.0 : (orc.role === "troll" || orc.role === "brute" || orc.role === "cave_troll") ? 4.7 : (orc.role === "witch_king" || orc.role === "orthanc_specter" || orc.role === "lurtz") ? 3.5 : orc.role === "wraith" ? 3.1 : 2.7;
+            if (a.y3 >= oy - 0.25 && a.y3 <= oy + alturaVisual + 0.45) {
               const l = Math.hypot(a.vx, a.vy) || 1;
               if (damageOrc(orc, a.damage, a.vx / l, a.vy / l, 185, "arrow", a.isCrit, a.isCrit ? 28 : 16)) room.orcs.splice(j, 1);
               remove = true;

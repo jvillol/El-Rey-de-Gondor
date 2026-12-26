@@ -262,11 +262,13 @@ export function actualizarCamara3D(dt, ax, az) {
   let lookY = 1.88 + camState.zSmooth * 0.92 + pitchLookOffset;
   let lookZ = az + fwdZ * lookDist + rgtZ * (isBowAim ? 0.98 : 0);
   if (state.lockedTarget && state.lockedTarget.hp > 0) {
-    const tx = to3DX(state.lockedTarget.x), tz = to3DZ(state.lockedTarget.y);
-    const ty = Math.max(WATER_Y, getTerrainHeight3D(tx, tz));
+    const lt = state.lockedTarget;
+    const tx = to3DX(lt.x), tz = to3DZ(lt.y);
+    const ty = (lt.z !== undefined ? lt.z : Math.max(WATER_Y, getTerrainHeight3D(tx, tz))) + (lt.bossJumpZ || 0);
+    const hVis = lt.role === "balrog" ? 5.2 : lt.role === "sauron" ? 5.0 : (lt.role === "troll" || lt.role === "brute" || lt.role === "cave_troll") ? 4.7 : (lt.role === "witch_king" || lt.role === "lurtz" || lt.role === "orthanc_specter") ? 3.5 : 2.6;
     lookX = ax * 0.38 + tx * 0.62;
     lookZ = az * 0.38 + tz * 0.62;
-    lookY = ty + (state.lockedTarget.role === "mumakil" || state.lockedTarget.role === "balrog" ? 3.2 : 2.0);
+    lookY = ty + hVis * 0.58;
   }
 
   const smooth = Math.min(1, realDt * 9.5);

@@ -13,6 +13,7 @@ import {
   isNearFogGate, computeBowAim3D, getTitleStartButtonRect, getPauseMenuRects
 } from "./controles.js";
 import { contarEnemigosRestantesNivel } from "./niveles.js";
+import { obtenerAlturaSuelo2D } from "./colisiones.js";
 
     export function drawMinimap() {
       const room = getCurrentRoom();
@@ -154,8 +155,9 @@ import { contarEnemigosRestantesNivel } from "./niveles.js";
       for (const orc of room.orcs) {
         const dHero = Math.hypot(orc.x - aragorn.x, orc.y - aragorn.y);
         if (dHero > 1150 && state.lockedTarget !== orc) continue;
-        const oy = Math.max(WATER_Y - 0.14, getTerrainHeight2D(orc.x, orc.y)) + (orc.bossJumpZ || 0);
-        const h = orc.role === "balrog" ? 5.2 : orc.role === "sauron" ? 5.0 : (orc.role === "troll" || orc.role === "brute" || orc.role === "cave_troll") ? 4.8 : (orc.role === "witch_king" || orc.role === "orthanc_specter" || orc.role === "lurtz") ? 3.9 : orc.role === "wraith" ? 3.35 : 2.95;
+        // Fase 23C · Usa la altura real 3D sobre walkableSurface (orc.z, ej. y=4.5 en Ciudadela) en vez de getTerrainHeight2D (=0)
+        const oy = (orc.z !== undefined ? orc.z : obtenerAlturaSuelo2D(orc.x, orc.y, 0, room)) + (orc.bossJumpZ || 0);
+        const h = orc.role === "balrog" ? 5.2 : orc.role === "sauron" ? 5.0 : (orc.role === "troll" || orc.role === "brute" || orc.role === "cave_troll") ? 4.8 : (orc.role === "witch_king" || orc.role === "orthanc_specter" || orc.role === "lurtz") ? 3.5 : orc.role === "wraith" ? 3.1 : 2.7;
         const sp = project3DToScreen(to3DX(orc.x), oy + h, to3DZ(orc.y));
         if (sp.visible) {
           // Los enemigos comunes muestran su barra encima; el Jefe usa la gran barra épica inferior estilo Elden Ring
@@ -183,9 +185,9 @@ import { contarEnemigosRestantesNivel } from "./niveles.js";
           }
         }
 
-        // Retícula icónica de Lock-On estilo Elden Ring
+        // Retícula icónica de Lock-On estilo Elden Ring centrada en el pecho/torso real (baseY + h * 0.58)
         if (state.lockedTarget === orc) {
-          const lp = project3DToScreen(to3DX(orc.x), oy + h * 0.52, to3DZ(orc.y));
+          const lp = project3DToScreen(to3DX(orc.x), oy + h * 0.58, to3DZ(orc.y));
           if (lp.visible) {
             ctx.save();
             ctx.strokeStyle = "rgba(255, 240, 195, 0.92)";

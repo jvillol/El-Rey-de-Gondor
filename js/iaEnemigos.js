@@ -989,7 +989,7 @@ export function updateOrcs(dt) {
           idx: 0,
           timer: 3.5,
           lines: [
-            { speaker: "Legolas", text: "¡Aragorn! ¡Las escalas alcanzan el parapeto! ¡Están subiendo por el Muro del Bajo!" },
+            { speaker: "Legolas", text: "¡Aragorn! ¡Las escaleras alcanzan el parapeto! ¡Están subiendo por el Muro del Bajo!" },
             { speaker: "Aragorn", text: "¡Mantén la posición, Legolas! ¡Que ningún Uruk-hai cruce esta muralla!" }
           ]
         };
@@ -1012,7 +1012,7 @@ export function updateOrcs(dt) {
           if (vivosHorda === 0) {
             if (siege.wave < 3) {
               encolarOleadaMuroHelm(siege, siege.wave + 1);
-              showBanner(`OLEADA ${siege.wave}/3`, siege.wave === 3 ? "¡Un Berserker Uruk-hai trepa por las escalas!" : "¡Más Uruk-hai asaltan el parapeto!", 2.2);
+              showBanner(`OLEADA ${siege.wave}/3`, siege.wave === 3 ? "¡Un Berserker Uruk-hai trepa por las escaleras!" : "¡Más Uruk-hai asaltan el parapeto!", 2.2);
             } else {
               activarBarrerasMuroDelBajo(room, false);
               siege.phase = "outro_cine";
@@ -1025,7 +1025,7 @@ export function updateOrcs(dt) {
                 idx: 0,
                 timer: 3.5,
                 lines: [
-                  { speaker: "Legolas", text: "Las escalas han caído... ¡hemos resistido la embestida!" },
+                  { speaker: "Legolas", text: "Las escaleras han caído... ¡hemos resistido la embestida!" },
                   { speaker: "Aragorn", text: "No hay descanso todavía. Hacia la Brecha y Cuernavilla." }
                 ]
               };

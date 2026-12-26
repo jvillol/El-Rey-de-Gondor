@@ -23,6 +23,7 @@ import { avanzarCinematicaMuroHelm } from "./iaEnemigos.js";
 import { reaparecerEnHogueraConservandoProgreso } from "./combate.js";
 import { aplicarCalidadGrafica } from "./render3d.js";
 import { rebloquearPunteroCamara } from "./camara.js";
+import { obtenerAlturaSuelo, obtenerAlturaSuelo2D } from "./colisiones.js";
 
 // Fase 18A · Rectángulos compartidos para botones de Pantalla de Título y Menú de Pausa
 export function getTitleStartButtonRect() {
@@ -675,14 +676,9 @@ export function ejecutarAccionPausa(idx) {
 
 
     export function getEnemyChestHeight3D(orc) {
-      if (orc.role === "mumakil") return 3.05;
-      if (orc.role === "balrog") return 2.75;
-      if (orc.role === "sauron") return 2.55;
-      if (orc.role === "troll" || orc.role === "brute" || orc.role === "cave_troll") return 2.45;
-      if (orc.role === "witch_king" || orc.role === "lurtz" || orc.role === "orthanc_specter") return 1.98;
-      if (orc.role === "wraith") return 1.72;
-      if (orc.role === "warg") return 0.95;
-      return 1.38;
+      // Fase 23C · Altura real del pecho/torso (~58% de la altura visual sobre su y3D real)
+      const hVis = orc.role === "balrog" ? 5.2 : orc.role === "sauron" ? 5.0 : (orc.role === "troll" || orc.role === "brute" || orc.role === "cave_troll") ? 4.7 : (orc.role === "witch_king" || orc.role === "lurtz" || orc.role === "orthanc_specter") ? 3.5 : orc.role === "wraith" ? 3.1 : orc.role === "warg" ? 1.65 : 2.55;
+      return hVis * 0.58;
     }
 
     // Calcula el punto 3D exacto bajo la cruceta central (reutilizando vectores sin crear basura en el loop)
@@ -725,7 +721,8 @@ export function ejecutarAccionPausa(idx) {
         for (const orc of room.orcs) {
           if (orc.hp <= 0) continue;
           const ox = to3DX(orc.x), oz = to3DZ(orc.y);
-          const oy = Math.max(WATER_Y - 0.14, getTerrainHeight3D(ox, oz)) + getEnemyChestHeight3D(orc);
+          const baseY = (orc.z !== undefined ? orc.z : obtenerAlturaSuelo2D(orc.x, orc.y, 0, room)) + (orc.bossJumpZ || 0);
+          const oy = baseY + getEnemyChestHeight3D(orc);
           bowEnemyPt.set(ox, oy, oz);
           const tAlong = bowScratchDiff.subVectors(bowEnemyPt, ray.origin).dot(ray.direction);
           if (tAlong < 1.2 || tAlong > 72) continue;
@@ -744,7 +741,8 @@ export function ejecutarAccionPausa(idx) {
 
       if (targetOrc) {
         const ox = to3DX(targetOrc.x), oz = to3DZ(targetOrc.y);
-        const oy = Math.max(WATER_Y - 0.14, getTerrainHeight3D(ox, oz)) + getEnemyChestHeight3D(targetOrc);
+        const baseY = (targetOrc.z !== undefined ? targetOrc.z : obtenerAlturaSuelo2D(targetOrc.x, targetOrc.y, 0, room)) + (targetOrc.bossJumpZ || 0);
+        const oy = baseY + getEnemyChestHeight3D(targetOrc);
         const estDist = Math.hypot(ox - startX, oy - startY, oz - startZ);
         const leadT = Math.min(0.65, estDist / Math.max(12, speed3D)) * 0.42;
         target3D = bowTargetScratch.set(
