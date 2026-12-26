@@ -732,18 +732,20 @@ window.addEventListener("keydown", (e) => {
       }
       {
         const gateY = fogGateBaseY;
-        for (const side of [-1, 1]) {
-          for (let d = 6.2; d <= 30; d += 4.6) {
-            const wx = fogGateCX + side * d;
-            const wy = getTerrainHeight3D(wx, -26);
-            if (isMoria) {
-              addBox(grupoEscenario, 4.9, 26, 3.8, wx, 12, -26, wallMat);
-            } else if (isWalledFortress) {
-              const wh = 6.8 + (Math.round(d) % 2) * 1.3;
-              addBox(grupoEscenario, 4.8, wh + 2, 3.2, wx, wy + wh * 0.5 - 0.6, -26, wallMat);
-              addBox(grupoEscenario, 1.8, 1.2, 3.3, wx, wy + wh + 0.5, -26, trimMat);
-            } else {
-              addLowPolyIco(grupoEscenario, 4.4, wx, wy + 2.9, -26, d < 12 ? sceneryMat : darkCliffMat, Math.round(d * 41) + 7, 1, 0.26, 1.15, 1.42, 0.92, true);
+        if (!isMT && !isMoria && !isIsengard && !isHelm && !isMordor) {
+          for (const side of [-1, 1]) {
+            for (let d = 6.2; d <= 30; d += 4.6) {
+              const wx = fogGateCX + side * d;
+              const wy = getTerrainHeight3D(wx, -26);
+              if (isMoria) {
+                addBox(grupoEscenario, 4.9, 26, 3.8, wx, 12, -26, wallMat);
+              } else if (isWalledFortress) {
+                const wh = 6.8 + (Math.round(d) % 2) * 1.3;
+                addBox(grupoEscenario, 4.8, wh + 2, 3.2, wx, wy + wh * 0.5 - 0.6, -26, wallMat);
+                addBox(grupoEscenario, 1.8, 1.2, 3.3, wx, wy + wh + 0.5, -26, trimMat);
+              } else {
+                addLowPolyIco(grupoEscenario, 4.4, wx, wy + 2.9, -26, d < 12 ? sceneryMat : darkCliffMat, Math.round(d * 41) + 7, 1, 0.26, 1.15, 1.42, 0.92, true);
+              }
             }
           }
         }
@@ -1710,12 +1712,12 @@ window.addEventListener("keydown", (e) => {
         }
 
         // --- ZONA 7: RAMPA Y BALUARTE DE CUERNAVILLA (16m ancho, subida maciza y=0->1.75->3.5, descansillo 24m x 18m) ---
+        // Fase 23A · Escalones alineados al borde inferior exacto de la rampa walkableSurface (sin sobresalir por encima de los pies ni tapar la cámara)
         for (let i = 0; i < 12; i++) {
-          const t = (i + 0.5) / 12;
-          const sy = 1.75 * (1 - t); // y=1.75 en z=4 -> y=0 en z=16
-          const hBlock = Math.max(0.5, sy + 0.5);
+          const sy = 1.75 * (1 - (i + 1) / 12); // rasante exacta en el borde sur de cada peldaño (y=1.60..0.00)
+          const hBlock = Math.max(0.5, sy + 0.55);
           const sz = 4.0 + (i + 0.5) * 1.0;
-          addHelm(16.0, hBlock, 1.08, 0.0, sy - hBlock * 0.5, sz, i % 2 === 0 ? helmStoneMat : helmTrimMat);
+          addHelm(16.0, hBlock, 1.06, 0.0, sy - hBlock * 0.5, sz, i % 2 === 0 ? helmStoneMat : helmTrimMat);
         }
         crearMuroSolido(grupoEscenario, 1.5, 5.2, 12.6, -8.75, 2.2, 10.0, helmStoneMat, { h3D: 16 });
         crearMuroSolido(grupoEscenario, 1.5, 5.2, 12.6, 8.75, 2.2, 10.0, helmStoneMat, { h3D: 16 });
@@ -1728,13 +1730,12 @@ window.addEventListener("keydown", (e) => {
           crearMuroSolido(grupoEscenario, 4.4, 3.2, 1.4, side * 10.2, 1.75 + 1.6, -14.0, helmTrimMat, { h3D: 16 });
           addRohanBanner(side * 11.8, 1.75 + 2.4, -5.0, side > 0 ? -Math.PI / 2 : Math.PI / 2);
         }
-        // Tramo superior macizo (wx ∈ [-8, 8], wz ∈ [-26, -14], y = 1.75 -> 3.5)
+        // Tramo superior macizo (wx ∈ [-8, 8], wz ∈ [-26, -14], y = 1.75 -> 3.5) alineado al centímetro con walkableSurface
         for (let i = 0; i < 12; i++) {
-          const t = (i + 0.5) / 12;
-          const sy = 3.5 - 1.75 * t; // y=3.5 en z=-26 -> y=1.75 en z=-14
-          const hBlock = Math.max(0.5, sy + 0.5);
+          const sy = 3.5 - 1.75 * ((i + 1) / 12); // rasante exacta en el borde sur de cada peldaño (y=3.35..1.75)
+          const hBlock = Math.max(0.5, sy + 0.55);
           const sz = -26.0 + (i + 0.5) * 1.0;
-          addHelm(16.0, hBlock, 1.08, 0.0, sy - hBlock * 0.5, sz, i % 2 === 0 ? helmStoneMat : helmTrimMat);
+          addHelm(16.0, hBlock, 1.06, 0.0, sy - hBlock * 0.5, sz, i % 2 === 0 ? helmStoneMat : helmTrimMat);
         }
         crearMuroSolido(grupoEscenario, 1.5, 6.8, 12.6, -8.75, 3.2, -20.0, helmStoneMat, { h3D: 16 });
         crearMuroSolido(grupoEscenario, 1.5, 6.8, 12.6, 8.75, 3.2, -20.0, helmStoneMat, { h3D: 16 });

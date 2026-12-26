@@ -45,12 +45,12 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
     const gltfLoader = new GLTFLoader();
     const fbxLoader = new FBXLoader();
 
-    // Lista exacta de modelos y armas requeridos por cada uno de los 5 niveles (carga bajo demanda fiel por facción)
+    // Lista exacta de modelos y armas requeridos por cada uno de los 5 niveles (carga bajo demanda fiel por facción; Fase 23A: sin Olifantes)
     const MODELOS_POR_NIVEL = {
       1: ["orco_moria", "troll", "ballrog", "espada_orco", "arco"],
       2: ["uruk", "uruk_hai", "espectro", "espada_uruk", "espectro_espada", "arco"],
       3: ["orco", "troll", "rey_brujo", "espada_orco", "espectro_espada", "arco"],
-      4: ["uruk", "uruk_hai", "olifante", "lurtz", "espada_uruk", "arco"],
+      4: ["uruk", "uruk_hai", "lurtz", "espada_uruk", "arco"],
       5: ["orco", "capitan_orco", "troll", "sauron", "espada_orco", "sauron_maza", "arco"]
     };
 
@@ -298,7 +298,13 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
           escenaArma.scale.setScalar(factorLargo);
 
           // Pivote de empuñadura: espadas/lanzas al ~17% desde la base; arco en el centro del mango (50%); escudo en su cara trasera
-          const fracAgarre = (typeof cfg.fracAgarre === "number") ? cfg.fracAgarre : ((cfg.esArco || cfg.esVara) ? 0.50 : 0.17);
+          // Fase 23A · Espada_Uruk.glb viene invertida en su eje principal (empuñadura en max): agarre desde extremo opuesto + giro 180°
+          // Fase 23A · Sauron_Maza.glb: agarre en el mango inferior (22%) + hierro forjado oscuro de Mordor (sin brillo blanco)
+          const invertirEjeArma = claveArma === "espada_uruk";
+          const fracBase = claveArma === "sauron_maza"
+            ? 0.22
+            : ((typeof cfg.fracAgarre === "number") ? cfg.fracAgarre : ((cfg.esArco || cfg.esVara) ? 0.50 : 0.17));
+          const fracAgarre = invertirEjeArma ? (1.0 - fracBase) : fracBase;
           let offX = -cen.x * factorLargo;
           let offY = -cen.y * factorLargo;
           let offZ = -cen.z * factorLargo;
@@ -320,12 +326,27 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
             orientGroup.position.z = dims[0].len * factorLargo * 0.5;
           } else if (maxAxis === "y") {
             offY = -(caja.min.y + tam.y * fracAgarre) * factorLargo;
+            if (invertirEjeArma) orientGroup.rotation.z = Math.PI;
           } else if (maxAxis === "z") {
             offZ = -(caja.min.z + tam.z * fracAgarre) * factorLargo;
-            orientGroup.rotation.x = -Math.PI / 2;
+            orientGroup.rotation.x = invertirEjeArma ? (Math.PI / 2) : (-Math.PI / 2);
           } else {
             offX = -(caja.min.x + tam.x * fracAgarre) * factorLargo;
-            orientGroup.rotation.z = Math.PI / 2;
+            orientGroup.rotation.z = invertirEjeArma ? (-Math.PI / 2) : (Math.PI / 2);
+          }
+          if (claveArma === "sauron_maza") {
+            const mordorIronMat = new THREE.MeshStandardMaterial({
+              color: 0x262930,
+              roughness: 0.45,
+              metalness: 0.72,
+              emissive: 0x090a0d,
+              emissiveIntensity: 0.05,
+              envMapIntensity: 0.85
+            });
+            mordorIronMat.userData = { sharedAsset: true, preserveCustomMat: true };
+            escenaArma.traverse((n) => {
+              if (n.isMesh) n.material = mordorIronMat;
+            });
           }
           escenaArma.position.set(offX, offY, offZ);
           orientGroup.add(escenaArma);
@@ -1235,6 +1256,8 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
 
     export function asegurarModeloPersonajeCargado(clave) {
       if (clave === "aragorn") return cargarAragornUnicoFBX();
+      // Fase 23A · Purga definitiva de Olifante.glb y Minas_Tirith.glb (cero peticiones ni 404 al borrar archivos locales)
+      if (clave === "olifante" || clave === "minas_tirith_diorama") return Promise.resolve(null);
       const cfg = AJUSTES_MODELOS[clave];
       if (!cfg || !cfg.ruta) return Promise.resolve(null);
       if (modelosGLBCache[clave]) return Promise.resolve(modelosGLBCache[clave]);

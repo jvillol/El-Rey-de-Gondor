@@ -139,7 +139,7 @@ import {
         const dHero = Math.hypot(orc.x - aragorn.x, orc.y - aragorn.y);
         if (dHero > 1150 && state.lockedTarget !== orc) continue;
         const oy = Math.max(WATER_Y - 0.14, getTerrainHeight2D(orc.x, orc.y)) + (orc.bossJumpZ || 0);
-        const h = orc.role === "mumakil" ? 6.1 : orc.role === "balrog" ? 5.2 : orc.role === "sauron" ? 5.0 : (orc.role === "troll" || orc.role === "brute" || orc.role === "cave_troll") ? 4.8 : (orc.role === "witch_king" || orc.role === "orthanc_specter" || orc.role === "lurtz") ? 3.9 : orc.role === "wraith" ? 3.35 : 2.95;
+        const h = orc.role === "balrog" ? 5.2 : orc.role === "sauron" ? 5.0 : (orc.role === "troll" || orc.role === "brute" || orc.role === "cave_troll") ? 4.8 : (orc.role === "witch_king" || orc.role === "orthanc_specter" || orc.role === "lurtz") ? 3.9 : orc.role === "wraith" ? 3.35 : 2.95;
         const sp = project3DToScreen(to3DX(orc.x), oy + h, to3DZ(orc.y));
         if (sp.visible) {
           // Los enemigos comunes muestran su barra encima; el Jefe usa la gran barra épica inferior estilo Elden Ring
@@ -759,17 +759,18 @@ import {
         ctx.fillStyle = isPhase2 ? "#ffd4a3" : "#f2e3bc";
         ctx.fillText(bossTitle, bx + 2, by - 10);
 
+        // Fase 23A · Muestra siempre el HP real decreciente del Jefe a la derecha (evita confundir el daño de combo acumulado con una subida de vida)
+        const hpReadout = `${Math.ceil(totalHp)} / ${Math.round(totalMax)}`;
+        ctx.textAlign = "right";
+        ctx.font = "700 12.5px 'Segoe UI', sans-serif";
+        ctx.fillStyle = "#e8d399";
+        ctx.fillText(hpReadout, bx + bw - 2, by - 10);
+
         if (isPhase2) {
           ctx.textAlign = "right";
           ctx.font = "700 11.5px Georgia, serif";
           ctx.fillStyle = "#ff6b35";
-          ctx.fillText("🔥 FASE II", bx + bw - (state.bossUiComboDmg > 0 ? 64 : 2), by - 10);
-        }
-        if (state.bossUiComboDmg > 0 && state.bossUiComboTimer > 0) {
-          ctx.textAlign = "right";
-          ctx.font = "700 13px 'Segoe UI', sans-serif";
-          ctx.fillStyle = "#e8d399";
-          ctx.fillText(`${state.bossUiComboDmg}`, bx + bw - 2, by - 10);
+          ctx.fillText("🔥 FASE II", bx + bw - 92, by - 10);
         }
 
         // Fondo oscuro interior de la barra

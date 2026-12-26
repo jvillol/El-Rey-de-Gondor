@@ -346,7 +346,7 @@ if (typeof window !== "undefined" && !window.__reyGondorFase9DListener) {
       const distAragornOrc = Math.hypot(orc.x - aragorn.x, orc.y - aragorn.y);
       if (orc.staggerTimer > 0 && source === "sword" && distAragornOrc <= (COMBATE_SOULS.riposteRange || 60) + (orc.radius || 18)) {
         finalAmt = Math.round(amount * (COMBATE_SOULS.riposteMult || 2.5));
-        if (!orc.isBoss && orc.role !== "troll" && orc.role !== "brute" && orc.role !== "mumakil") {
+        if (!orc.isBoss && orc.role !== "troll" && orc.role !== "brute") {
           finalAmt = Math.max(finalAmt, orc.hp); // Muerte garantizada en enemigos menores
         }
         orc.staggerTimer = 0;
@@ -393,7 +393,9 @@ if (typeof window !== "undefined" && !window.__reyGondorFase9DListener) {
         }
       }
 
-      orc.hp -= finalAmt;
+      finalAmt = Math.max(1, Math.abs(Math.round(finalAmt || 1)));
+      orc.hp = Math.max(0, orc.hp - finalAmt);
+      if (orc.isBoss) orc._lastBossHp = orc.hp;
       orc.hitFlashTimer = 0.14;
       // Reacción de impacto (Golpe.fbx) para enemigos normales con esqueleto animado; más larga si se rompe la postura
       if (!orc.isBoss && orc.hp > 0 && orc.mesh && orc.mesh.userData && orc.mesh.userData.glbInst) {
@@ -418,7 +420,7 @@ if (typeof window !== "undefined" && !window.__reyGondorFase9DListener) {
           // Fase 10B · Muerte en cenizas/humo: enemigos animados caen y se disuelven en cenizas; jefes/estáticos se hunden suavemente en ~0.6s soltando cenizas
           dispararCenizasMuerte3D(orc.x, orc.y, orc.isBoss ? 24 : 10, orc.isBoss ? 1.55 : 0.75);
           const giMuerte = orc.mesh.userData && orc.mesh.userData.glbInst;
-          const muerte = (!orc.isBoss && orc.role !== "mumakil" && giMuerte && giMuerte.mixer) ? iniciarMuerteEnemigo(giMuerte) : null;
+          const muerte = (!orc.isBoss && giMuerte && giMuerte.mixer) ? iniciarMuerteEnemigo(giMuerte) : null;
           if (muerte) {
             orc.mesh.rotation.x = 0;
             corpses.push({ mesh: orc.mesh, gi: giMuerte, action: muerte.action, duracion: muerte.duracion, pausado: false, descanso: 3.5, x: orc.x, y: orc.y });
@@ -430,7 +432,7 @@ if (typeof window !== "undefined" && !window.__reyGondorFase9DListener) {
         const xpGain = Math.round((orc.isBoss ? 95 : 25) * rangoXp.xpMult);
         state.orcsDefeated += 1;
         grantXp(xpGain);
-        if (orc.isBoss || orc.role === "troll" || orc.role === "brute" || orc.role === "mumakil" || orc.role === "black_guard") {
+        if (orc.isBoss || orc.role === "troll" || orc.role === "brute" || orc.role === "black_guard") {
           emitirDialogoCompanero("elite");
         }
 
@@ -969,7 +971,7 @@ if (typeof window !== "undefined" && !window.__reyGondorFase9DListener) {
           const orc = room.orcs[j];
           if (Math.hypot(a.x - orc.x, a.y - orc.y) < orc.radius + 15) {
             const oy = Math.max(WATER_Y - 0.14, getTerrainHeight2D(orc.x, orc.y)) + (orc.bossJumpZ || 0);
-            const enemyTop = oy + (orc.role === "mumakil" ? 6.0 : orc.role === "balrog" ? 5.2 : orc.role === "sauron" ? 5.1 : (orc.role === "troll" || orc.role === "brute" || orc.role === "cave_troll") ? 4.7 : (orc.role === "witch_king" || orc.role === "orthanc_specter" || orc.role === "lurtz") ? 3.85 : orc.role === "wraith" ? 3.25 : 2.75);
+            const enemyTop = oy + (orc.role === "balrog" ? 5.2 : orc.role === "sauron" ? 5.1 : (orc.role === "troll" || orc.role === "brute" || orc.role === "cave_troll") ? 4.7 : (orc.role === "witch_king" || orc.role === "orthanc_specter" || orc.role === "lurtz") ? 3.85 : orc.role === "wraith" ? 3.25 : 2.75);
             if (a.y3 >= oy - 0.45 && a.y3 <= enemyTop + 0.65) {
               const l = Math.hypot(a.vx, a.vy) || 1;
               if (damageOrc(orc, a.damage, a.vx / l, a.vy / l, 185, "arrow", a.isCrit, a.isCrit ? 28 : 16)) room.orcs.splice(j, 1);

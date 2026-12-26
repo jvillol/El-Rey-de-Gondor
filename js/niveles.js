@@ -510,7 +510,6 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
     export function createOrcEntity(x, y, levelData, role = "warrior", customHp = null, customName = null, campId = 0, glbKey = null) {
       const isBoss = ["balrog", "cave_troll", "lurtz", "orthanc_specter", "witch_king", "sauron"].includes(role);
       const isWarg = role === "warg";
-      const isMumakil = role === "mumakil";
       const isWraithEnemy = role === "wraith";
       const isTroll = role === "troll" || role === "brute" || role === "cave_troll";
       const isBerserker = role === "berserker";
@@ -519,7 +518,6 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
 
       let hp = levelData.orcHp;
       if (isBoss) hp = customHp || levelData.bossHp;
-      else if (isMumakil) hp = Math.round(levelData.orcHp * 1.45);
       else if (isTroll) hp = Math.round(levelData.orcHp * 1.36);
       else if (isBlackGuard) hp = Math.round(levelData.orcHp * 1.38);
       else if (isWraithEnemy) hp = Math.round(levelData.orcHp * 1.35);
@@ -529,7 +527,6 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
 
       let speed = levelData.orcSpeed * (0.96 + Math.random() * 0.20);
       if (isWarg) speed = levelData.orcSpeed * 3.96;
-      else if (isMumakil) speed = levelData.orcSpeed * 0.94;
       else if (isBerserker) speed = levelData.orcSpeed * 1.38;
       else if (isBlackGuard) speed = levelData.orcSpeed * 1.08;
       else if (role === "balrog") speed = levelData.orcSpeed * 1.04;
@@ -541,8 +538,8 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
       else if (isWraithEnemy) speed = levelData.orcSpeed * 1.16;
       else if (isTroll) speed = levelData.orcSpeed * 0.88;
 
-      const radius = role === "balrog" ? 32 : isMumakil ? 40 : role === "sauron" ? 31 : role === "cave_troll" ? 30 : isTroll ? 25 : (role === "witch_king" || role === "lurtz" || role === "orthanc_specter") ? 23 : (isWraithEnemy || isWarg) ? 21 : (isBlackGuard || isBerserker) ? 19 : 17;
-      const damage = role === "sauron" ? Math.round(levelData.orcDamage * 1.72) : role === "balrog" ? Math.round(levelData.orcDamage * 1.56) : role === "cave_troll" ? Math.round(levelData.orcDamage * 1.52) : (role === "witch_king" || role === "lurtz" || role === "orthanc_specter") ? Math.round(levelData.orcDamage * 1.46) : isMumakil ? Math.round(levelData.orcDamage * 1.35) : isTroll ? Math.round(levelData.orcDamage * 1.32) : isBlackGuard ? Math.round(levelData.orcDamage * 1.34) : isBerserker ? Math.round(levelData.orcDamage * 1.30) : (isWarg || isWraithEnemy) ? Math.round(levelData.orcDamage * 1.24) : levelData.orcDamage;
+      const radius = role === "balrog" ? 32 : role === "sauron" ? 31 : role === "cave_troll" ? 30 : isTroll ? 25 : (role === "witch_king" || role === "lurtz" || role === "orthanc_specter") ? 23 : (isWraithEnemy || isWarg) ? 21 : (isBlackGuard || isBerserker) ? 19 : 17;
+      const damage = role === "sauron" ? Math.round(levelData.orcDamage * 1.72) : role === "balrog" ? Math.round(levelData.orcDamage * 1.56) : role === "cave_troll" ? Math.round(levelData.orcDamage * 1.52) : (role === "witch_king" || role === "lurtz" || role === "orthanc_specter") ? Math.round(levelData.orcDamage * 1.46) : isTroll ? Math.round(levelData.orcDamage * 1.32) : isBlackGuard ? Math.round(levelData.orcDamage * 1.34) : isBerserker ? Math.round(levelData.orcDamage * 1.30) : (isWarg || isWraithEnemy) ? Math.round(levelData.orcDamage * 1.24) : levelData.orcDamage;
 
       const resolvedGlbKey = glbKey || (
         role === "balrog" ? "ballrog"
@@ -550,13 +547,12 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
         : role === "witch_king" ? "rey_brujo"
         : (role === "orthanc_specter" || isWraithEnemy) ? "espectro"
         : role === "lurtz" ? "lurtz"
-        : isMumakil ? "olifante"
         : isTroll ? "troll"
         : isBlackGuard ? "capitan_orco"
         : "orco"
       );
 
-      const basePoise = role === "sauron" ? 165 : isBoss ? 135 : (isMumakil ? 82 : (isTroll ? 70 : (isBlackGuard ? 58 : 42)));
+      const basePoise = role === "sauron" ? 165 : isBoss ? 135 : (isTroll ? 70 : (isBlackGuard ? 58 : 42));
 
       return {
         x, y, homeX: x, homeY: y, spawnX: to3DX(x), spawnZ: to3DZ(y), campId, aggroed: false, roomStage: 1,
@@ -601,7 +597,7 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
       orc.mesh = createEnemy3D(orc);
       addContactShadow(
         orc.mesh,
-        orc.role === "mumakil" ? 2.2 : (orc.role === "balrog" || orc.role === "sauron") ? 1.65 : (orc.role === "troll" || orc.role === "brute" || orc.role === "cave_troll") ? 1.45 : orc.isBoss ? 1.25 : 0.82
+        (orc.role === "balrog" || orc.role === "sauron") ? 1.65 : (orc.role === "troll" || orc.role === "brute" || orc.role === "cave_troll") ? 1.45 : orc.isBoss ? 1.25 : 0.82
       );
       const oy = orc.z !== undefined ? orc.z : obtenerAlturaSuelo(to3DX(orc.x), to3DZ(orc.y), 6.0);
       orc.mesh.position.set(to3DX(orc.x), oy, to3DZ(orc.y));

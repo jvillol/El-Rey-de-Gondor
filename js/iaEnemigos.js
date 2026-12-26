@@ -398,7 +398,12 @@ export function updateEldenBossAI(orc, room, target, dx, dy, dist, dt) {
     state.bossPhase2SubTimer = Math.max(0, state.bossPhase2SubTimer - dt);
   }
 
-  // Transición a Fase 2 al bajar del 50% de vida (onda visual de empuje no dañina + subtítulo de lore bajo la barra del Jefe)
+  // Fase 23A · Garantía estricta: el HP del jefe nunca puede aumentar durante el combate ni al entrar en Fase II
+  if (orc._lastBossHp === undefined) orc._lastBossHp = orc.hp;
+  else if (orc.hp > orc._lastBossHp) orc.hp = orc._lastBossHp;
+  else orc._lastBossHp = orc.hp;
+
+  // Transición a Fase 2 al bajar del 50% de vida (onda visual de empuje no dañina + subtítulo de lore bajo la barra del Jefe; nunca cura ni reescala HP)
   if (!orc.phaseTwoTriggered && orc.hp > 0 && orc.hp <= orc.maxHp * 0.5) {
     orc.phaseTwoTriggered = true;
     orc.phaseTwoActive = true;
@@ -645,6 +650,7 @@ function glbDe(orc) {
 }
 
 function inicializarArquetipoEnemigo(orc) {
+  if (orc.isBoss) { orc._arquetipoInit = true; return; }
   if (orc.arquetipo === undefined) orc.arquetipo = obtenerArquetipo(orc);
   orc._arquetipoInit = true;
   const arq = orc.arquetipo ? ARQUETIPOS[orc.arquetipo] : null;

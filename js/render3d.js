@@ -731,7 +731,28 @@ function aplicarArmaActivaAragorn(u) {
         const cs = compMoving ? Math.sin(state.companion.walkCycle) * 0.6 : 0;
         if (cu.leftLeg) { cu.leftLeg.rotation.x = cs; cu.rightLeg.rotation.x = -cs; }
         if (cu.weaponPivot) cu.weaponPivot.rotation.x = state.companion.swingTimer > 0 ? 1.0 : 0;
-        if (cu.shieldMesh) cu.shieldMesh.position.z = state.companion.isBlocking ? 0.62 : 0.36;
+        if (cu.shieldMesh) {
+          cu.shieldMesh.position.z = state.companion.isBlocking ? 0.62 : 0.36;
+          // Fase 23A · Escudo de Faramir con acero azulado oscuro PBR de Gondor (elimina el brillo blanco plano)
+          if (state.companion.id === "faramir" && !cu._faramirShieldStyled) {
+            cu._faramirShieldStyled = true;
+            const gondorFaceMat = new THREE.MeshStandardMaterial({
+              color: 0x1e2c3d, roughness: 0.56, metalness: 0.42, envMapIntensity: 0.72
+            });
+            const gondorRimMat = new THREE.MeshStandardMaterial({
+              color: 0x4b5563, roughness: 0.52, metalness: 0.55, envMapIntensity: 0.78
+            });
+            const gondorEmblemMat = new THREE.MeshStandardMaterial({
+              color: 0x9aa6b5, roughness: 0.50, metalness: 0.48, envMapIntensity: 0.74
+            });
+            let idxM = 0;
+            cu.shieldMesh.traverse((n) => {
+              if (!n.isMesh) return;
+              n.material = idxM === 0 ? gondorFaceMat : (idxM === 1 ? gondorRimMat : gondorEmblemMat);
+              idxM++;
+            });
+          }
+        }
 
         if (cu.glbInst) {
           const gi = cu.glbInst;
@@ -848,11 +869,17 @@ function aplicarArmaActivaAragorn(u) {
 
         // Efectos visuales 3D telegrafiados y Aura de Fuego de Fase 2 para los Bosses estilo Elden Ring
         if (orc.isBoss) {
-          // Fase 15A · Invierte la maza de Sauron en su mano derecha para que empuñe el mango y la cabeza apunte hacia arriba/adelante
+          // Fase 23A · Maza de Sauron orientada por el mango inferior con la cabeza hacia arriba/adelante + hierro forjado oscuro de Mordor
           if (orc.role === "sauron" && ou.glbInst && ou.glbInst.armaDerechaObj && !ou._sauronMazaFixed) {
             ou._sauronMazaFixed = true;
-            ou.glbInst.armaDerechaObj.rotation.x += Math.PI;
-            ou.glbInst.armaDerechaObj.position.set(0.02, -0.05, 0.04);
+            ou.glbInst.armaDerechaObj.rotation.set(0.35, 0, -0.10);
+            ou.glbInst.armaDerechaObj.position.set(0.02, 0.04, 0.04);
+            const mordorIronMat = new THREE.MeshStandardMaterial({
+              color: 0x262930, roughness: 0.45, metalness: 0.72, emissive: 0x090a0d, emissiveIntensity: 0.05, envMapIntensity: 0.85
+            });
+            ou.glbInst.armaDerechaObj.traverse((n) => {
+              if (n.isMesh) n.material = mordorIronMat;
+            });
           }
           // Fase 12 · Luz puntual cálida + brasas en el torso del Balrog para distinguirlo claramente sobre el suelo oscuro de Moria
           if (orc.role === "balrog" && !ou._balrogGlowLight) {
@@ -952,7 +979,7 @@ function aplicarArmaActivaAragorn(u) {
           }
         }
 
-        // Animación de modelos .FBX (AnimationMixer con animations[0]) y movimiento de embestida/avance para Olifante.glb estático
+        // Animación de modelos .FBX (AnimationMixer con animations[0])
         // Fase 2B: si el enemigo está desactivado fuera de su radio de activación, saltamos mixer.update(dt) para ahorrar CPU
         if (ou.glbInst && orc._iaActiva !== false) {
           const gi = ou.glbInst;
@@ -1036,30 +1063,15 @@ function aplicarArmaActivaAragorn(u) {
             gi.mixer.update(dt);
           } else if (gi.root) {
             const ph = orc.animPhase || 0;
-            const isOlifante = gi.clave === "olifante" || orc.role === "mumakil";
-            const isChargingOlifante = Boolean(isOlifante && orc.mumakChargeTimer && orc.mumakChargeTimer > 0);
             let bobY = 0, tiltX = 0, twistY = 0, swayZ = 0;
 
-            if (isOlifante) {
-              // Movimiento pesado de avance y embestida para modelos/Olifante.glb (modelo estático .glb sin esqueleto)
-              if (orcMoving) {
-                bobY = Math.abs(Math.sin(orc.walkCycle)) * (isChargingOlifante ? 0.19 : 0.12);
-                swayZ = Math.sin(orc.walkCycle) * (isChargingOlifante ? 0.08 : 0.05);
-                tiltX = isChargingOlifante ? 0.18 : 0.06;
-              } else {
-                bobY = Math.sin(state.worldTime * 1.8 + ph) * 0.025;
-              }
-              if (orc.state === "windup") tiltX = -0.14;
-              else if (orc.state === "attack") tiltX = 0.24;
+            if (orcMoving) {
+              bobY = Math.abs(Math.sin(orc.walkCycle)) * 0.07;
+              swayZ = Math.sin(orc.walkCycle) * 0.055;
+              twistY = Math.sin(orc.walkCycle) * 0.05;
+              tiltX = 0.05;
             } else {
-              if (orcMoving) {
-                bobY = Math.abs(Math.sin(orc.walkCycle)) * 0.07;
-                swayZ = Math.sin(orc.walkCycle) * 0.055;
-                twistY = Math.sin(orc.walkCycle) * 0.05;
-                tiltX = 0.05;
-              } else {
-                bobY = Math.sin(state.worldTime * 2.2 + ph) * 0.018;
-              }
+              bobY = Math.sin(state.worldTime * 2.2 + ph) * 0.018;
             }
             if (orc.hitFlashTimer > 0) tiltX -= 0.14;
             gi.root.position.y = bobY;

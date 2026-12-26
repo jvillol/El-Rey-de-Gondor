@@ -34,8 +34,8 @@ export function obtenerAlturaSuelo(wx, wz, yActual = 0, roomOverride = null) {
     bestY = Math.max(bestY, 3.5);
   }
 
-  const maxStepUp = (yActual !== undefined ? yActual : 0) + 0.95;
-  const seamPad = 0.45; // Margen de solapamiento en uniones entre rampas, escaleras y plataformas (sin grietas al cruzar bordes)
+  const maxStepUp = (yActual !== undefined ? yActual : 0) + 1.05;
+  const seamPad = 0.50; // Margen de solapamiento en uniones entre rampas, escaleras y plataformas (sin grietas al cruzar bordes)
   let foundSurfY = -999;
   for (let i = 0; i < room.walkableSurfaces.length; i++) {
     const s = room.walkableSurfaces[i];
@@ -46,7 +46,7 @@ export function obtenerAlturaSuelo(wx, wz, yActual = 0, roomOverride = null) {
       const t = s.axis === "x"
         ? Math.max(0, Math.min(1, (wx - s.minX) / Math.max(0.001, s.maxX - s.minX)))
         : Math.max(0, Math.min(1, (wz - s.minZ) / Math.max(0.001, s.maxZ - s.minZ)));
-      sy = s.yStart + (s.yEnd - s.yStart) * t;
+      sy = s.yStart + (s.yEnd - s.yStart) * t + 0.03;
     } else {
       sy = s.y || 0;
     }
