@@ -51,20 +51,15 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
     }
 
     function construirSuperficiesMinasTirith() {
+      // Fase 17A · 4 zonas abiertas alineadas en eje recto continuo (sin túneles estrechos ni giros en L)
       return [
-        // Zona 1 (Puerta Baja): terraza lateral elevada Oeste (y = 2.4) + escalera lateral (wz 61.5 -> 54.0)
-        { type: "platform", minX: -22.5, maxX: -11.5, minZ: 40.0, maxZ: 54.0, y: 2.4 },
-        { type: "ramp",     minX: -20.0, maxX: -14.0, minZ: 54.0, maxZ: 61.5, yStart: 2.4, yEnd: 0.0, axis: "z" },
-        // Zona 3 (Gran Escalinata en L): Tramo 1 (-Z, 0 -> 2.2) + Rellano (y = 2.2) + Giro 90° +X (2.2 -> 4.5)
-        { type: "ramp",     minX: -7.0,  maxX: 7.0,   minZ: 10.0, maxZ: 24.0, yStart: 2.2, yEnd: 0.0, axis: "z" },
-        { type: "platform", minX: -10.5, maxX: 9.5,   minZ: -6.0, maxZ: 10.0, y: 2.2 },
-        { type: "ramp",     minX: 9.5,   maxX: 23.5,  minZ: -5.0, maxZ: 7.0,  yStart: 2.2, yEnd: 4.5, axis: "x" },
-        // Zona 4 (Galería de los Reyes, y = 4.5) + rampa/descansillo del atajo conectando con la hoguera de Zona 3
-        { type: "platform", minX: 23.5,  maxX: 36.5,  minZ: -26.5, maxZ: 9.0, y: 4.5 },
-        { type: "ramp",     minX: 12.5,  maxX: 19.5,  minZ: -16.0, maxZ: -5.0, yStart: 4.5, yEnd: 2.55, axis: "z" },
-        { type: "platform", minX: 12.5,  maxX: 24.0,  minZ: -24.0, maxZ: -16.0, y: 4.5 },
-        // Zona 5 (Plaza del Árbol Blanco, y = 4.5): combate contra El Rey Brujo de Angmar
-        { type: "platform", minX: -12.0, maxX: 38.0,  minZ: -68.0, maxZ: -26.0, y: 4.5 }
+        // Zona 1 (Patio del Asedio, 40m x 32m, y = 0) y Zona 2 (Adarve de la Muralla, 14m x 28m, y = 0) sobre suelo plano y = 0
+        // Zona 3 (Gran Avenida Escalonada): subida recta 16m (y=0->2.2) + descansillo central 22m x 16m (y=2.2) + rampa superior 16m (y=2.2->4.5)
+        { type: "ramp",     minX: -8.0,  maxX: 8.0,  minZ: -2.0,  maxZ: 10.0,  yStart: 2.2, yEnd: 0.0, axis: "z" },
+        { type: "platform", minX: -11.0, maxX: 11.0, minZ: -18.0, maxZ: -2.0,  y: 2.2 },
+        { type: "ramp",     minX: -8.0,  maxX: 8.0,  minZ: -26.0, maxZ: -18.0, yStart: 4.5, yEnd: 2.2, axis: "z" },
+        // Zona 4 (Plaza de la Ciudadela, 44m x 44m, y = 4.5): Arena del Rey Brujo de Angmar
+        { type: "platform", minX: -22.0, maxX: 22.0, minZ: -70.0, maxZ: -26.0, y: 4.5 }
       ];
     }
 
@@ -160,7 +155,7 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
 
         // Antorchas reales con llamas/chispas flanqueando las entradas de Sala 2 y Puerta de Niebla
         const torchPairs = esMinas
-          ? [[-5.8, 35.0], [5.8, 35.0], [25.0, -23.0], [35.0, -23.0]]
+          ? [[-6.2, 37.5], [6.2, 37.5], [-5.4, -24.5], [5.4, -24.5]]
           : [[-5.8, 35.0], [5.8, 35.0], [-5.4, -22.8], [5.4, -22.8]];
         for (const [tx, tz] of torchPairs) {
           put("Torch", tx, tz, 0, 1.0);
@@ -220,59 +215,36 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
         }
 
         if (esMinas) {
-          // --- NIVEL 3 (MINAS TIRITH · FASE 13): GIROS EN L, DESNIVELES REALES Y ACCESO LIMPIO A PLAZA SUPERIOR ---
-          // Arcos monumentales en Zona 1 (calzada baja) y Zona 4 (sin pilares redundantes sobre la Puerta de Niebla)
-          put("Arch", 0, 52.5, 0, 1.25);
-          put("Arch", 30.0, -13.0, 0, 1.20);
-
-          // Estatuas ecuestres de Gondor sobre pedestales nobles (Puerta Baja y Plaza Superior del Árbol Blanco)
-          for (const [sx, sz, ry] of [[-10.5, 60.5, 0.35], [10.5, 60.5, -0.35], [4.0, -32.0, 0.4], [22.0, -32.0, -0.4]]) {
+          // --- NIVEL 3 (MINAS TIRITH · FASE 17A): 4 ZONAS ABIERTAS Y MONUMENTALES AL ESTILO EL RETORNO DEL REY ---
+          // Estatuas ecuestres de Gondor flanqueando el Patio del Asedio y la entrada a la Plaza de la Ciudadela
+          for (const [sx, sz, ry] of [[-12.5, 60.0, 0.35], [12.5, 60.0, -0.35], [-10.0, -32.0, 0.35], [10.0, -32.0, -0.35]]) {
             put("Pedestal", sx, sz, ry, 1.15, { colRad: 1.35, colH: 5.5 });
             put("Statue_Horse", sx, sz, ry, 0.85, { yOff: 1.55 });
           }
 
-          // Columnas clásicas en Puerta Baja, Rellano Central (y=2.2) y Plaza Superior (y=4.5)
-          for (const [cx, cz, tipo] of [
-            [-9.5, 48.0, "Column"], [9.5, 48.0, "Column"],
-            [-8.5, 8.2, "Column2"], [8.0, 8.2, "Column2"],
-            [25.2, -3.5, "Column"], [35.0, -3.5, "Column"],
-            [2.0, -40.0, "Column2"], [24.0, -40.0, "Column2"],
-            [2.0, -54.0, "Column2"], [24.0, -54.0, "Column2"]
+          // Estandartes de Gondor en Patio del Asedio, Adarve, Descansillo Central (y=2.2) y Plaza de la Ciudadela (y=4.5)
+          for (const [bx, bz, ry] of [
+            [-6.4, 52.0, 0.12], [6.4, 52.0, -0.12],
+            [-6.0, 24.0, 0.10], [6.0, 24.0, -0.10],
+            [-9.2, -10.0, 0.15], [9.2, -10.0, -0.15],
+            [-7.5, -60.0, 0.18], [7.5, -60.0, -0.18]
           ]) {
-            put(tipo, cx, cz, 0, 1.1, { colRad: 0.95, colH: 5.8 });
+            put("Banner", bx, bz, ry, 1.22);
           }
 
-          // Estandartes de Gondor en Puerta Baja y flanqueando el Árbol Blanco
-          for (const [bx, bz, ry] of [[-6.4, 54.0, 0.15], [6.4, 54.0, -0.15], [7.0, -61.5, 0.2], [19.0, -61.5, -0.2]]) {
-            put("Banner", bx, bz, ry, 1.15);
+          // Barricadas espaciadas en el Patio del Asedio y coberturas en el Descansillo Central
+          for (const [bx, bz] of [[-9.5, 48.0], [9.5, 48.0], [-4.5, 29.0], [4.5, 19.0], [7.0, -7.0]]) {
+            put("Barrel", bx, bz, 0.4, 1.05, { colRad: 0.7, colH: 1.5 });
+            put("Crate", bx + 1.3, bz - 0.4, 0.2, 1.05, { colRad: 0.75, colH: 1.5 });
           }
 
-          // Focos de fuego con Woodfire + llamas/chispas en Terraza Lateral, Rellano, Pasarela y Plaza Superior
-          for (const [fx, fz, sc] of [[-14.5, 44.0, 0.9], [5.5, -2.5, 0.95], [30.0, -5.0, 0.95], [3.5, -47.0, 1.0], [22.5, -47.0, 1.0]]) {
+          // Cofre opcional en zona despejada del Descansillo Central (y = 2.2)
+          put("Chest", -8.0, -10.0, Math.PI / 2, 1.2, { colRad: 0.75, colH: 1.2 });
+
+          // Braseros de fuego con Woodfire + llamas/chispas 3D en las 4 zonas
+          for (const [fx, fz, sc] of [[-12.0, 44.0, 0.95], [12.0, 44.0, 0.95], [-9.0, -14.5, 0.95], [9.0, -14.5, 0.95], [-12.0, -49.0, 1.05], [12.0, -49.0, 1.05]]) {
             put("Woodfire", fx, fz, 0, sc);
             crearLlamaYChispas3D(propGroup, fx, getPropY(fx, fz) + 0.25, fz, sc);
-          }
-
-          // Barricadas en Puerta Baja (y=0) y coberturas en el Rellano Central (y=2.2)
-          for (const [bx, bz] of [[-5.5, 51.5], [6.5, 45.5], [12.5, 49.0], [1.5, 5.5], [27.5, -18.0]]) {
-            put("Barrel", bx, bz, 0.4, 1.05, { colRad: 0.7, colH: 1.5 });
-            put("Crate", bx + 1.25, bz - 0.5, 0.2, 1.05, { colRad: 0.75, colH: 1.5 });
-          }
-
-          // Cofre opcional en la Terraza Lateral Elevada (y = 2.4) de Zona 1 + Puesto de guardia Oeste de Sala 2 (estandartes, barriles y cofre)
-          put("Chest", -18.5, 44.5, Math.PI / 2, 1.2, { colRad: 0.75, colH: 1.2 });
-          put("Pedestal", -20.2, 44.5, Math.PI / 2, 0.85);
-          put("Banner", -17.5, 18.0, 0.25, 1.18);
-          put("Banner", -17.5, 10.0, -0.25, 1.18);
-          put("Chest", -21.5, 14.0, Math.PI / 2, 1.18, { colRad: 0.75, colH: 1.2 });
-          put("Barrel", -18.2, 16.5, 0.4, 1.05, { colRad: 0.65, colH: 1.4 });
-          put("Crate", -18.2, 11.5, 0.2, 1.05, { colRad: 0.7, colH: 1.4 });
-          for (const [fx, fz, ry] of [[15.5, 44.5, -0.25], [-8.5, 56.0, 0.2], [10.5, 56.0, -0.2]]) {
-            put("Fence_Straight_Modular", fx, fz, ry, 1.05, { colRad: 1.1, colH: 1.9 });
-            put("Spikes", fx + (fx > 0 ? -1.4 : 1.4), fz + 1.1, ry, 0.95);
-          }
-          for (const [kx, kz, ry] of [[3.5, 46.0, 0.5], [-4.0, 5.0, -0.7], [28.0, -9.0, 1.2], [8.5, -45.0, 0.8], [17.5, -55.0, -1.1]]) {
-            put("Skull", kx, kz, ry, 1.1);
           }
         } else {
           // Expansión táctica progresiva para Moria, Isengard, Helm y Mordor (Fase 16: sin Wall_Modular suelto en Moria/Helm/Mordor)
@@ -304,10 +276,8 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
         }
 
         // Fase 6: rompe las líneas rectas y esquinas cuadradas en todos los niveles con peñascos PBR, escombros y caminos de gravilla
-        const esquinasRocosas = esMinas ? [
-          [-22.5, 69.5, 2.2, 1.3, 1.2, 1.2, true], [22.5, 69.5, 2.2, 1.3, 1.2, 1.1, true],
-          [-22.8, 35.5, 2.0, 1.2, 1.1, 1.2, true], [22.8, 35.5, 2.0, 1.2, 1.1, 1.2, true]
-        ] : [
+        // Fase 17A · En Minas Tirith se omiten por completo las rocas perimetrales sueltas (el recinto tiene muros almenados rectos de la Ciudad Blanca)
+        const esquinasRocosas = esMinas ? [] : [
           // Esquinas y bordes irregulares de Sala 1
           [-22.5, 69.5, 2.4, 1.4, 1.3, 1.2, true], [22.5, 69.5, 2.5, 1.3, 1.4, 1.1, true],
           [-22.8, 35.5, 2.2, 1.2, 1.2, 1.3, true], [22.8, 35.5, 2.3, 1.3, 1.1, 1.2, true],
@@ -603,11 +573,21 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
         const u3 = add1(-12.5, 42.0, "warrior", "Uruk de la Forja", "uruk_hai");    u3.arquetipo = null;
         const u4 = add1(0.0, 36.5, "archer", "Arquero Uruk-hai", "uruk");           u4.arquetipo = "arquero";
       } else if (levelData.bioma === "minas_tirith") {
-        // Nivel 3 (Minas Tirith · 5 Zonas): Zona 1 Puerta Baja + Zona 2 Pasadizo Primera Muralla (alcoba Este despejada) + arquero en terraza y=2.4
-        const e1 = add1(-2.4, 51.0, "warrior", "Escudero de Asedio", "orco");    e1.arquetipo = "escudero";
-        const e2 = add1(0.0, 40.0, "warrior", "Lancero de la Muralla", "orco");  e2.arquetipo = "lancero";
-        const e3 = add1(10.5, 42.0, "warrior", "Emboscador del Pasadizo", "orco"); e3.arquetipo = "escudero";
-        const e4 = add1(-16.0, 47.0, "archer", "Arquero de la Terraza", "orco"); e4.arquetipo = "arquero";
+        // Fase 17A · Minas Tirith: spawns en zonas abiertas y despejadas (Patio del Asedio + Adarve de la Muralla + Gran Avenida)
+        const e1 = add1(-5.0, 48.0, "warrior", "Escudero del Asedio", "orco");  e1.arquetipo = "escudero";
+        const e2 = add1(5.0, 46.0, "warrior", "Lancero del Asedio", "orco");    e2.arquetipo = "lancero";
+        const e3 = add1(0.0, 42.0, "archer", "Arquero de Mordor", "orco");      e3.arquetipo = "arquero";
+        // Enemigos de Adarve de la Muralla y Gran Avenida (roomStage = 2 para abrir la Puerta de Niebla al despejar)
+        const addMT2 = (wx, wz, role, name, glbKey, arq) => {
+          const o = spawnEnemyInRoomStage(room, levelData, 2, wx, wz, role, null, name, 2, glbKey, false);
+          o.arquetipo = arq;
+          return o;
+        };
+        addMT2(-3.5, 26.0, "warrior", "Escudero del Adarve", "orco", "escudero");
+        addMT2(3.5, 22.0, "archer", "Arquero de la Muralla", "orco", "arquero");
+        addMT2(-4.0, -7.0, "warrior", "Lancero de la Avenida", "orco", "lancero");
+        addMT2(4.0, -12.0, "warrior", "Escudero de la Avenida", "orco", "escudero");
+        addMT2(0.0, -15.5, "troll", "Bruto de Asedio", "troll", "bruto");
       } else if (levelData.bioma === "helm") {
         // Nivel 4 (Abismo de Helm · 5 Zonas): Zona 1 Calzada + Zona 2 Túnel de la Poterna (desvío Oeste)
         const h1 = add1(-3.2, 52.0, "warrior", "Uruk-hai de Asalto", "uruk_hai"); h1.arquetipo = null;
@@ -857,31 +837,15 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
         doors: { N: false, S: false, E: false, W: false },
         platforms, obstacles, crates, decorations: [],
         walkableSurfaces,
-        // Fase 9C + 10A · Barriles de pólvora / pebeteros volcables interactivos en las 5 zonas de todos los niveles
+        // Fase 9C + 17A · Barriles explosivos en zonas despejadas (Minas Tirith: Patio del Asedio, Adarve y Descansillo y=2.2)
         explosives: [
-          { x: to2DX(esMinasTirith ? 2.5 : -2.5), y: to2DY(esHelm || esMordor ? 53.0 : 41.5), y3D: 0, exploded: false, mesh: null },
-          { x: to2DX(esMinasTirith ? 2.0 : 4.2), y: to2DY(esMinasTirith ? 4.0 : 15.0), y3D: esMinasTirith ? 2.2 : (esHelm ? 1.6 : (esMordor ? 1.9 : undefined)), exploded: false, mesh: null },
-          { x: to2DX(esMinasTirith ? 29.0 : -1.5), y: to2DY(esMinasTirith ? -12.0 : -13.0), y3D: esMinasTirith ? 4.5 : (esMordor ? 2.8 : undefined), exploded: false, mesh: null }
+          { x: to2DX(esMinasTirith ? -4.5 : -2.5), y: to2DY(esMinasTirith ? 49.0 : (esHelm || esMordor ? 53.0 : 41.5)), y3D: 0, exploded: false, mesh: null },
+          { x: to2DX(esMinasTirith ? 3.5 : 4.2), y: to2DY(esMinasTirith ? 24.0 : 15.0), y3D: esMinasTirith ? 0 : (esHelm ? 1.6 : (esMordor ? 1.9 : undefined)), exploded: false, mesh: null },
+          { x: to2DX(esMinasTirith ? 4.5 : -1.5), y: to2DY(esMinasTirith ? -9.5 : -13.0), y3D: esMinasTirith ? 2.2 : (esMordor ? 2.8 : undefined), exploded: false, mesh: null }
         ],
-        // Fase 16 · Solo rejas de atajo reales empotradas de pared a pared (eliminadas las rejas falsas de Moria y Minas Tirith)
+        // Fase 17A · Purga total de rejas/atajos rotos en Isengard, Minas Tirith y Abismo de Helm (solo Mordor conserva su atajo empotrado)
         visitedZones: {},
-        shortcuts: esIsengard ? [
-          {
-            id: "isengard_atajo_trinchera", label: "Portón de la Trinchera",
-            wx: -14.8, wz: -14.0, x: to2DX(-14.8), y: to2DY(-14.0),
-            width: 5.4, height: 5.6, unlockSide: "north",
-            opened: false, openProgress: 0, colliderTag: "shortcut_isengard_1",
-            gateMesh: null, leverMesh: null
-          }
-        ] : (esHelm ? [
-          {
-            id: "helm_atajo_cavernas", label: "Reja de las Cavernas",
-            wx: -14.8, wz: -14.0, x: to2DX(-14.8), y: to2DY(-14.0),
-            width: 5.4, height: 5.6, unlockSide: "north",
-            opened: false, openProgress: 0, colliderTag: "shortcut_helm_1",
-            gateMesh: null, leverMesh: null
-          }
-        ] : (esMordor ? [
+        shortcuts: esMordor ? [
           {
             id: "mordor_atajo_barad", label: "Reja de Barad-dûr",
             wx: 14.8, wz: -14.0, x: to2DX(14.8), y: to2DY(-14.0),
@@ -889,33 +853,33 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
             opened: false, openProgress: 0, colliderTag: "shortcut_mordor_1",
             gateMesh: null, leverMesh: null
           }
-        ] : [])),
+        ] : [],
         orcs: [], pickups: [],
-        // Progresión por salas cerradas (5 zonas conectadas en los 5 niveles)
-        currentStage: 1,
-        room1Cleared: false,
-        room2Spawned: false,
+        // Progresión por salas (en Minas Tirith sin puerta cerrada intermedia: acceso abierto hasta la Puerta de Niebla del Rey Brujo)
+        currentStage: esMinasTirith ? 2 : 1,
+        room1Cleared: esMinasTirith ? true : false,
+        room2Spawned: esMinasTirith ? true : false,
         room2Cleared: false,
         shortcutOpened: false,
         bossSpawned: false,
-        // Sala 1: Punto de Gracia inicial al sur (0, 58.5) + Hoguera intermedia en Zona 3 + Cofre opcional en alcoba de Zona 2
-        shrinePos: { x: to2DX(0), y: to2DY(58.5) },
+        // Hoguera inicial + Hoguera intermedia + Cofre opcional
+        shrinePos: { x: to2DX(0), y: to2DY(esMinasTirith ? 62.0 : 58.5) },
         shrineUsed: false,
-        midGracePos: { x: to2DX(esMinasTirith ? -5.0 : 0.0), y: to2DY(esMinasTirith ? 2.0 : (esMoria || esMordor ? 13.0 : 12.5)) },
+        midGracePos: { x: to2DX(0.0), y: to2DY(esMinasTirith ? -10.0 : (esMoria || esMordor ? 13.0 : 12.5)) },
         midGraceActivated: false,
         optionalChestPos: {
-          x: to2DX(esMinasTirith ? 15.0 : (esMoria ? -15.5 : (esIsengard ? 14.0 : (esHelm ? -15.5 : 15.5)))),
-          y: to2DY(esMinasTirith ? 42.0 : (esMoria ? 43.0 : (esIsengard ? -11.5 : 42.0)))
+          x: to2DX(esMinasTirith ? -8.0 : (esMoria ? -15.5 : (esIsengard ? 14.0 : (esHelm ? -15.5 : 15.5)))),
+          y: to2DY(esMinasTirith ? -10.0 : (esMoria ? 43.0 : (esIsengard ? -11.5 : 42.0)))
         },
         optionalChestOpened: false,
-        // Puerta de Niebla del Jefe (en Minas Tirith al final del giro +X en (30, -26, y=4.5))
-        fogGatePos: { x: to2DX(esMinasTirith ? 30.0 : 0.0), y: to2DY(-26.0) },
+        // Puerta de Niebla del Jefe centrada en eje Z (0, -26) en todos los niveles (y=4.5 en Minas Tirith)
+        fogGatePos: { x: to2DX(0.0), y: to2DY(-26.0) },
         fogGateCrossed: false,
         fogGateLocked: false,
         bossDefeated: false,
-        bossMarkerPos: { x: to2DX(esMinasTirith ? 13.0 : 0.0), y: to2DY(esMinasTirith ? -47.0 : -51.5) },
+        bossMarkerPos: { x: to2DX(0.0), y: to2DY(esMinasTirith ? -49.0 : -51.5) },
         // Nueva Gracia / Portal dorado en el suelo de la Arena al derrotar al Jefe
-        portalPos: { x: to2DX(esMinasTirith ? 13.0 : 0.0), y: to2DY(esMinasTirith ? -60.5 : -58.5) },
+        portalPos: { x: to2DX(0.0), y: to2DY(-58.5) },
         portalActive: false, portalDelay: 0,
         campCenters: [
           { x: to2DX(0.0), y: to2DY(41.0), label: "Sala 1 · Puerta Baja" },

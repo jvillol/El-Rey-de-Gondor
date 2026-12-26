@@ -189,13 +189,17 @@ export function acotarEnemigoASala(orc) {
   if (!orc) return;
   if (orc.isBoss || orc.campId === 99 || orc.roomStage === 3) {
     if (state.activeBiomeType === "minas_tirith") {
-      // Plaza Superior del Árbol Blanco en Minas Tirith (desplazada en +X tras el giro en L)
-      orc.x = Math.max(to2DX(-10.5), Math.min(to2DX(36.5), orc.x));
-      orc.y = Math.max(to2DY(-66.5), Math.min(to2DY(-28.0), orc.y));
+      // Fase 17A · Plaza de la Ciudadela (44m x 44m centrada en x=0, wz ∈ [-70, -26])
+      orc.x = Math.max(to2DX(-20.2), Math.min(to2DX(20.2), orc.x));
+      orc.y = Math.max(to2DY(-68.5), Math.min(to2DY(-28.0), orc.y));
     } else {
       orc.x = Math.max(to2DX(-20.2), Math.min(to2DX(20.2), orc.x));
       orc.y = Math.max(to2DY(-71.5), Math.min(to2DY(-28.4), orc.y));
     }
+  } else if (state.activeBiomeType === "minas_tirith") {
+    // Zonas 1-3 abiertas y continuas en Minas Tirith (sin puerta cerrada entre Sala 1 y 2)
+    orc.x = Math.max(to2DX(-19.5), Math.min(to2DX(19.5), orc.x));
+    orc.y = Math.max(to2DY(-24.4), Math.min(to2DY(69.0), orc.y));
   } else if (orc.roomStage === 1) {
     orc.y = Math.max(to2DY(33.6), Math.min(to2DY(70.5), orc.y));
   } else {

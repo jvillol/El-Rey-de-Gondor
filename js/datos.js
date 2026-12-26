@@ -589,11 +589,10 @@
         { id: "orthanc",   nombre: "Torre de Orthanc",            minZ: -999, maxZ: -26 }
       ],
       minas_tirith: [
-        { id: "puerta_baja",     nombre: "Puerta Baja de la Ciudad",       minZ: 50,   maxZ: 999 },
-        { id: "primera_muralla", nombre: "Pasadizo de la Primera Muralla", minZ: 32,   maxZ: 50 },
-        { id: "gran_escalinata", nombre: "Gran Escalinata en L",           minZ: -6,   maxZ: 32 },
-        { id: "galeria_reyes",   nombre: "Galería de los Reyes",           minZ: -26,  maxZ: -6 },
-        { id: "plaza_arbol",     nombre: "Plaza del Árbol Blanco",         minZ: -999, maxZ: -26 }
+        { id: "patio_asedio",    nombre: "Patio del Asedio",        minZ: 38,   maxZ: 999 },
+        { id: "adarve_muralla",  nombre: "Adarve de la Muralla",    minZ: 10,   maxZ: 38 },
+        { id: "gran_avenida",    nombre: "Gran Avenida Escalonada", minZ: -26,  maxZ: 10 },
+        { id: "plaza_ciudadela", nombre: "Plaza de la Ciudadela",   minZ: -999, maxZ: -26 }
       ],
       helm: [
         { id: "calzada_muro",           nombre: "Calzada del Muro del Bajo",           minZ: 50,   maxZ: 999 },
