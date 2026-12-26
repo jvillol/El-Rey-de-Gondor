@@ -703,6 +703,12 @@ function aplicarArmaActivaAragorn(u) {
 
         // Efectos visuales 3D telegrafiados y Aura de Fuego de Fase 2 para los Bosses estilo Elden Ring
         if (orc.isBoss) {
+          // Fase 15A · Invierte la maza de Sauron en su mano derecha para que empuñe el mango y la cabeza apunte hacia arriba/adelante
+          if (orc.role === "sauron" && ou.glbInst && ou.glbInst.armaDerechaObj && !ou._sauronMazaFixed) {
+            ou._sauronMazaFixed = true;
+            ou.glbInst.armaDerechaObj.rotation.x += Math.PI;
+            ou.glbInst.armaDerechaObj.position.set(0.02, -0.05, 0.04);
+          }
           // Fase 12 · Luz puntual cálida + brasas en el torso del Balrog para distinguirlo claramente sobre el suelo oscuro de Moria
           if (orc.role === "balrog" && !ou._balrogGlowLight) {
             const bLight = new THREE.PointLight(0xff5a1a, 5.2, 20, 1.5);

@@ -138,6 +138,22 @@ export function resolverColisionesSolidasConProps(entity, room) {
     }
   }
 
+  // Fase 15A · Mordor (Puente sobre la Lava): si Aragorn o un enemigo cae por debajo del nivel del puente sobre la lava, recibe daño de fuego y regresa arriba
+  if (state.activeBiomeType === "mordor") {
+    const mwx = to3DX(entity.x), mwz = to3DZ(entity.y);
+    const ezNow = entity.z !== undefined ? entity.z : ez;
+    if (mwz > 2.5 && mwz < 27.5 && ezNow < 0.25 && getTerrainHeight3D(mwx, mwz) < WATER_Y + 0.12) {
+      if (entity.hp > 0 && (!entity._lavaTick || performance.now() - entity._lavaTick > 900)) {
+        entity._lavaTick = performance.now();
+        entity.hp = Math.max(1, entity.hp - 12);
+      }
+      entity.x = to2DX(0);
+      entity.y = to2DY(13.0);
+      entity.z = 1.95;
+      if (entity.vz !== undefined) entity.vz = 0;
+    }
+  }
+
   // Impide que la altura Y (entity.z) baje jamás por debajo del suelo/rampa/plataforma (evita caer a través del suelo al saltar/rodar)
   const minFloorZ = obtenerAlturaSuelo2D(entity.x, entity.y, entity.z !== undefined ? entity.z : ez, room);
   if (entity.z !== undefined && entity.z < minFloorZ) {

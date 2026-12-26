@@ -360,17 +360,12 @@ window.addEventListener("keydown", (e) => {
           colors[i * 3] = tmpC.r; colors[i * 3 + 1] = tmpC.g; colors[i * 3 + 2] = tmpC.b;
         }
       } else if (bioma === "isengard") {
-        const cMudDeep = new THREE.Color(0x1b1511);
-        const cMudMid = new THREE.Color(0x33271e);
-        const cCinder = new THREE.Color(0x47382c);
+        // Fase 15A · Color uniforme de tierra/barro húmedo (elimina el patrón sin+cos que dibujaba manchas negras ovaladas)
+        const cMudBase = new THREE.Color(0x3f3730);
         for (let i = 0; i < posArr.count; i++) {
           const vx = posArr.getX(i), vz = posArr.getZ(i);
-          const vy = getTerrainHeight3D(vx, vz);
-          posArr.setY(i, vy);
-          const n = (Math.sin(vx * 0.12 + vz * 0.10) + Math.cos(vx * 0.06 - vz * 0.08) + 2) * 0.25;
-          tmpC.copy(cMudDeep).lerp(cMudMid, 0.3 + n * 0.7);
-          if (Math.abs(vx) < 5.2) tmpC.lerp(cCinder, (1 - Math.abs(vx) / 5.2) * 0.55);
-          colors[i * 3] = tmpC.r; colors[i * 3 + 1] = tmpC.g; colors[i * 3 + 2] = tmpC.b;
+          posArr.setY(i, getTerrainHeight3D(vx, vz));
+          colors[i * 3] = cMudBase.r; colors[i * 3 + 1] = cMudBase.g; colors[i * 3 + 2] = cMudBase.b;
         }
       } else if (bioma === "minas_tirith") {
         const cMarbleBright = new THREE.Color(0xeae5dc);
@@ -1292,6 +1287,30 @@ window.addEventListener("keydown", (e) => {
         buildStoneStaircase({ minX: 12.5, maxX: 19.5, minZ: -16.0, maxZ: -5.0, yStart: 4.5, yEnd: 2.55, axis: "z", steps: 10 });
         addStone(11.4, 4.65, 7.9, 18.25, 4.5 - 2.42, -20.0, mtMarbleMat);
         addStone(11.8, 0.24, 8.2, 18.25, 4.5 - 0.14, -20.0, mtTrimMat);
+        // Fase 15A · Muros laterales sólidos empotrando la Reja de los Reyes (wx=16, wz=-16) de pared a pared (imposible rodearla)
+        addStone(2.8, 5.8, 1.8, 11.9, 4.5 + 2.9, -16.0, mtMarbleMat);
+        pushCollider3D(10.5, -17.0, 13.3, -15.0, 10.5);
+        addStone(5.8, 5.8, 1.8, 21.6, 4.5 + 2.9, -16.0, mtMarbleMat);
+        pushCollider3D(18.7, -17.0, 24.6, -15.0, 10.5);
+
+        // Fase 15A · Flanco izquierdo (Oeste) de Sala 2 en Minas Tirith: Columnata de la Ciudad Blanca, muro almenado y puesto de guardia
+        addStone(1.8, 7.2, 48.0, -25.8, 3.4, 2.0, mtMarbleMat);
+        pushCollider3D(-27.2, -23.0, -24.6, 28.0, 12.0);
+        for (let cz = -20; cz <= 24; cz += 4.4) {
+          addStone(1.9, 1.2, 2.2, -25.8, 7.5, cz, mtTrimMat);
+        }
+        // Columnata blanca con arcos y dintel continuo en wx = -14.5 (wz -2..22)
+        for (const cz of [22.0, 14.0, 6.0, -2.0]) {
+          addStone(1.5, 5.8, 1.5, -14.5, 2.9, cz, mtMarbleMat);
+          addStone(1.9, 0.4, 1.9, -14.5, 0.2, cz, mtTrimMat);
+          pushCollider3D(-15.3, cz - 0.8, -13.7, cz + 0.8, 6.2);
+        }
+        addStone(1.7, 1.1, 26.5, -14.5, 6.2, 10.0, mtTrimMat);
+        // Muretes bajos de cobertura del puesto de guardia Oeste (wx = -19.5, wz = 14.0)
+        addStone(4.2, 1.35, 0.9, -19.5, 0.68, 18.8, mtTrimMat);
+        pushCollider3D(-21.7, 18.2, -17.3, 19.4, 1.6);
+        addStone(4.2, 1.35, 0.9, -19.5, 0.68, 9.2, mtTrimMat);
+        pushCollider3D(-21.7, 8.6, -17.3, 9.8, 1.6);
         // Parapeto Sur de la pasarela (borde Oeste abierto para poder saltar al nivel inferior)
         addStone(13.4, 1.35, 0.9, 30.0, 4.5 + 0.68, 9.15, mtTrimMat);
         pushCollider3D(23.3, 8.6, 36.8, 9.6, 6.2);
@@ -1791,14 +1810,17 @@ window.addEventListener("keydown", (e) => {
         addBox(grupoEscenario, 1.4, 5.6, 8.8, 18.0, 2.8, 42.0, obsidianMat).userData.sinRelieveOrganico = true;
         pushCollider3D(17.2, 37.6, 19.0, 46.4, 6.0);
 
-        // Zona 3: Puente sobre la Lava (plataforma elevada de obsidiana y=1.9 + rampa Sur + barandillas/colisiones laterales anti-lava)
+        // Zona 3: Puente sobre la Lava (plataforma elevada de obsidiana y=1.9 + rampa Sur + barandillas/colisiones perimetrales anti-lava)
         addBox(grupoEscenario, 15.0, 2.2, 14.0, 0.0, 1.9 - 1.1, 13.0, obsidianMat).userData.sinRelieveOrganico = true;
-        // Barandillas de obsidiana y colisionadores firmes a ambos lados del puente y de la rampa Sur para impedir caminar sobre la lava
+        // Barandillas de obsidiana y colisionadores firmes en todo el perímetro del puente, rampa Sur y enlace Norte para impedir caminar sobre la lava
         for (const side of [-1, 1]) {
           addBox(grupoEscenario, 0.9, 1.35, 14.4, side * 7.85, 1.9 + 0.65, 13.0, obsidianMat).userData.sinRelieveOrganico = true;
           pushCollider3D(side < 0 ? -9.2 : 7.35, 5.6, side < 0 ? -7.35 : 9.2, 20.4, 8.0);
           addBox(grupoEscenario, 0.8, 1.25, 7.2, side * 4.85, 1.1 + 0.55, 23.5, obsidianMat).userData.sinRelieveOrganico = true;
           pushCollider3D(side < 0 ? -6.2 : 4.45, 19.8, side < 0 ? -4.45 : 6.2, 27.2, 7.0);
+          // Cierre Norte del puente enlazando con Corredor de Barad-dûr (wx ±4.5..7.5 en wz = 5.8)
+          addBox(grupoEscenario, 3.6, 1.35, 0.9, side * 6.0, 1.9 + 0.65, 5.8, obsidianMat).userData.sinRelieveOrganico = true;
+          pushCollider3D(side < 0 ? -8.0 : 4.2, 5.0, side < 0 ? -4.2 : 8.0, 6.6, 8.0);
         }
         for (let st = 0; st < 8; st++) {
           const sy = 0.25 + (1.65 * (st + 0.5)) / 8;

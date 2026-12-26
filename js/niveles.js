@@ -259,9 +259,14 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
             put("Crate", bx + 1.25, bz - 0.5, 0.2, 1.05, { colRad: 0.75, colH: 1.5 });
           }
 
-          // Cofre opcional en la Terraza Lateral Elevada (y = 2.4) de Zona 1
+          // Cofre opcional en la Terraza Lateral Elevada (y = 2.4) de Zona 1 + Puesto de guardia Oeste de Sala 2 (estandartes, barriles y cofre)
           put("Chest", -18.5, 44.5, Math.PI / 2, 1.2, { colRad: 0.75, colH: 1.2 });
           put("Pedestal", -20.2, 44.5, Math.PI / 2, 0.85);
+          put("Banner", -17.5, 18.0, 0.25, 1.18);
+          put("Banner", -17.5, 10.0, -0.25, 1.18);
+          put("Chest", -21.5, 14.0, Math.PI / 2, 1.18, { colRad: 0.75, colH: 1.2 });
+          put("Barrel", -18.2, 16.5, 0.4, 1.05, { colRad: 0.65, colH: 1.4 });
+          put("Crate", -18.2, 11.5, 0.2, 1.05, { colRad: 0.7, colH: 1.4 });
           for (const [fx, fz, ry] of [[15.5, 44.5, -0.25], [-8.5, 56.0, 0.2], [10.5, 56.0, -0.2]]) {
             put("Fence_Straight_Modular", fx, fz, ry, 1.05, { colRad: 1.1, colH: 1.9 });
             put("Spikes", fx + (fx > 0 ? -1.4 : 1.4), fz + 1.1, ry, 0.95);
@@ -270,20 +275,29 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
             put("Skull", kx, kz, ry, 1.1);
           }
         } else {
-          // Expansión táctica progresiva para Moria, Isengard, Helm y Mordor:
-          // patio con cobertura, cuello de botella al Norte y desvío lateral con Cofre opcional
+          // Expansión táctica progresiva para Moria, Isengard, Helm y Mordor (evitando bloques sueltos en Cavernas de Helm y props sobre la lava de Mordor)
+          const esMordorP = bioma === "mordor";
+          const esHelmP = bioma === "helm";
           for (const side of [-1, 1]) {
-            put("Wall_Modular", side * 8.6, -13.5, Math.PI / 2, 1.05, { colRad: 1.3, colH: 4.2 });
-            put("Column", side * 11.0, 12.0, 0, 1.05, { colRad: 0.9, colH: 5.2 });
-            put("Fence_Straight_Modular", side * 14.5, 4.5, side * 0.25, 1.0, { colRad: 1.0, colH: 1.8 });
+            if (!esHelmP && !esMordorP) {
+              put("Wall_Modular", side * 8.6, -13.5, Math.PI / 2, 1.05, { colRad: 1.3, colH: 4.2 });
+            }
+            if (!esMordorP) {
+              put("Column", side * 11.0, 12.0, 0, 1.05, { colRad: 0.9, colH: 5.2 });
+              put("Fence_Straight_Modular", side * 14.5, 4.5, side * 0.25, 1.0, { colRad: 1.0, colH: 1.8 });
+            }
           }
           if (room && room.optionalChestPos) {
             put("Chest", to3DX(room.optionalChestPos.x), to3DZ(room.optionalChestPos.y), Math.PI / 2, 1.18, { colRad: 0.75, colH: 1.2 });
           }
-          for (const [bx, bz] of [[-18.0, 48.0], [18.0, 48.0], [-15.5, 9.0], [15.5, -7.5]]) {
+          const propSpots = esMordorP
+            ? [[-14.0, 53.0], [14.0, 53.0], [-4.5, 16.5], [4.5, 10.5]]
+            : [[-18.0, 48.0], [18.0, 48.0], [-15.5, 9.0], [15.5, -7.5]];
+          for (const [bx, bz] of propSpots) {
+            if (esMordorP && getTerrainHeight3D(bx, bz) < WATER_Y + 0.15 && Math.abs(bx) > 6.5) continue;
             put("Barrel", bx, bz, 0.3, 1.0, { colRad: 0.65, colH: 1.4 });
             put("Crate", bx + 1.2, bz + 0.4, 0.5, 1.0, { colRad: 0.7, colH: 1.4 });
-            put("Spikes", bx - 1.3, bz - 0.8, 0.2, 0.9);
+            if (!esMordorP) put("Spikes", bx - 1.3, bz - 0.8, 0.2, 0.9);
             put("Skull", bx + 0.5, bz - 1.2, 0.8, 1.0);
           }
         }
@@ -625,9 +639,12 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
         const i4 = add2(11.5, -11.5, "warrior", "Emboscador Uruk-hai", 3, "uruk_hai");   i4.arquetipo = null;
         const i5 = add2(0.0, -18.5, "archer", "Arquero de Orthanc", 3, "uruk");          i5.arquetipo = "arquero";
       } else if (levelData.bioma === "minas_tirith") {
-        // Nivel 3 (Minas Tirith · Fase 8A Zona 2 Escalinata en L):
+        // Nivel 3 (Minas Tirith · 5 Zonas):
+        // - Flanco Oeste (Columnata y puesto de guardia): 1 Escudero + 1 Arquero
         // - Rellano Central (y=2.2): Escudero, Lancero y Arquero
-        // - Pasarela Superior tras giro 90° en +X (y=4.5): Escudero, Lancero y Bruto antes de la Plaza Superior
+        // - Pasarela Superior (y=4.5): Escudero, Lancero y Bruto antes de la Plaza del Árbol Blanco
+        const w1 = add2(-19.5, 15.5, "warrior", "Escudero de la Columnata", 2, "orco"); w1.arquetipo = "escudero";
+        const w2 = add2(-20.0, 11.0, "archer", "Arquero del Flanco Oeste", 2, "orco");  w2.arquetipo = "arquero";
         const s1 = add2(-3.5, 3.5, "warrior", "Escudero del Rellano", 2, "orco"); s1.arquetipo = "escudero";
         const l1 = add2(4.5, 1.5, "warrior", "Lancero del Rellano", 2, "orco");   l1.arquetipo = "lancero";
         const a1 = add2(-6.5, -2.5, "archer", "Arquero de la Ciudadela", 2, "orco"); a1.arquetipo = "arquero";

@@ -188,7 +188,50 @@ export function updateCompanion(dt) {
   state.companion.x = Math.max(CONFIG.wallThickness + state.companion.radius, Math.min(CONFIG.worldWidth - CONFIG.wallThickness - state.companion.radius, state.companion.x));
   state.companion.y = Math.max(CONFIG.wallThickness + state.companion.radius, Math.min(CONFIG.worldHeight - CONFIG.wallThickness - state.companion.radius, state.companion.y));
   resolverColisionesSolidasConProps(state.companion, room);
-  state.companion.z = obtenerAlturaSuelo2D(state.companion.x, state.companion.y, state.companion.z || 0, room);
+
+  // Fase 15A · Física vertical y salto automático del compañero ante escalones/plataformas (0.35m–2.1m) + rescate anti-atasco (> 16m durante 2.5s)
+  if (state.companion.z === undefined) state.companion.z = obtenerAlturaSuelo2D(state.companion.x, state.companion.y, 0, room);
+  if (state.companion.vz === undefined) state.companion.vz = 0;
+  const compGround = obtenerAlturaSuelo2D(state.companion.x, state.companion.y, state.companion.z, room);
+  const compGrounded = state.companion.z <= compGround + 0.14 && state.companion.vz <= 0;
+  if (compGrounded) {
+    state.companion.z = compGround;
+    state.companion.vz = 0;
+    const cSpd = Math.hypot(state.companion.vx, state.companion.vy);
+    if (cSpd > 10) {
+      const aX = state.companion.x + (state.companion.vx / cSpd) * 42;
+      const aY = state.companion.y + (state.companion.vy / cSpd) * 42;
+      const aheadH = obtenerAlturaSuelo2D(aX, aY, state.companion.z + 2.1, room);
+      const deltaY = aheadH - state.companion.z;
+      if ((deltaY >= 0.35 && deltaY <= 2.15) || (aragorn.z > state.companion.z + 0.65 && Math.hypot(aragorn.x - state.companion.x, aragorn.y - state.companion.y) < 260)) {
+        state.companion.vz = 9.6;
+        state.companion.x += (state.companion.vx / cSpd) * 14;
+        state.companion.y += (state.companion.vy / cSpd) * 14;
+      }
+    }
+  } else {
+    state.companion.vz -= 24.5 * dt;
+    state.companion.z += state.companion.vz * dt;
+    if (state.companion.z <= compGround) {
+      state.companion.z = compGround;
+      state.companion.vz = 0;
+    }
+  }
+
+  const distToHero = Math.hypot(state.companion.x - aragorn.x, state.companion.y - aragorn.y);
+  if (distToHero > 400 || (Math.abs(state.companion.z - aragorn.z) > 2.3 && distToHero > 180)) {
+    state.companion._farTimer = (state.companion._farTimer || 0) + dt;
+    if (state.companion._farTimer > 2.5) {
+      state.companion._farTimer = 0;
+      state.companion.x = aragorn.x - Math.cos(aragorn.aimAngle) * 52;
+      state.companion.y = aragorn.y - Math.sin(aragorn.aimAngle) * 52;
+      resolverColisionesSolidasConProps(state.companion, room);
+      state.companion.z = obtenerAlturaSuelo2D(state.companion.x, state.companion.y, aragorn.z + 0.5, room);
+      state.companion.vz = 0;
+    }
+  } else {
+    state.companion._farTimer = 0;
+  }
 }
 
 // =========================================================================
@@ -1056,7 +1099,38 @@ export function updateOrcs(dt) {
     orc.knockbackVx *= damp; orc.knockbackVy *= damp;
     acotarEnemigoASala(orc);
     resolverColisionesSolidasConProps(orc, room);
-    orc.z = obtenerAlturaSuelo2D(orc.x, orc.y, orc.z !== undefined ? orc.z : 0, room);
+    // Fase 15A · Salto automático de enemigos ante bordes/plataformas (0.35m–2.1m) o cuando Aragorn está más alto
+    if (orc.z === undefined) orc.z = obtenerAlturaSuelo2D(orc.x, orc.y, 0, room);
+    if (orc.vz === undefined) orc.vz = 0;
+    const orcGround = obtenerAlturaSuelo2D(orc.x, orc.y, orc.z, room);
+    const orcGrounded = orc.z <= orcGround + 0.14 && orc.vz <= 0;
+    if (orcGrounded) {
+      orc.z = orcGround;
+      orc.vz = 0;
+      if (!orc.isBoss && orc.role !== "mumakil" && orc.aggroed) {
+        const oSpd = Math.hypot(orc.vx, orc.vy);
+        if (oSpd > 8) {
+          const aX = orc.x + (orc.vx / oSpd) * 42;
+          const aY = orc.y + (orc.vy / oSpd) * 42;
+          const aheadH = obtenerAlturaSuelo2D(aX, aY, orc.z + 2.1, room);
+          const deltaY = aheadH - orc.z;
+          if ((deltaY >= 0.35 && deltaY <= 2.1) || (aragorn.z > orc.z + 0.65 && Math.hypot(aragorn.x - orc.x, aragorn.y - orc.y) < 190 && (orc._jumpCd || 0) <= 0)) {
+            orc.vz = 9.2;
+            orc._jumpCd = 1.4;
+            orc.x += (orc.vx / oSpd) * 12;
+            orc.y += (orc.vy / oSpd) * 12;
+          }
+        }
+      }
+    } else {
+      orc.vz -= 24.5 * dt;
+      orc.z += orc.vz * dt;
+      if (orc.z <= orcGround) {
+        orc.z = orcGround;
+        orc.vz = 0;
+      }
+    }
+    if ((orc._jumpCd || 0) > 0) orc._jumpCd = Math.max(0, orc._jumpCd - dt);
   }
 
   // 1. DESBLOQUEO DE SALA 1 -> SALA 2

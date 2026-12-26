@@ -277,18 +277,18 @@ export function obtenerMaterialPBRBioma(bioma, tipo = "suelo", repOverride = nul
   const cacheKey = `${bioma}_${tipo}_${rx}x${ry}_${vc ? "vc" : "std"}`;
   if (pbrMaterialCache[cacheKey]) return pbrMaterialCache[cacheKey];
 
-  // Fase 11B: suelo/gravilla de Isengard usa barro apisonado + grava fina sin manchas redondeadas repetitivas
+  // Fase 11B + 15A: suelo/gravilla de Isengard sin vertexColors oscuros ovalados (textura continua de barro/piedra)
   if (bioma === "isengard" && (tipo === "suelo" || tipo === "gravilla")) {
     const { map, bumpMap } = obtenerTexturasSueloIsengard(Math.max(4, Math.round(rx * 0.65)), Math.max(4, Math.round(ry * 0.65)));
     const mat = new THREE.MeshStandardMaterial({
-      color: tipo === "gravilla" ? 0x9e9286 : 0xcbc0b4,
+      color: tipo === "gravilla" ? 0x8f857a : 0xb8aea2,
       map,
       bumpMap,
       bumpScale: 0.24,
       roughnessMap: bumpMap,
-      roughness: tipo === "gravilla" ? 0.96 : 0.88,
-      metalness: 0.08,
-      vertexColors: vc
+      roughness: tipo === "gravilla" ? 0.96 : 0.90,
+      metalness: 0.06,
+      vertexColors: false
     });
     marcarActivoCompartido(mat);
     pbrMaterialCache[cacheKey] = mat;

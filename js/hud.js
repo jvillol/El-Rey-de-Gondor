@@ -1223,8 +1223,11 @@ import {
         ctx.fillStyle = "#f2e3bc";
         ctx.fillText("La Torre Oscura se derrumba y Aragorn es coronado Rey de Gondor", CONFIG.width / 2, cy + 36);
       }
+      const lvlEnd = getCurrentLevel();
+      const lvlNum = lvlEnd ? lvlEnd.id : (state.currentLevelIndex + 1);
+      const lvlNom = lvlEnd ? ` (${lvlEnd.name})` : "";
       ctx.font = "500 16.5px 'Segoe UI', sans-serif"; ctx.fillStyle = "#d8e1eb";
-      ctx.fillText(`Nivel alcanzado: ${state.currentLevelIndex + 1}/${NIVELES.length}   ·   Enemigos derrotados: ${state.orcsDefeated}`, CONFIG.width / 2, CONFIG.height / 2 + 24);
+      ctx.fillText(`Nivel alcanzado: ${lvlNum}/${NIVELES.length}${lvlNom}   ·   Enemigos derrotados: ${state.orcsDefeated}`, CONFIG.width / 2, CONFIG.height / 2 + 24);
       ctx.fillStyle = "#1b4d2e"; ctx.fillRect(restartButton.x, restartButton.y, restartButton.width, restartButton.height);
       ctx.strokeStyle = "#e2cfa2"; ctx.lineWidth = 2; ctx.strokeRect(restartButton.x, restartButton.y, restartButton.width, restartButton.height);
       ctx.font = "600 16px 'Segoe UI', sans-serif"; ctx.fillStyle = "#f4f8ff";
