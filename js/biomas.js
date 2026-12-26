@@ -491,8 +491,8 @@ window.addEventListener("keydown", (e) => {
         return Math.sin(z * 0.05) * 2.4 * pinch1 * pinch2;
       };
 
-      // Calzada central conectando Sala 1 -> Sala 2 -> Sala 3 (en Isengard se omite el overlay de tierra con manchas ovaladas; usa el suelo PBR continuo)
-      if (bioma === "minas_tirith" || bioma === "helm") {
+      // Calzada central (solo en Abismo de Helm; Minas Tirith usa sus losas urbanas PBR y Isengard su suelo continuo)
+      if (bioma === "helm") {
         const roadLen = 142;
         const roadGeo = new THREE.PlaneGeometry(6.2, roadLen, 16, 160);
         roadGeo.rotateX(-Math.PI / 2);
@@ -1204,8 +1204,8 @@ window.addEventListener("keydown", (e) => {
           const bGrp = new THREE.Group();
           bGrp.position.set(x, y, z);
           bGrp.rotation.y = rotY;
-          addBox(bGrp, 1.35, 3.2, 0.08, 0, 0, 0, gondorBlueMat);
-          addBox(bGrp, 0.85, 2.2, 0.10, 0, 0.1, 0.01, gondorBannerMat);
+          addBox(bGrp, 1.35, 3.2, 0.08, 0, 0, 0, gondorBlueMat).userData.skipPBR = true;
+          addBox(bGrp, 0.85, 2.2, 0.10, 0, 0.1, 0.01, gondorBannerMat).userData.skipPBR = true;
           addBox(bGrp, 1.55, 0.16, 0.16, 0, 1.65, 0, mtTrimMat);
           grupoEscenario.add(bGrp);
         };
@@ -1332,7 +1332,7 @@ window.addEventListener("keydown", (e) => {
           const fGrp = new THREE.Group();
           fGrp.position.set(0.0, 0.0, 18.0);
           addCyl(fGrp, 4.2, 4.5, 0.85, 0, 0.42, 0, mtMarbleMat, 12);
-          addCyl(fGrp, 3.6, 3.6, 0.14, 0, 0.78, 0, fountainWaterMat, 12);
+          addCyl(fGrp, 3.6, 3.6, 0.14, 0, 0.78, 0, fountainWaterMat, 12).userData.skipPBR = true;
           addCyl(fGrp, 0.75, 1.15, 2.4, 0, 1.5, 0, mtTrimMat, 10);
           addCyl(fGrp, 1.85, 0.7, 0.45, 0, 2.6, 0, mtMarbleMat, 10);
           addCyl(fGrp, 0.35, 0.55, 1.3, 0, 3.3, 0, mtTrimMat, 8);
@@ -1342,8 +1342,9 @@ window.addEventListener("keydown", (e) => {
 
         // --- ZONA 5: ATALAYA DEL BALUARTE (Mirador elevado opcional Oeste: rampa wx ∈ [-31, -22], terraza wx ∈ [-55, -31], wz ∈ [4, 26], y = 2.6) ---
         buildSolidRampX(8.0, -31.0, -22.0, 15.0, 2.6, 0.0, 10);
-        crearMuroSolido(grupoEscenario, 9.6, 4.6, 1.4, -26.5, 2.3, 10.3, mtMarbleMat, { h3D: 16 });
-        crearMuroSolido(grupoEscenario, 9.6, 4.6, 1.4, -26.5, 2.3, 19.7, mtMarbleMat, { h3D: 16 });
+        // Fase 19 · Parapetos laterales cerrados a ras de la rampa de la Atalaya (desde y=-0.4 hasta y=5.8) para impedir colarse por los bordes
+        crearMuroSolido(grupoEscenario, 10.4, 6.2, 1.4, -26.5, 2.7, 10.4, mtMarbleMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 10.4, 6.2, 1.4, -26.5, 2.7, 19.6, mtMarbleMat, { h3D: 16 });
         // Base maciza de la Atalaya (y = -0.2 .. 2.6) para impedir meterse debajo
         addStone(24.0, 2.8, 22.0, -43.0, 2.6 - 1.42, 15.0, mtMarbleMat);
         addStone(24.4, 0.22, 22.4, -43.0, 2.6 - 0.11, 15.0, mtTrimMat);
@@ -1357,8 +1358,9 @@ window.addEventListener("keydown", (e) => {
 
         // --- ZONA 6: GRAN AVENIDA ESCALONADA (16m ancho, subida maciza continua y = 0 -> 4.5 con descansillo 22m x 10m) ---
         buildSolidRampZ(16.0, -8.0, 2.0, 2.2, 0.0, 12);
-        crearMuroSolido(grupoEscenario, 1.4, 5.2, 10.6, -8.7, 2.6, -3.0, mtMarbleMat, { h3D: 16 });
-        crearMuroSolido(grupoEscenario, 1.4, 5.2, 10.6, 8.7, 2.6, -3.0, mtMarbleMat, { h3D: 16 });
+        // Fase 19 · Parapetos a ras en ambos costados de la Gran Avenida Escalonada (0 huecos laterales)
+        crearMuroSolido(grupoEscenario, 1.5, 6.2, 11.2, -8.55, 2.7, -3.0, mtMarbleMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 1.5, 6.2, 11.2, 8.55, 2.7, -3.0, mtMarbleMat, { h3D: 16 });
         // Descansillo central amplio de combate (22m x 10m: wx ∈ [-11, 11], wz ∈ [-18, -8], y = 2.2)
         addStone(22.0, 2.4, 10.0, 0.0, 2.2 - 1.22, -13.0, mtMarbleMat);
         addStone(22.4, 0.22, 10.4, 0.0, 2.2 - 0.11, -13.0, mtTrimMat);
@@ -1372,8 +1374,8 @@ window.addEventListener("keydown", (e) => {
         }
         // Tramo superior macizo (16m ancho: wx ∈ [-8, 8], wz ∈ [-26, -18], y = 2.2 -> 4.5)
         buildSolidRampZ(16.0, -26.0, -18.0, 4.5, 2.2, 10);
-        crearMuroSolido(grupoEscenario, 1.4, 7.2, 8.6, -8.7, 3.6, -22.0, mtMarbleMat, { h3D: 16 });
-        crearMuroSolido(grupoEscenario, 1.4, 7.2, 8.6, 8.7, 3.6, -22.0, mtMarbleMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 1.5, 7.8, 9.2, -8.55, 3.7, -22.0, mtMarbleMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 1.5, 7.8, 9.2, 8.55, 3.7, -22.0, mtMarbleMat, { h3D: 16 });
 
         // --- ZONA 7: PLAZA DE LA CIUDADELA Y EL ÁRBOL BLANCO (48m x 48m: wx ∈ [-24, 24], wz ∈ [-74, -26], y = 4.5) ---
         addStone(48.0, 4.7, 48.0, 0.0, 4.5 - 2.38, -50.04, mtMarbleMat);
@@ -1403,10 +1405,11 @@ window.addEventListener("keydown", (e) => {
         treeGrp.position.set(0.0, 4.5, -68.0);
         const treeMat = makeMat(0xedf2fa, 0.35, 0.1, 0xd8e6ff, 0.42);
         addCyl(treeGrp, 2.8, 3.1, 0.45, 0, 0.22, 0, mtTrimMat, 14);
-        addCyl(treeGrp, 0.42, 0.68, 4.2, 0, 2.3, 0, treeMat, 8);
+        addCyl(treeGrp, 0.42, 0.68, 4.2, 0, 2.3, 0, treeMat, 8).userData.skipPBR = true;
         for (let b = 0; b < 6; b++) {
           const ang = (b / 6) * Math.PI * 2;
           const br = addCyl(treeGrp, 0.10, 0.26, 3.4, Math.cos(ang) * 1.1, 4.6, Math.sin(ang) * 1.1, treeMat, 6);
+          br.userData.skipPBR = true;
           br.rotation.z = -Math.cos(ang) * 0.62;
           br.rotation.x = Math.sin(ang) * 0.62;
         }

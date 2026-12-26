@@ -13,10 +13,11 @@ import {
   aplicarRelieveOrganicoMalla, crearRocaPBR, crearFranjaCaminoGravilla,
   obtenerMaterialPBRBioma, aplicarMaterialesPBRAlEscenario, aplicarAtmosferaEpicaNivel,
   activeFireEmitters, limpiarFuegosActivos, crearLlamaYChispas3D, actualizarFuegosActivos,
-  crearTexturaParticulaCircularSuave
+  crearTexturaParticulaCircularSuave, inicializarEntornoIBL, normalizarMaterialesModelo3D
 } from "./materialesPBR.js";
 import { obtenerMallasOclusorasCamara, actualizarCamara3D } from "./camara.js";
 import { obtenerAlturaSuelo2D } from "./colisiones.js";
+import { spawnParticles } from "./pools.js";
 
 // =========================================================================
 // FASE 9B + 11B · ESTELA FINA DE ANDÚRIL, TEXTURA CIRCULAR SUAVE Y POOLS DE CHISPAS/CENIZAS
@@ -94,6 +95,7 @@ export function aplicarCalidadGrafica(calidad = "high") {
   }
 }
 aplicarCalidadGrafica("high");
+inicializarEntornoIBL(renderer);
 
 let _andurilTrailMesh = null;
 let _andurilTrailTimer = 0;
@@ -710,10 +712,12 @@ function aplicarArmaActivaAragorn(u) {
           if (!muerto) clavarPiesEnSuelo(gi, groundSafeY);
         }
         aplicarArmaActivaAragorn(u);
+        normalizarMaterialesModelo3D(aragornMesh);
       }
 
       // Acompañante 3D sobre terreno continuo y superficies navegables (escaleras/plataformas)
       if (state.companion && state.companionMesh) {
+        normalizarMaterialesModelo3D(state.companionMesh);
         const cu = state.companionMesh.userData;
         const cy = state.companion.z !== undefined
           ? state.companion.z
@@ -765,14 +769,46 @@ function aplicarArmaActivaAragorn(u) {
         }
       }
 
-      // Enemigos y Jefes 3D sobre terreno continuo (actualiza AnimationMixer y renderiza solo los vivos de la sala actual)
+      // Fase 19 · Visibilidad/spawn progresivo por distancia (oculta >32m no alertados, revela <28m con polvo, sombras solo <26m)
       const room = getCurrentRoom();
-      const heroStageActiva = (room && room.fogGateCrossed) || az < -26.2 ? 3 : (az > 32.0 ? 1 : 2);
+      const setCastShadowMeshes = (root, on) => {
+        root.traverse((n) => { if (n.isMesh) n.castShadow = on; });
+      };
       for (const orc of room.orcs) {
         if (!orc.mesh) continue;
-        const enSalaActiva = (orc.roomStage || heroStageActiva) === heroStageActiva;
-        orc.mesh.visible = orc.hp > 0 && enSalaActiva && !orc.bossHidden;
-        if (!orc.mesh.visible) continue;
+        normalizarMaterialesModelo3D(orc.mesh);
+        const distM = Math.hypot(aragorn.x - orc.x, aragorn.y - orc.y) * S;
+        let vis = false;
+        if (orc.hp > 0 && !orc.bossHidden) {
+          if (orc.isBoss) {
+            vis = Boolean(room && room.fogGateCrossed);
+          } else {
+            if (!orc._revealed && distM <= 28.0) {
+              orc._revealed = true;
+              orc._revealFade = 0.01;
+              spawnParticles(orc.x, orc.y, 6, ["#d8d2c5", "#9aa2ad"]);
+            }
+            if (!orc.aggroed && distM > 32.0) {
+              vis = false;
+            } else {
+              vis = Boolean(orc._revealed || orc.aggroed || distM <= 28.0);
+            }
+          }
+        }
+        orc.mesh.visible = vis;
+        const wantShadow = vis && (orc.isBoss || distM < 26.0);
+        if (orc._castShadowOn !== wantShadow) {
+          orc._castShadowOn = wantShadow;
+          setCastShadowMeshes(orc.mesh, wantShadow);
+        }
+        if (!vis) continue;
+        if (orc._revealFade > 0 && orc._revealFade < 1) {
+          orc._revealFade = Math.min(1, orc._revealFade + dt * 4.5);
+          orc.mesh.scale.setScalar(0.85 + 0.15 * orc._revealFade);
+        } else if (orc._revealFade === 1) {
+          orc.mesh.scale.setScalar(1);
+          orc._revealFade = 0;
+        }
         const oy = orc.z !== undefined
           ? orc.z
           : obtenerAlturaSuelo2D(orc.x, orc.y, 0);

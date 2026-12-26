@@ -21,8 +21,8 @@ export function obtenerAlturaSuelo(wx, wz, yActual = 0, roomOverride = null) {
     return bestY;
   }
 
-  // Fase 18B · Al cruzar la Puerta de Niebla en Minas Tirith, asegura apoyo inmediato sobre la Plaza de la Ciudadela (y = 4.5)
-  if (state.activeBiomeType === "minas_tirith" && wz <= -26.0 && Math.abs(wx) <= 24.5 && ((room && room.fogGateCrossed) || yActual >= 3.0)) {
+  // Fase 18B + 19 · Al cruzar la Puerta de Niebla en Minas Tirith, asegura apoyo inmediato sobre la Plaza de la Ciudadela (y = 4.5, sin hueco en el umbral)
+  if (state.activeBiomeType === "minas_tirith" && wz <= -25.0 && Math.abs(wx) <= 24.5 && ((room && room.fogGateCrossed) || yActual >= 2.8)) {
     bestY = Math.max(bestY, 4.5);
   }
 
@@ -147,6 +147,17 @@ export function resolverColisionesSolidasConProps(entity, room) {
       entity.y = to2DY(13.0);
       entity.z = 1.95;
       if (entity.vz !== undefined) entity.vz = 0;
+    }
+  }
+
+  // Fase 19 · Al cruzar la Puerta de Niebla en Minas Tirith, garantiza que Aragorn quede dentro del plano superior (y=4.5) y jamás caiga dentro de la base de piedra
+  if (state.activeBiomeType === "minas_tirith" && room.fogGateCrossed && (entity.isPlayer || entity.weapon !== undefined)) {
+    if (to3DZ(entity.y) > -30.5) {
+      entity.y = to2DY(-31.8);
+    }
+    if (entity.z !== undefined && entity.z < 4.5) {
+      entity.z = 4.5;
+      if (entity.vz && entity.vz < 0) entity.vz = 0;
     }
   }
 

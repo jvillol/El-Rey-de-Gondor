@@ -60,8 +60,8 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
         { type: "ramp",     minX: -8.0,  maxX: 8.0,   minZ: -8.0,  maxZ: 2.0,   yStart: 2.2, yEnd: 0.0, axis: "z" },
         { type: "platform", minX: -11.0, maxX: 11.0,  minZ: -18.0, maxZ: -8.0,  y: 2.2 },
         { type: "ramp",     minX: -8.0,  maxX: 8.0,   minZ: -26.0, maxZ: -18.0, yStart: 4.5, yEnd: 2.2, axis: "z" },
-        // Zona 7 (Plaza de la Ciudadela y el Árbol Blanco, 48m x 48m, y = 4.5): Arena del Rey Brujo de Angmar
-        { type: "platform", minX: -24.0, maxX: 24.0,  minZ: -74.0, maxZ: -26.0, y: 4.5 }
+        // Zona 7 (Plaza de la Ciudadela y el Árbol Blanco, 48m x 48m, y = 4.5): Arena del Rey Brujo de Angmar (cubre todo el umbral sin hueco)
+        { type: "platform", minX: -24.5, maxX: 24.5,  minZ: -74.5, maxZ: -25.0, y: 4.5 }
       ];
     }
 
@@ -121,10 +121,16 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
           }
         };
 
+        const propsPequenosSinSombra = new Set(["Barrel", "Crate", "Chest", "Torch", "Woodfire", "Skull", "Spikes", "Banner", "Banner_wall", "Sword_WallMount"]);
         const put = (nombre, wx, wz, rotY = 0, escala = 1.0, { yOff = 0, colRad = 0, colH = 3.5 } = {}) => {
           const wy = getPropY(wx, wz) + yOff;
           const m = clonarProp3D(nombre, { x: wx, y: wy, z: wz, rotY, escala });
-          if (m) propGroup.add(m);
+          if (m) {
+            if (propsPequenosSinSombra.has(nombre)) {
+              m.traverse((n) => { if (n.isMesh) n.castShadow = false; });
+            }
+            propGroup.add(m);
+          }
           if (nombre === "Arch" || nombre === "Arch_bars") {
             addArchPillarColliders(wx, wz, rotY, escala);
           } else if (colRad > 0 && room && room.biomeColliders) {
@@ -788,17 +794,26 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
       state.bonfireBannerTimer = 0;
       state.bonfireFlashTimer = 0;
       state.companionDialogue = null;
+      state.bossPhase2Subtitle = "";
+      state.bossPhase2SubTimer = 0;
       aragorn.hp = aragorn.maxHp;
       aragorn.stamina = aragorn.maxStamina;
       aragorn.flasks = aragorn.maxFlasks;
       const miTokenCarga = ++state.tokenCargaNivel;
       state.nivelCargandoGPU = true;
 
-      // Carga en paralelo (Promise.all) los modelos y armas de este nivel (y precarga el jefe real asignado por lore)
+      // Carga en paralelo (Promise.all) TODOS los modelos de enemigos/armas/jefe del nivel actual para que NINGÚN enemigo caiga en primitivas
       const { bossGlb } = obtenerConfigBossNivel(levelData);
+      const extrasNivel = levelData.bioma === "minas_tirith"
+        ? ["orco", "capitan_orco", "troll"]
+        : (levelData.bioma === "moria" ? ["orco_moria", "troll"]
+          : (levelData.bioma === "isengard" ? ["uruk", "uruk_hai"]
+            : (levelData.bioma === "helm" ? ["uruk", "uruk_hai", "troll"]
+              : ["orco", "capitan_orco", "troll"])));
       const promesaModelos = Promise.all([
         gestionarModelosBajoDemandaNivel(levelData.id, state.companion ? state.companion.id : null),
-        asegurarModeloPersonajeCargado(bossGlb)
+        asegurarModeloPersonajeCargado(bossGlb),
+        ...extrasNivel.map((k) => asegurarModeloPersonajeCargado(k))
       ]);
       const esMinasTirith = levelData.bioma === "minas_tirith";
       const esMoria = levelData.bioma === "moria";
@@ -911,6 +926,8 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
       state.bossUiLastBossRef = null;
       state.bossUiComboDmg = 0;
       state.bossUiComboTimer = 0;
+      state.bossPhase2Subtitle = "";
+      state.bossPhase2SubTimer = 0;
       effects.length = 0;
 
       limpiarFuegosActivos();
@@ -921,10 +938,11 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
       for (const o of room.orcs) resolveObstacles(o, room);
       syncRoomEntities3D();
 
-      // Antes de soltar el control al jugador, espera la carga paralela, pre-instancia el jefe y ejecuta mixer.update(0.001) + renderer.compile
-      const timeoutSeguridad = new Promise((resolve) => setTimeout(resolve, 4500));
+      // Espera a que TODOS los modelos y texturas del nivel estén en caché antes de instanciar enemigos y quitar la pantalla de carga
+      const timeoutSeguridad = new Promise((resolve) => setTimeout(resolve, 6500));
       Promise.race([promesaModelos, timeoutSeguridad]).finally(() => {
         if (miTokenCarga !== state.tokenCargaNivel) return;
+        syncRoomEntities3D();
         calentarEscenaYShadersGPU(room, levelData);
         state.nivelCargandoGPU = false;
         state.lastTime = 0;
@@ -1043,6 +1061,8 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
       state.bossUiLastBossRef = null;
       state.bossUiComboDmg = 0;
       state.bossUiComboTimer = 0;
+      state.bossPhase2Subtitle = "";
+      state.bossPhase2SubTimer = 0;
 
       // Restaura a Aragorn sobre la Hoguera/Punto de Gracia activado con vida, estamina y Athelas al máximo
       aragorn.hp = aragorn.maxHp;
@@ -1215,6 +1235,8 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
       state.bossUiLastBossRef = null;
       state.bossUiComboDmg = 0;
       state.bossUiComboTimer = 0;
+      state.bossPhase2Subtitle = "";
+      state.bossPhase2SubTimer = 0;
       particles.length = 0;
       state.roomTransitionAlpha = 0.5;
 

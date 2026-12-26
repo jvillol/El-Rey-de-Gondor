@@ -833,8 +833,8 @@ import {
           ctx.lineWidth = 0.8;
           ctx.strokeRect(bx, py, bw, 4);
         }
-        // Fase 15B + 16 · Subtítulo cinematográfico de transición a Fase 2 elevado (+22px sobre la barra) para no solaparse con los controles
-        if (state.bossPhase2SubTimer > 0 && state.bossPhase2Subtitle) {
+        // Fase 15B + 16 + 19 · Subtítulo cinematográfico de Fase 2 solo cuando el jefe actual está realmente en Fase 2
+        if (isPhase2 && state.bossPhase2SubTimer > 0 && state.bossPhase2Subtitle) {
           const subAlpha = Math.min(1, state.bossPhase2SubTimer * 1.4, (4.2 - state.bossPhase2SubTimer) * 3.0 + 0.1);
           ctx.save();
           ctx.globalAlpha = Math.max(0, Math.min(1, subAlpha));

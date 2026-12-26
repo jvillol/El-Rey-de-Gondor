@@ -7,6 +7,65 @@ import {
 import { marcarActivoCompartido } from "./modelosLoader.js";
 
 // =========================================================================
+// FASE 19 · ENTORNO IBL PROCEDURAL (PMREMGenerator) + NORMALIZACIÓN DE MATERIALES GLB/FBX
+// Evita siluetas negras en modelos metálicos sin requerir archivos HDR externos.
+// =========================================================================
+let _envMapIBL = null;
+export function inicializarEntornoIBL(renderer) {
+  if (_envMapIBL || !renderer) return _envMapIBL;
+  try {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    pmrem.compileEquirectangularShader();
+    const envScene = new THREE.Scene();
+    envScene.background = new THREE.Color(0x283244);
+
+    // Bóveda de estudio hemisférica: cielo azulado cálido arriba, rebote terroso abajo y 3 paneles de luz suaves
+    const hemi = new THREE.HemisphereLight(0xd8e6ff, 0x5c4a3a, 2.2);
+    envScene.add(hemi);
+    const panelGeo = new THREE.PlaneGeometry(14, 14);
+    const panels = [
+      { pos: [0, 10, 0],   rot: [Math.PI / 2, 0, 0],  col: 0xfff0d8 },
+      { pos: [12, 4, 8],   rot: [0, -Math.PI / 3, 0], col: 0xffd29e },
+      { pos: [-12, 3, -6], rot: [0, Math.PI / 2.2, 0], col: 0x9ec0f5 },
+      { pos: [0, -9, 0],   rot: [-Math.PI / 2, 0, 0], col: 0x453a30 }
+    ];
+    for (const p of panels) {
+      const m = new THREE.Mesh(panelGeo, new THREE.MeshBasicMaterial({ color: p.col, side: THREE.DoubleSide }));
+      m.position.set(p.pos[0], p.pos[1], p.pos[2]);
+      m.rotation.set(p.rot[0], p.rot[1], p.rot[2]);
+      envScene.add(m);
+    }
+
+    const rt = pmrem.fromScene(envScene, 0.04);
+    _envMapIBL = rt.texture;
+    scene.environment = _envMapIBL;
+    if ("environmentIntensity" in scene) scene.environmentIntensity = 0.85;
+    pmrem.dispose();
+    panelGeo.dispose();
+  } catch (e) {
+    console.warn("[El Rey de Gondor] No se pudo generar IBL procedural:", e);
+  }
+  return _envMapIBL;
+}
+
+// Asegura que ningún material de personaje/enemigo/jefe/compañero quede negro por metalness extremo
+export function normalizarMaterialesModelo3D(root) {
+  if (!root || root.userData?._matIBLNormalizado) return;
+  root.userData._matIBLNormalizado = true;
+  root.traverse((n) => {
+    if (!n.isMesh || !n.material) return;
+    const mats = Array.isArray(n.material) ? n.material : [n.material];
+    for (const m of mats) {
+      if (!m || !m.isMeshStandardMaterial) continue;
+      if (m.metalness !== undefined) m.metalness = Math.min(m.metalness, 0.55);
+      if (m.roughness !== undefined) m.roughness = Math.max(m.roughness, 0.35);
+      m.envMapIntensity = Math.max(m.envMapIntensity || 1.0, 1.1);
+      m.needsUpdate = true;
+    }
+  });
+}
+
+// =========================================================================
 // TEXTURAS PBR (Color + NormalGL + Roughness), ATMÓSFERA ÉPICA Y FUEGO REAL
 // =========================================================================
 const pbrTexLoader = new THREE.TextureLoader();
@@ -268,67 +327,165 @@ export function crearTexturaNieblaDarkSouls() {
   return tex;
 }
 
-// Fase 18A · Mampostería procedural de piedra blanca envejecida de Gondor (sillares con juntas, manchas sutiles y relieve)
-let _gondorMasonryCache = null;
-function obtenerTexturasMamposteriaGondor(rx, ry) {
-  if (!_gondorMasonryCache) {
+// Fase 19 · Texturas procedurales 512x512 de piedra con sillares variados, juntas oscuras marcadas, grano mineral, desgaste y bumpMap/roughnessMap
+const _stoneProcCache = {};
+function obtenerTexturasPiedraProcedural(estilo, rx, ry) {
+  if (!_stoneProcCache[estilo]) {
     const size = 512;
     const cCol = document.createElement("canvas");
     cCol.width = size; cCol.height = size;
     const g = cCol.getContext("2d");
-    // Fondo de mortero gris cálido
-    g.fillStyle = "#5c5955";
-    g.fillRect(0, 0, size, size);
 
-    let seed = 7331;
-    const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
     const cBump = document.createElement("canvas");
     cBump.width = size; cBump.height = size;
     const gb = cBump.getContext("2d");
-    gb.fillStyle = "#303030";
-    gb.fillRect(0, 0, size, size);
 
-    const rows = 8;
-    const rowH = size / rows;
-    for (let r = 0; r < rows; r++) {
+    const cRough = document.createElement("canvas");
+    cRough.width = size; cRough.height = size;
+    const gr = cRough.getContext("2d");
+
+    const pal = estilo === "moria"
+      ? { mortar: "#1e2028", base: [74, 78, 90], varShade: 26, stain: "rgba(18,20,26,", rows: 7, seed: 3119 }
+      : estilo === "helm"
+        ? { mortar: "#262d38", base: [92, 102, 118], varShade: 28, stain: "rgba(24,32,44,", rows: 8, seed: 5227 }
+        : { mortar: "#4a4641", base: [184, 180, 172], varShade: 30, stain: "rgba(76,72,64,", rows: 8, seed: 7331 };
+
+    g.fillStyle = pal.mortar;
+    g.fillRect(0, 0, size, size);
+    gb.fillStyle = "#1c1c1c";
+    gb.fillRect(0, 0, size, size);
+    gr.fillStyle = "#f0f0f0";
+    gr.fillRect(0, 0, size, size);
+
+    let seed = pal.seed;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+
+    const rowH = size / pal.rows;
+    for (let r = 0; r < pal.rows; r++) {
       const y = r * rowH;
-      const offset = (r % 2) * 42;
+      const offset = ((r % 2) * 44) + Math.floor(rnd() * 14);
       let x = -offset;
       while (x < size) {
-        const w = 74 + Math.floor(rnd() * 44);
-        const shade = Math.floor(178 + rnd() * 28);
-        const warm = Math.floor(rnd() * 8 - 3);
-        g.fillStyle = `rgb(${shade + warm}, ${shade}, ${shade - 4})`;
-        g.fillRect(x + 2, y + 2, w - 4, rowH - 4);
-        // Relieve del sillar en el mapa de altura/rugosidad
-        const bv = Math.floor(168 + rnd() * 42);
+        const w = 68 + Math.floor(rnd() * 54);
+        const delta = Math.floor((rnd() - 0.45) * pal.varShade);
+        const cr = Math.max(20, Math.min(235, pal.base[0] + delta + Math.floor(rnd() * 7 - 3)));
+        const cg = Math.max(20, Math.min(235, pal.base[1] + delta));
+        const cb = Math.max(20, Math.min(235, pal.base[2] + delta - Math.floor(rnd() * 6)));
+        g.fillStyle = `rgb(${cr},${cg},${cb})`;
+        g.fillRect(x + 3, y + 3, w - 6, rowH - 6);
+
+        // Bisel superior claro e inferior oscuro para profundidad de sillar
+        g.fillStyle = "rgba(255,255,255,0.12)";
+        g.fillRect(x + 3, y + 3, w - 6, 3);
+        g.fillStyle = "rgba(0,0,0,0.18)";
+        g.fillRect(x + 3, y + rowH - 6, w - 6, 3);
+
+        // Relieve alto del sillar + rugosidad variada
+        const bv = Math.floor(170 + rnd() * 52);
         gb.fillStyle = `rgb(${bv},${bv},${bv})`;
-        gb.fillRect(x + 2, y + 2, w - 4, rowH - 4);
-        // Manchas sutiles de envejecimiento y humedad en piedra blanca
-        if (rnd() < 0.45) {
-          g.fillStyle = `rgba(92, 88, 82, ${0.08 + rnd() * 0.10})`;
-          g.fillRect(x + 4, y + rowH * 0.55, w - 8, rowH * 0.4);
+        gb.fillRect(x + 3, y + 3, w - 6, rowH - 6);
+        const rv = Math.floor(155 + rnd() * 65);
+        gr.fillStyle = `rgb(${rv},${rv},${rv})`;
+        gr.fillRect(x + 3, y + 3, w - 6, rowH - 6);
+
+        // Suciedad / desgaste / humedad en la parte inferior del bloque
+        if (rnd() < 0.58) {
+          g.fillStyle = `${pal.stain}${0.12 + rnd() * 0.14})`;
+          g.fillRect(x + 4, y + rowH * (0.45 + rnd() * 0.25), w - 8, rowH * 0.35);
+        }
+        // Grieta mineral ocasional
+        if (rnd() < 0.25) {
+          g.strokeStyle = `${pal.stain}0.35)`;
+          g.lineWidth = 1.2;
+          g.beginPath();
+          g.moveTo(x + 12 + rnd() * (w - 24), y + 5);
+          g.lineTo(x + 12 + rnd() * (w - 24), y + rowH - 6);
+          g.stroke();
         }
         x += w;
       }
     }
-    // Grano mineral fino sobre toda la mampostería
-    for (let i = 0; i < 6500; i++) {
+    // Grano mineral denso en color y bump
+    for (let i = 0; i < 9000; i++) {
       const px = rnd() * size, py = rnd() * size;
-      const a = 0.04 + rnd() * 0.08;
-      g.fillStyle = rnd() < 0.5 ? `rgba(40,38,36,${a})` : `rgba(245,242,235,${a})`;
-      g.fillRect(px, py, 1.4, 1.4);
+      const a = 0.05 + rnd() * 0.11;
+      g.fillStyle = rnd() < 0.55 ? `rgba(24,22,20,${a})` : `rgba(248,245,238,${a * 0.8})`;
+      g.fillRect(px, py, 1.5, 1.5);
+      const bNoise = Math.floor(110 + rnd() * 90);
+      gb.fillStyle = `rgba(${bNoise},${bNoise},${bNoise},0.22)`;
+      gb.fillRect(px, py, 1.5, 1.5);
     }
-    _gondorMasonryCache = { cCol, cBump };
+    _stoneProcCache[estilo] = { cCol, cBump, cRough };
   }
-  const map = new THREE.CanvasTexture(_gondorMasonryCache.cCol);
+  const src = _stoneProcCache[estilo];
+  const mkTex = (canvas, isColor) => {
+    const t = new THREE.CanvasTexture(canvas);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(Math.max(1, rx), Math.max(1, ry));
+    t.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    t.anisotropy = 4;
+    t.userData = { sharedAsset: true };
+    return t;
+  };
+  return { map: mkTex(src.cCol, true), bumpMap: mkTex(src.cBump, false), roughnessMap: mkTex(src.cRough, false) };
+}
+
+// Fase 19 · Tablones de madera oscura envejecida con veta PBR para pasarelas y rampas de Isengard (adiós rampas amarillo brillante)
+let _isengardWoodCache = null;
+function obtenerTexturasMaderaOscuraIsengard(rx, ry) {
+  if (!_isengardWoodCache) {
+    const size = 512;
+    const cCol = document.createElement("canvas");
+    cCol.width = size; cCol.height = size;
+    const g = cCol.getContext("2d");
+    const cBump = document.createElement("canvas");
+    cBump.width = size; cBump.height = size;
+    const gb = cBump.getContext("2d");
+
+    g.fillStyle = "#1b140f";
+    g.fillRect(0, 0, size, size);
+    gb.fillStyle = "#202020";
+    gb.fillRect(0, 0, size, size);
+
+    let seed = 6143;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+    const planks = 8;
+    const ph = size / planks;
+    for (let p = 0; p < planks; p++) {
+      const y = p * ph;
+      const baseR = Math.floor(54 + rnd() * 20);
+      const baseG = Math.floor(40 + rnd() * 14);
+      const baseB = Math.floor(29 + rnd() * 10);
+      g.fillStyle = `rgb(${baseR},${baseG},${baseB})`;
+      g.fillRect(0, y + 2, size, ph - 4);
+      const bv = Math.floor(165 + rnd() * 40);
+      gb.fillStyle = `rgb(${bv},${bv},${bv})`;
+      gb.fillRect(0, y + 2, size, ph - 4);
+      // Vetas horizontales de madera envejecida
+      for (let v = 0; v < 28; v++) {
+        const vy = y + 4 + rnd() * (ph - 8);
+        g.fillStyle = rnd() < 0.5 ? "rgba(18,12,8,0.22)" : "rgba(102,78,56,0.14)";
+        g.fillRect(0, vy, size, 1.2 + rnd() * 1.4);
+        gb.fillStyle = "rgba(80,80,80,0.3)";
+        gb.fillRect(0, vy, size, 1.3);
+      }
+      // Clavos de hierro y juntas transversales
+      const seamX = Math.floor(rnd() * size);
+      g.fillStyle = "#140e0a";
+      g.fillRect(seamX, y + 2, 3, ph - 4);
+      gb.fillStyle = "#181818";
+      gb.fillRect(seamX, y + 2, 3, ph - 4);
+    }
+    _isengardWoodCache = { cCol, cBump };
+  }
+  const map = new THREE.CanvasTexture(_isengardWoodCache.cCol);
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
   map.repeat.set(Math.max(1, rx), Math.max(1, ry));
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
   map.userData = { sharedAsset: true };
 
-  const bumpMap = new THREE.CanvasTexture(_gondorMasonryCache.cBump);
+  const bumpMap = new THREE.CanvasTexture(_isengardWoodCache.cBump);
   bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
   bumpMap.repeat.set(Math.max(1, rx), Math.max(1, ry));
   bumpMap.colorSpace = THREE.NoColorSpace;
@@ -345,17 +502,17 @@ export function obtenerMaterialPBRBioma(bioma, tipo = "suelo", repOverride = nul
   const cacheKey = `${bioma}_${tipo}_${rx}x${ry}_${vc ? "vc" : "std"}`;
   if (pbrMaterialCache[cacheKey]) return pbrMaterialCache[cacheKey];
 
-  // Fase 18A · Mampostería de piedra blanca envejecida de Gondor para muros/estructuras de Minas Tirith
-  if (bioma === "minas_tirith" && tipo === "muros") {
-    const { map, bumpMap } = obtenerTexturasMamposteriaGondor(rx, ry);
+  // Fase 19 · Tablones de madera oscura envejecida para pasarelas/rampas de Isengard
+  if (bioma === "isengard" && tipo === "madera") {
+    const { map, bumpMap } = obtenerTexturasMaderaOscuraIsengard(rx, ry);
     const mat = new THREE.MeshStandardMaterial({
-      color: 0xd6d4ce,
+      color: 0xa8947e,
       map,
       bumpMap,
-      bumpScale: 0.28,
+      bumpScale: 0.20,
       roughnessMap: bumpMap,
-      roughness: 0.86,
-      metalness: 0.05,
+      roughness: 0.88,
+      metalness: 0.06,
       vertexColors: false
     });
     marcarActivoCompartido(mat);
@@ -363,17 +520,35 @@ export function obtenerMaterialPBRBioma(bioma, tipo = "suelo", repOverride = nul
     return mat;
   }
 
-  // Fase 11B + 15A: suelo/gravilla de Isengard sin vertexColors oscuros ovalados (textura continua de barro/piedra)
+  // Fase 19 · Piedra PBR procedural 512x512 con contraste, juntas oscuras, grano y relieve (Minas Tirith, Moria y Helm)
+  if ((bioma === "minas_tirith" || bioma === "moria" || bioma === "helm") && tipo === "muros") {
+    const { map, bumpMap, roughnessMap } = obtenerTexturasPiedraProcedural(bioma, rx, ry);
+    const mat = new THREE.MeshStandardMaterial({
+      color: bioma === "minas_tirith" ? 0xdad6ce : (bioma === "helm" ? 0xaebad0 : 0x9aa4b8),
+      map,
+      bumpMap,
+      bumpScale: bioma === "minas_tirith" ? 0.20 : 0.22,
+      roughnessMap,
+      roughness: bioma === "helm" ? 0.78 : 0.86,
+      metalness: bioma === "helm" ? 0.10 : 0.05,
+      vertexColors: false
+    });
+    marcarActivoCompartido(mat);
+    pbrMaterialCache[cacheKey] = mat;
+    return mat;
+  }
+
+  // Fase 11B + 15A + 19 · Suelo/gravilla de Isengard sin manchas ovaladas (tierra húmeda y grava continua)
   if (bioma === "isengard" && (tipo === "suelo" || tipo === "gravilla")) {
     const { map, bumpMap } = obtenerTexturasSueloIsengard(Math.max(4, Math.round(rx * 0.65)), Math.max(4, Math.round(ry * 0.65)));
     const mat = new THREE.MeshStandardMaterial({
-      color: tipo === "gravilla" ? 0x8f857a : 0xb8aea2,
+      color: tipo === "gravilla" ? 0x8a7f74 : 0xb2a69a,
       map,
       bumpMap,
-      bumpScale: 0.24,
+      bumpScale: 0.20,
       roughnessMap: bumpMap,
       roughness: tipo === "gravilla" ? 0.96 : 0.90,
-      metalness: 0.06,
+      metalness: 0.05,
       vertexColors: false
     });
     marcarActivoCompartido(mat);
@@ -392,7 +567,7 @@ export function obtenerMaterialPBRBioma(bioma, tipo = "suelo", repOverride = nul
     normalScale: new THREE.Vector2(cfg.norm, cfg.norm),
     roughnessMap,
     bumpMap: roughnessMap, // Micro-relieve adicional de respaldo sobre el roughnessMap lineal
-    bumpScale: 0.22,
+    bumpScale: 0.19,
     roughness: cfg.rough,
     metalness: bioma === "helm" ? 0.12 : 0.05,
     vertexColors: vc
@@ -402,8 +577,8 @@ export function obtenerMaterialPBRBioma(bioma, tipo = "suelo", repOverride = nul
   return mat;
 }
 
-// Pool fijo de 4 PointLight cálidas parpadeantes (0 luces creadas/destruidas en combate -> 60 FPS)
-const MAX_ACTIVE_FIRE_LIGHTS = 4;
+// Pool fijo de 5 PointLight cálidas parpadeantes en los 5 braseros/hogueras más cercanos al jugador (60 FPS estables)
+const MAX_ACTIVE_FIRE_LIGHTS = 5;
 const firePointLightPool = [];
 for (let i = 0; i < MAX_ACTIVE_FIRE_LIGHTS; i++) {
   const pl = new THREE.PointLight(0xff8a2b, 0, 18, 1.6);
@@ -593,6 +768,7 @@ export function aplicarMaterialesPBRAlEscenario(bioma, grupoEsc) {
 
     if (m.transparent || m.isMeshBasicMaterial) return;
     if (m.emissiveIntensity && m.emissiveIntensity > 0.6) return;
+    if (n.userData && n.userData.skipPBR) return;
     if (state.roomCrateMeshes && state.roomCrateMeshes.includes(n)) return;
 
     if (geoType === "PlaneGeometry") {
@@ -620,10 +796,10 @@ export function aplicarMaterialesPBRAlEscenario(bioma, grupoEsc) {
       const gp = n.geometry.parameters;
       const ch = (gp.height || 1) * Math.abs(n.scale.y || 1);
       const cr = Math.max(gp.radiusTop || 0.2, gp.radiusBottom || 0.2) * Math.abs(n.scale.x || 1);
-      if (ch >= 1.2 || cr >= 0.55) {
+      if (ch >= 0.45 || cr >= 0.38) {
         n.frustumCulled = false;
         const repU = Math.max(1, Math.round((cr * Math.PI * 2) / 3.0));
-        const repV = Math.max(1, Math.round(ch / 3.0));
+        const repV = Math.max(1, Math.round(Math.max(ch, 1.0) / 3.0));
         n.material = obtenerMaterialPBRBioma(bioma, "muros", [repU, repV]);
       }
     } else if (geoType === "BoxGeometry" && n.geometry.parameters) {
@@ -649,8 +825,10 @@ export function aplicarMaterialesPBRAlEscenario(bioma, grupoEsc) {
           const amp = esSueloOEscalon ? 0.04 : (n.userData.esPasadizo ? 0.12 : (bioma === "minas_tirith" ? 0.14 : 0.20));
           aplicarRelieveOrganicoMalla(n, amp, 0.56, esSueloOEscalon ? "suelo" : "muro", true);
         }
-        // Fase 14B · Rampas y pasarelas reciben material PBR mate oscuro (sin brillo quemado en Isengard/Mordor)
-        const tipoPBR = esSueloOEscalon && (bioma === "isengard" || bioma === "mordor") ? "gravilla" : "muros";
+        // Fase 19 · Rampas/pasarelas de Isengard usan tablones de madera oscura PBR; Mordor grava mate; resto piedra PBR con UV proporcional
+        const tipoPBR = esSueloOEscalon && bioma === "isengard"
+          ? "madera"
+          : (esSueloOEscalon && bioma === "mordor" ? "gravilla" : "muros");
         n.material = obtenerMaterialPBRBioma(bioma, tipoPBR, [repU, repV], Boolean(n.geometry.attributes.color));
       }
     }

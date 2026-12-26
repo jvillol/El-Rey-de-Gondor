@@ -954,11 +954,12 @@ export function updateOrcs(dt) {
       continue;
     }
 
-    // Fase 18B · Activación / dormido real por distancia al jugador (~32m = 800u, arqueros 34m = 850u) para 60 FPS en mapas grandes
+    // Fase 19 · Activación / dormido progresivo por distancia real (<28m = 700u revela y activa, >32m = 800u duerme sin física ni animaciones)
     const distHero2D = Math.hypot(aragorn.x - orc.x, aragorn.y - orc.y);
     if (!orc.isBoss) {
-      const radioAct = orc.role === "archer" ? 850 : 800;
+      const radioAct = orc._revealed || orc.aggroed ? 800 : 700;
       const activa = distHero2D <= radioAct;
+      if (activa && !orc._revealed) orc._revealed = true;
       establecerActivacionEnemigo(orc, activa);
       if (!activa) {
         orc.vx = 0;
