@@ -585,11 +585,13 @@
         { id: "gran_sala_dwarrow", nombre: "Gran Sala de Dwarrowdelf",            bounds: { minX: -28, maxX: 18,  minZ: 22,  maxZ: 68,  minY: -1,  maxY: 20 } }
       ],
       isengard: [
-        { id: "anillo",    nombre: "Anillo Exterior de Isengard", minZ: 50, maxZ: 999 },
-        { id: "forjas",    nombre: "Pasadizo de las Forjas",      minZ: 32, maxZ: 50 },
-        { id: "foso",      nombre: "Foso de Guerra",              minZ: 2,  maxZ: 32 },
-        { id: "trinchera", nombre: "Trinchera de Orthanc",        minZ: -26, maxZ: 2 },
-        { id: "orthanc",   nombre: "Torre de Orthanc",            minZ: -999, maxZ: -26 }
+        // Fase 22B · Semicírculo Industrial en L de Isengard (6 zonas interconectadas con detección 3D)
+        { id: "anillo_orthanc",     nombre: "Anillo de Orthanc",                     bounds: { minX: -25, maxX: 25,  minZ: -75, maxZ: -26, minY: -2,   maxY: 20 } },
+        { id: "dique_presa",        nombre: "Dique de la Presa",                     bounds: { minX: 16,  maxX: 38,  minZ: -14, maxZ: 36,  minY: 1.2,  maxY: 20 } },
+        { id: "fosas_fundicion",    nombre: "Fosas de Fundición",                    bounds: { minX: 40,  maxX: 76,  minZ: 38,  maxZ: 68,  minY: -5,   maxY: 0.4 } },
+        { id: "calzada_barracones", nombre: "Calzada de los Barracones y Maquinaria", bounds: { minX: -26, maxX: 16,  minZ: -26, maxZ: 36,  minY: -2,   maxY: 2.0 } },
+        { id: "explanada_forjas",   nombre: "Explanada de las Forjas de Guerra",     bounds: { minX: -8,  maxX: 42,  minZ: 36,  maxZ: 74,  minY: -2,   maxY: 20 } },
+        { id: "brecha_muralla",     nombre: "Brecha de la Muralla Anular",           bounds: { minX: -48, maxX: -8,  minZ: 50,  maxZ: 84,  minY: -2,   maxY: 20 } }
       ],
       minas_tirith: [
         // Fase 18B · Gran Distrito Abierto de 7 Zonas Interconectadas (detección 3D por x, z, y)
@@ -622,7 +624,7 @@
       const zonas = ZONAS_NIVEL[bioma];
       if (!zonas || zonas.length === 0) return { id: "zona", nombre: "Tierra Media", esJefe: false };
       if (room && room.fogGateCrossed) {
-        const zBoss = zonas.find((z) => z.id === "plaza_ciudadela" || z.id === "abismo_udun" || z.id === "camara" || z.id === "orthanc" || z.id === "patio_cuernavilla" || z.id === "monte_destino") || zonas[zonas.length - 1];
+        const zBoss = zonas.find((z) => z.id === "plaza_ciudadela" || z.id === "abismo_udun" || z.id === "anillo_orthanc" || z.id === "camara" || z.id === "orthanc" || z.id === "patio_cuernavilla" || z.id === "monte_destino") || zonas[zonas.length - 1];
         return { id: zBoss.id, nombre: zBoss.nombre, esJefe: true };
       }
       for (let i = 0; i < zonas.length; i++) {

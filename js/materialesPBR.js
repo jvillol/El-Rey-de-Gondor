@@ -582,6 +582,68 @@ export function obtenerMaterialPiedraMoria(esTrim = false) {
   return mat;
 }
 
+// Fase 22B · Materiales PBR compartidos de Isengard (piedra volcánica oscura, madera carbonizada y barro apisonado sin manchas ovaladas)
+let _isengardStoneMat = null;
+let _isengardTrimMat = null;
+let _isengardWoodSharedMat = null;
+let _isengardMudSharedMat = null;
+
+export function obtenerMaterialPiedraIsengard(esTrim = false) {
+  if (esTrim && _isengardTrimMat) return _isengardTrimMat;
+  if (!esTrim && _isengardStoneMat) return _isengardStoneMat;
+  const { map, bumpMap, roughnessMap } = obtenerTexturasPiedraProcedural("moria", 1, 1);
+  const mat = new THREE.MeshStandardMaterial({
+    color: esTrim ? 0x625e5c : 0x454347,
+    map,
+    bumpMap,
+    bumpScale: 0.25,
+    roughnessMap,
+    roughness: 0.84,
+    metalness: 0.14,
+    envMapIntensity: 0.95
+  });
+  marcarActivoCompartido(mat);
+  if (esTrim) _isengardTrimMat = mat;
+  else _isengardStoneMat = mat;
+  return mat;
+}
+
+export function obtenerMaterialMaderaIsengard() {
+  if (_isengardWoodSharedMat) return _isengardWoodSharedMat;
+  const { map, bumpMap } = obtenerTexturasMaderaOscuraIsengard(1, 1);
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0x8f7a66,
+    map,
+    bumpMap,
+    bumpScale: 0.22,
+    roughnessMap: bumpMap,
+    roughness: 0.88,
+    metalness: 0.06,
+    envMapIntensity: 0.8
+  });
+  marcarActivoCompartido(mat);
+  _isengardWoodSharedMat = mat;
+  return mat;
+}
+
+export function obtenerMaterialBarroIsengard() {
+  if (_isengardMudSharedMat) return _isengardMudSharedMat;
+  const { map, bumpMap } = obtenerTexturasSueloIsengard(4, 4);
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0x9c9186,
+    map,
+    bumpMap,
+    bumpScale: 0.20,
+    roughnessMap: bumpMap,
+    roughness: 0.92,
+    metalness: 0.05,
+    vertexColors: false
+  });
+  marcarActivoCompartido(mat);
+  _isengardMudSharedMat = mat;
+  return mat;
+}
+
 // Calcula UVs por cara de cualquier BoxGeometry en escala real (tileSize = 4m) para que muros largos, escaleras y suelos nunca se estiren
 export function aplicarUVMundoCaja(mesh, tileSize = 4.0) {
   if (!mesh || !mesh.geometry) return mesh;
@@ -949,9 +1011,9 @@ export function aplicarMaterialesPBRAlEscenario(bioma, grupoEsc) {
     if (geoType === "PlaneGeometry") {
       n.frustumCulled = false;
       if (m.vertexColors) {
-        // Suelo principal subdividido: en Minas Tirith y Moria permanece 100% plano (y exacto sin montículos)
+        // Suelo principal subdividido: en Minas Tirith, Moria e Isengard permanece 100% plano (sin montículos)
         n.material = matSuelo;
-        if (bioma !== "minas_tirith" && bioma !== "moria" && !n.userData._relieveAplicado) {
+        if (bioma !== "minas_tirith" && bioma !== "moria" && bioma !== "isengard" && !n.userData._relieveAplicado) {
           n.userData._relieveAplicado = true;
           aplicarRelieveOrganicoMalla(n, 0.05, 0.34, "suelo", true);
         }

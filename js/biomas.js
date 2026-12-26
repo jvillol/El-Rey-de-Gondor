@@ -20,7 +20,11 @@ import {
   sharedLavaFloorTex, sharedLavaBumpTex, addBiomePointLight
 } from "./escena.js";
 import { crearLlamaYChispas3D } from "./render3d.js";
-import { crearTexturaNieblaDarkSouls, obtenerMaterialSilleriaGondor, obtenerMaterialPiedraMoria, aplicarUVMundoCaja, crearMaterialAguaFuente } from "./materialesPBR.js";
+import {
+  crearTexturaNieblaDarkSouls, obtenerMaterialSilleriaGondor, obtenerMaterialPiedraMoria,
+  obtenerMaterialPiedraIsengard, obtenerMaterialMaderaIsengard, obtenerMaterialBarroIsengard,
+  aplicarUVMundoCaja, crearMaterialAguaFuente
+} from "./materialesPBR.js";
 
 let modeloArbolBase = null;
 let roomTreesGroup = null;
@@ -354,11 +358,10 @@ window.addEventListener("keydown", (e) => {
           colors[i * 3] = cAbyss.r; colors[i * 3 + 1] = cAbyss.g; colors[i * 3 + 2] = cAbyss.b;
         }
       } else if (bioma === "isengard") {
-        // Fase 15A · Color uniforme de tierra/barro húmedo (elimina el patrón sin+cos que dibujaba manchas negras ovaladas)
-        const cMudBase = new THREE.Color(0x3f3730);
+        // Fase 22B · Suelo base profundo plano (y = -4.2) bajo los patios y las Fosas de Fundición (0 manchas ovaladas ni bultos)
+        const cMudBase = new THREE.Color(0x2d2722);
         for (let i = 0; i < posArr.count; i++) {
-          const vx = posArr.getX(i), vz = posArr.getZ(i);
-          posArr.setY(i, getTerrainHeight3D(vx, vz));
+          posArr.setY(i, -4.2);
           colors[i * 3] = cMudBase.r; colors[i * 3 + 1] = cMudBase.g; colors[i * 3 + 2] = cMudBase.b;
         }
       } else if (bioma === "minas_tirith") {
@@ -549,16 +552,18 @@ window.addEventListener("keydown", (e) => {
         });
       };
 
-      // Fase 16 + 20A + 22A · Regla de oro (Visual + Colisión siempre acoplados con el mismo Box3 real + UV en metros reales para Minas Tirith y Moria)
+      // Fase 16 + 20A + 22A + 22B · Regla de oro (Visual + Colisión siempre acoplados con Box3 real + UV en metros reales)
       const _solidBox3 = new THREE.Box3();
       const crearMuroSolido = (parent, w, h, d, x, y, z, mat, extraCol = {}) => {
         const esPiedraMoria = bioma === "moria" && mat !== woodPlankMat && mat !== darkIronMat && mat !== obsidianMat;
         const esPiedraMT = bioma === "minas_tirith" && mat !== woodPlankMat;
+        const esPiedraIse = bioma === "isengard" && mat !== woodPlankMat && mat !== darkIronMat;
         const useMat = esPiedraMT
           ? obtenerMaterialSilleriaGondor(mat === trimMat)
-          : (esPiedraMoria ? obtenerMaterialPiedraMoria(mat === trimMat) : mat);
+          : (esPiedraMoria ? obtenerMaterialPiedraMoria(mat === trimMat)
+            : (esPiedraIse ? obtenerMaterialPiedraIsengard(mat === trimMat) : mat));
         const m = addBox(parent, w, h, d, x, y, z, useMat);
-        if (esPiedraMT || esPiedraMoria) aplicarUVMundoCaja(m, 4.0);
+        if (esPiedraMT || esPiedraMoria || esPiedraIse) aplicarUVMundoCaja(m, 4.0);
         else if (mat === woodPlankMat || mat === darkIronMat) m.userData.skipPBR = true;
         m.castShadow = false;
         m.receiveShadow = true;
@@ -629,9 +634,10 @@ window.addEventListener("keydown", (e) => {
       const isWalledFortress = bioma === "minas_tirith" || bioma === "helm";
       const isMoria = bioma === "moria";
       const isMT = bioma === "minas_tirith";
+      const isIsengard = bioma === "isengard";
 
-      // 1-3. Cierres exteriores legacy (se omiten en Minas Tirith y Moria: reconstruidos desde cero con crearMuroSolido)
-      if (!isMT && !isMoria) {
+      // 1-3. Cierres exteriores legacy (se omiten en Minas Tirith, Moria e Isengard: reconstruidos desde cero con crearMuroSolido)
+      if (!isMT && !isMoria && !isIsengard) {
       pushCollider3D(-32, 72.5, 32, 82, 16);
       pushCollider3D(-36, 32.5, -24.0, 74, 16);
       pushCollider3D(24.0, 32.5, 36, 74, 16);
@@ -718,15 +724,15 @@ window.addEventListener("keydown", (e) => {
           }
         }
       }
-      } // fin !isMT && !isMoria
-      if (isMT || isMoria) {
+      } // fin !isMT && !isMoria && !isIsengard
+      if (isMT || isMoria || isIsengard) {
         state.roomGate1Mesh = new THREE.Group();
         state.roomGate1Mesh.visible = false;
       }
 
-      // 4. BARRERA DEL JEFE (wz = -26, centrada en x=0 en TODOS los niveles: y=4.5 en Minas Tirith, y=2.5 en Moria)
+      // 4. BARRERA DEL JEFE (wz = -26, centrada en x=0 en TODOS los niveles: y=4.5 en Minas Tirith, y=2.5 en Moria, y=0 en Isengard)
       const fogGateCX = 0.0;
-      const fogGateBaseY = bioma === "minas_tirith" ? 4.5 : (bioma === "moria" ? 2.5 : getTerrainHeight3D(0, -26));
+      const fogGateBaseY = bioma === "minas_tirith" ? 4.5 : (bioma === "moria" ? 2.5 : (bioma === "isengard" ? 0.0 : getTerrainHeight3D(0, -26)));
       pushCollider3D(-78, -27.7, fogGateCX - 4.2, -24.3, 17);
       pushCollider3D(fogGateCX + 4.2, -27.7, 78, -24.3, 17);
       if (!room || !room.bossDefeated) {
@@ -817,8 +823,8 @@ window.addEventListener("keydown", (e) => {
         const isMinasTirith = bioma === "minas_tirith";
         const arenaCX = 0, arenaCZ = -51.5, arenaR = 24.2;
 
-        if (isMinasTirith) {
-          // Fase 17A · Minas Tirith construye sus propios cierres perimetrales acoplados en su bloque dedicado (0 colisionadores legacy)
+        if (isMinasTirith || isIsengard) {
+          // Fase 17A + 22B · Minas Tirith e Isengard construyen sus propias arenas cerradas en sus bloques dedicados
         } else {
           const segs = 20;
           for (let s = 0; s < segs; s++) {
@@ -1108,92 +1114,196 @@ window.addEventListener("keydown", (e) => {
           grupoEscenario.add(outerEmbers);
         }
       } else if (bioma === "isengard") {
-        // --- NIVEL 2: ISENGARD (Barro oscuro, fosos con resplandor de forja, andamiajes industriales y Torre Negra de Orthanc al fondo) ---
+        // =====================================================================
+        // FASE 22B · BORRÓN Y CUENTA NUEVA — ISENGARD (SEMICÍRCULO INDUSTRIAL EN L, 6 ZONAS)
+        // Barro oscuro apisonado sin manchas ovaladas, piedra volcánica + hierro forjado PBR (UV 4m),
+        // tablones de madera carbonizada en toda rampa/pasarela y bloques macizos bajo cada desnivel:
+        //   1) Brecha de la Muralla Anular (38m x 30m, y=0, Sur-Oeste avanzando al Este)
+        //   2) Explanada de las Forjas de Guerra (48m x 36m, y=0, gran curva industrial)
+        //   3) Fosas de Fundición (Ala Sur-Este opcional, 26m x 26m, y=-2.2, rampa maciza 12m)
+        //   4) Dique de la Presa (Ruta elevada Norte, 14m x 40m, y=+2.4, sobre agua represada)
+        //   5) Calzada de los Barracones y Maquinaria (38m x 36m + corredor 22m, y=0, encara Orthanc)
+        //   6) Anillo de Orthanc (46m x 46m, y=0, arena de obsidiana + Torre de Orthanc al fondo)
+        // =====================================================================
+        const iseStoneMat = obtenerMaterialPiedraIsengard(false);
+        const iseTrimMat = obtenerMaterialPiedraIsengard(true);
+        const iseWoodMat = obtenerMaterialMaderaIsengard();
+        const iseMudMat = obtenerMaterialBarroIsengard();
+        const whiteHandBannerMat = makeMat(0x1b1c20, 0.78, 0.08);
+        const whiteHandMarkMat = makeMat(0xe8e6e0, 0.65, 0.05);
+        const damWaterMat = new THREE.MeshStandardMaterial({
+          color: 0x16242b, roughness: 0.18, metalness: 0.22, envMapIntensity: 1.2
+        });
+        const addIse = (w, h, d, x, y, z, mat = iseStoneMat, tile = 4.0) => {
+          const m = addBox(grupoEscenario, w, h, d, x, y, z, mat);
+          if (mat === iseStoneMat || mat === iseTrimMat || mat === iseWoodMat || mat === iseMudMat) {
+            aplicarUVMundoCaja(m, tile);
+          } else {
+            m.userData.skipPBR = true;
+          }
+          m.castShadow = false;
+          m.receiveShadow = true;
+          m.frustumCulled = false;
+          return m;
+        };
+        const addWhiteHandBanner = (x, y, z, rotY = 0) => {
+          const grp = new THREE.Group();
+          grp.position.set(x, y, z);
+          grp.rotation.y = rotY;
+          addBox(grp, 1.3, 3.0, 0.08, 0, 0, 0, whiteHandBannerMat).userData.skipPBR = true;
+          addBox(grp, 0.55, 0.9, 0.10, 0, 0.15, 0.01, whiteHandMarkMat).userData.skipPBR = true;
+          addBox(grp, 1.5, 0.14, 0.14, 0, 1.55, 0, darkIronMat).userData.skipPBR = true;
+          grupoEscenario.add(grp);
+        };
+
+        // --- TORRE NEGRA DE ORTHANC (colosal tras el perímetro Norte, decorado lejano sin estorbar la cámara) ---
         const orthanc = new THREE.Group();
-        orthanc.position.set(0, 0, -118);
-        addCyl(orthanc, 7.6, 11.8, 36, 0, 18, 0, obsidianMat, 8);
-        addCyl(orthanc, 5.4, 7.8, 34, 0, 52, 0, obsidianMat, 8);
-        addCyl(orthanc, 4.4, 5.5, 22, 0, 79, 0, obsidianMat, 8);
+        orthanc.position.set(0, 0, -108);
+        addCyl(orthanc, 7.6, 11.8, 36, 0, 18, 0, obsidianMat, 8).userData.skipPBR = true;
+        addCyl(orthanc, 5.4, 7.8, 34, 0, 52, 0, obsidianMat, 8).userData.skipPBR = true;
+        addCyl(orthanc, 4.4, 5.5, 22, 0, 79, 0, obsidianMat, 8).userData.skipPBR = true;
         for (let k = 0; k < 4; k++) {
           const ang = (k * Math.PI) / 2 + Math.PI / 4;
           const fx = Math.cos(ang), fz = Math.sin(ang);
           const fin = addBox(orthanc, 1.5, 84, 5.8, fx * 5.8, 42, fz * 5.8, obsidianMat);
+          fin.userData.skipPBR = true;
           fin.rotation.y = -ang + Math.PI / 2;
           const spire = addCyl(orthanc, 0.08, 1.45, 16, fx * 3.6, 97, fz * 3.6, obsidianMat, 4);
+          spire.userData.skipPBR = true;
           spire.rotation.y = -ang;
         }
-        addBox(orthanc, 1.6, 4.8, 1.6, 0, 48, 6.2, lavaGlowMat);
+        addBox(orthanc, 1.6, 4.8, 1.6, 0, 48, 6.2, lavaGlowMat).userData.skipPBR = true;
         grupoEscenario.add(orthanc);
 
-        const buildForgePit3D = (fx, fz, pw = 6.2, pd = 8.4, phase = 0) => {
-          const fy = getTerrainHeight3D(fx, fz);
-          const pit = new THREE.Group();
-          pit.position.set(fx, fy, fz);
-          addBox(pit, pw + 0.8, 0.55, pd + 0.8, 0, 0.12, 0, darkIronMat);
-          addBox(pit, pw, 0.16, pd, 0, 0.34, 0, lavaGlowMat);
-          for (let g = -2; g <= 2; g++) {
-            addBox(pit, pw + 0.4, 0.14, 0.24, 0, 0.46, g * (pd * 0.19), darkIronMat);
+        // --- ZONA 1: BRECHA DE LA MURALLA ANULAR (38m x 30m: wx ∈ [-46, -8], wz ∈ [52, 82], y = 0) ---
+        addIse(38.0, 0.40, 30.0, -27.0, -0.20, 67.0, iseMudMat, 6.0);
+        crearMuroSolido(grupoEscenario, 40.0, 4.2, 1.8, -27.0, 2.1, 82.9, iseStoneMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 1.8, 4.8, 31.6, -46.9, 2.4, 67.0, iseStoneMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 40.0, 4.6, 1.8, -27.0, 2.3, 51.1, iseStoneMat, { h3D: 16 });
+        // Muro Este parcial dejando paso abierto de 18m (wz ∈ [54, 72]) hacia Explanada de las Forjas
+        crearMuroSolido(grupoEscenario, 1.8, 4.8, 10.6, -8.0, 2.4, 77.3, iseTrimMat, { h3D: 16 });
+        addWhiteHandBanner(-14.0, 3.0, 52.1, 0);
+        addWhiteHandBanner(-36.0, 3.0, 52.1, 0);
+        // Troncos talados alrededor del patio de entrada
+        const stumpMat = makeMat(0x2c2017, 0.94, 0.04);
+        for (const [sx, sz] of [[-41, 74], [-40, 60], [-16, 77], [-14, 57]]) {
+          addCyl(grupoEscenario, 0.48, 0.68, 1.05, sx, 0.52, sz, stumpMat, 7).userData.skipPBR = true;
+        }
+
+        // --- ZONA 2: EXPLANADA DE LAS FORJAS DE GUERRA (48m x 36m: wx ∈ [-8, 40], wz ∈ [36, 72], y = 0) ---
+        addIse(48.0, 0.40, 36.0, 16.0, -0.20, 54.0, iseMudMat, 6.0);
+        crearMuroSolido(grupoEscenario, 50.0, 4.6, 1.8, 16.0, 2.3, 72.9, iseStoneMat, { h3D: 16 });
+        // Muro Este dividido alrededor de la rampa a Fosas de Fundición (wz ∈ [48, 60] abierto)
+        crearMuroSolido(grupoEscenario, 1.8, 4.8, 12.6, 40.9, 2.4, 41.7, iseStoneMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 1.8, 4.8, 12.6, 40.9, 2.4, 66.3, iseStoneMat, { h3D: 16 });
+        // Muro Norte dividido alrededor del paso bajo a Calzada (wx ∈ [-8, 14] abierto) y rampa al Dique (wx ∈ [22, 36] abierto)
+        crearMuroSolido(grupoEscenario, 8.4, 5.2, 1.8, 18.0, 2.6, 36.0, iseTrimMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 5.4, 5.2, 1.8, 38.7, 2.6, 36.0, iseTrimMat, { h3D: 16 });
+        // Pilares de hierro y andamios periféricos en la Explanada (sin bloquear combate central)
+        for (const [px, pz] of [[0.0, 68.5], [16.0, 68.5], [32.0, 68.5]]) {
+          addIse(1.4, 7.5, 1.4, px, 3.75, pz, darkIronMat);
+          addWhiteHandBanner(px, 4.5, pz - 0.8, Math.PI);
+        }
+        addIse(34.0, 0.35, 2.4, 16.0, 6.8, 68.5, iseWoodMat, 3.0);
+
+        // --- ZONA 3: FOSAS DE FUNDICIÓN (Ala Sur-Este opcional: rampa 12m wx 40->48, fosa 26m x 26m wx 48..74, wz 40..66, y = -2.2) ---
+        for (let i = 0; i < 10; i++) {
+          const t = (i + 0.5) / 10;
+          const sy = -2.2 * t; // y=0 en x=40 -> y=-2.2 en x=48
+          const hBlock = Math.max(0.5, sy + 4.2);
+          const sx = 40.0 + (i + 0.5) * 0.8;
+          addIse(0.88, hBlock, 12.0, sx, sy - hBlock * 0.5, 54.0, iseWoodMat, 3.0);
+        }
+        crearMuroSolido(grupoEscenario, 9.0, 5.8, 1.4, 44.0, 0.6, 47.3, iseStoneMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 9.0, 5.8, 1.4, 44.0, 0.6, 60.7, iseStoneMat, { h3D: 16 });
+        // Suelo macizo de las Fosas de Fundición (y = -2.2) + parapetos perimetrales no saltables
+        addIse(26.0, 2.0, 26.0, 61.0, -2.2 - 1.0, 53.0, iseMudMat, 5.0);
+        crearMuroSolido(grupoEscenario, 27.6, 3.4, 1.6, 61.0, -2.2 + 1.7, 39.2, iseStoneMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 27.6, 3.4, 1.6, 61.0, -2.2 + 1.7, 66.8, iseStoneMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 1.6, 3.4, 28.4, 74.8, -2.2 + 1.7, 53.0, iseStoneMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 1.6, 3.4, 8.6, 47.2, -2.2 + 1.7, 43.5, iseStoneMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 1.6, 3.4, 8.6, 47.2, -2.2 + 1.7, 62.5, iseStoneMat, { h3D: 16 });
+        // Fosos de escoria incandescente exteriores (tras los parapetos intransitables)
+        for (const [lx, lz, lw, ld] of [[61.0, 35.0, 28.0, 5.5], [61.0, 71.0, 28.0, 5.5], [78.5, 53.0, 5.5, 30.0]]) {
+          const slag = new THREE.Mesh(new THREE.PlaneGeometry(lw, ld), lavaGlowMat);
+          slag.rotation.x = -Math.PI / 2;
+          slag.position.set(lx, -3.4, lz);
+          slag.userData.skipPBR = true;
+          grupoEscenario.add(slag);
+        }
+
+        // --- ZONA 4: DIQUE DE LA PRESA (Ruta elevada Norte: rampa Sur wz 36->28, dique 14m x 40m wz -12..28, rampa Oeste wx 22->14, y = +2.4) ---
+        for (let i = 0; i < 10; i++) {
+          const t = (i + 0.5) / 10;
+          const sy = 2.4 * (1 - t); // y=2.4 en z=28 -> y=0 en z=36
+          const hBlock = Math.max(0.5, sy + 0.5);
+          const sz = 28.0 + (i + 0.5) * 0.8;
+          addIse(14.0, hBlock, 0.88, 29.0, sy - hBlock * 0.5, sz, iseWoodMat, 3.0);
+        }
+        crearMuroSolido(grupoEscenario, 1.5, 5.2, 8.8, 21.25, 2.2, 32.0, iseStoneMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 1.5, 5.2, 8.8, 36.75, 2.2, 32.0, iseStoneMat, { h3D: 16 });
+        // Base maciza + cubierta de madera oscura del Dique de la Presa (14m x 40m, y = +2.4)
+        addIse(14.0, 2.8, 40.0, 29.0, 2.4 - 1.4, 8.0, iseStoneMat, 4.0);
+        addIse(13.8, 0.22, 39.8, 29.0, 2.4 - 0.11, 8.0, iseWoodMat, 3.0);
+        // Parapetos del Dique (lado Este continuo frente al agua represada; lado Oeste abierto en wz ∈ [-8, 4] para rampa de bajada)
+        crearMuroSolido(grupoEscenario, 1.5, 2.8, 41.2, 36.75, 2.4 + 1.4, 8.0, iseStoneMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 15.6, 2.8, 1.5, 29.0, 2.4 + 1.4, -12.75, iseStoneMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 1.5, 2.8, 24.4, 21.25, 2.4 + 1.4, 16.2, iseStoneMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 1.5, 2.8, 4.6, 21.25, 2.4 + 1.4, -10.3, iseStoneMat, { h3D: 16 });
+        // Rampa maciza Oeste de bajada del Dique hacia Calzada (wx 14->22, wz -8..4, y=0 en x=14 -> y=2.4 en x=22)
+        for (let i = 0; i < 10; i++) {
+          const t = (i + 0.5) / 10;
+          const sy = 2.4 * t;
+          const hBlock = Math.max(0.5, sy + 0.5);
+          const sx = 14.0 + (i + 0.5) * 0.8;
+          addIse(0.88, hBlock, 12.0, sx, sy - hBlock * 0.5, -2.0, iseWoodMat, 3.0);
+        }
+        crearMuroSolido(grupoEscenario, 8.8, 5.2, 1.5, 18.0, 2.2, -8.75, iseStoneMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 8.8, 5.2, 1.5, 18.0, 2.2, 4.75, iseStoneMat, { h3D: 16 });
+        // Agua oscura represada al exterior Este del Dique (decorado atmosférico)
+        const damLake = new THREE.Mesh(new THREE.PlaneGeometry(36, 56), damWaterMat);
+        damLake.rotation.x = -Math.PI / 2;
+        damLake.position.set(56.0, -1.4, 8.0);
+        damLake.userData.skipPBR = true;
+        grupoEscenario.add(damLake);
+
+        // --- ZONA 5: CALZADA DE LOS BARRACONES Y MAQUINARIA (corredor 22m + plaza 38m x 36m: wx ∈ [-24, 14], wz ∈ [-26, 10], y = 0) ---
+        addIse(22.0, 0.40, 26.0, 3.0, -0.20, 23.0, iseMudMat, 6.0);
+        addIse(38.0, 0.40, 36.0, -5.0, -0.20, -8.0, iseMudMat, 6.0);
+        // Cierres laterales de la Calzada y conector Sur
+        crearMuroSolido(grupoEscenario, 1.8, 4.8, 26.8, -8.9, 2.4, 23.0, iseStoneMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 1.8, 4.8, 26.8, 14.9, 2.4, 23.0, iseStoneMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 16.4, 4.8, 1.8, -16.8, 2.4, 10.9, iseStoneMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 1.8, 4.8, 37.6, -24.9, 2.4, -8.0, iseStoneMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 1.8, 4.8, 18.4, 14.9, 2.4, -17.2, iseStoneMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 1.8, 4.8, 6.4, 14.9, 2.4, 7.6, iseStoneMat, { h3D: 16 });
+        // Muro Norte flanqueando la Puerta de Niebla (wx ∈ [-4.4, 4.4] abierto hacia Anillo de Orthanc)
+        crearMuroSolido(grupoEscenario, 20.4, 5.2, 1.8, -14.8, 2.6, -26.0, iseStoneMat, { h3D: 18 });
+        crearMuroSolido(grupoEscenario, 10.4, 5.2, 1.8, 9.8, 2.6, -26.0, iseStoneMat, { h3D: 18 });
+        // Carros de asedio y herrería en los flancos de la Calzada
+        for (const [cx, cz] of [[-17.5, -4.0], [-17.5, -18.0]]) {
+          crearMuroSolido(grupoEscenario, 3.6, 1.5, 1.8, cx, 0.75, cz, woodPlankMat, { h3D: 2.0 });
+        }
+
+        // --- ZONA 6: ANILLO DE ORTHANC (46m x 46m: wx ∈ [-23, 23], wz ∈ [-72, -26], y = 0, Arena del Espectro de Orthanc) ---
+        addIse(46.0, 0.40, 46.0, 0.0, -0.20, -49.0, iseStoneMat, 4.0);
+        // Anillo central de obsidiana pulida
+        const orthancRing = new THREE.Mesh(new THREE.RingGeometry(9.5, 14.5, 36), obsidianMat);
+        orthancRing.rotation.x = -Math.PI / 2;
+        orthancRing.position.set(0, 0.04, -49.0);
+        orthancRing.userData.skipPBR = true;
+        grupoEscenario.add(orthancRing);
+        // Muros y columnas perimetrales cerradas no saltables
+        crearMuroSolido(grupoEscenario, 47.6, 4.8, 1.8, 0.0, 2.4, -72.9, iseStoneMat, { h3D: 18 });
+        crearMuroSolido(grupoEscenario, 1.8, 4.8, 47.6, -23.9, 2.4, -49.0, iseStoneMat, { h3D: 18 });
+        crearMuroSolido(grupoEscenario, 1.8, 4.8, 47.6, 23.9, 2.4, -49.0, iseStoneMat, { h3D: 18 });
+        crearMuroSolido(grupoEscenario, 19.0, 4.8, 1.8, -14.5, 2.4, -26.0, iseStoneMat, { h3D: 18 });
+        crearMuroSolido(grupoEscenario, 19.0, 4.8, 1.8, 14.5, 2.4, -26.0, iseStoneMat, { h3D: 18 });
+        for (const side of [-1, 1]) {
+          for (let cz = -68; cz <= -32; cz += 9.0) {
+            addIse(1.8, 8.2, 1.8, side * 21.8, 4.1, cz, obsidianMat);
           }
-          for (const sx of [-pw * 0.48, pw * 0.48]) {
-            addCyl(pit, 0.16, 0.20, 4.6, sx, 2.3, -pd * 0.35, woodPlankMat, 6);
-          }
-          addBox(pit, pw + 1.2, 0.28, 0.34, 0, 4.5, -pd * 0.35, woodPlankMat);
-          grupoEscenario.add(pit);
-          pushCollider3D(fx - pw * 0.52, fz - pd * 0.52, fx + pw * 0.52, fz + pd * 0.52, 1.4);
-          addBiomePointLight(fx, fy + 1.6, fz, 0xff5912, 6.8, 32, phase);
-        };
-
-        for (const [fx, fz, pw, pd, ph] of [
-          [-14.0, 52.0, 5.2, 6.8, 0.4], [14.0, 52.0, 5.2, 6.8, 1.9],
-          [-21.0, 21.0, 4.2, 5.6, 0.8], [16.5, 15.0, 5.4, 7.0, 2.4],
-          [-22.2, -3.5, 3.6, 5.0, 1.5], [21.5, 4.0, 3.8, 5.2, 3.1]
-        ]) {
-          if (!overlapsStructure3D(fx, fz, 0.5)) buildForgePit3D(fx, fz, pw, pd, ph);
         }
-
-        const stumpMat = new THREE.MeshStandardMaterial({ color: 0x2b2018, roughness: 0.94, flatShading: true });
-        for (const [sx, sz] of [[-18, 63], [19, 57], [-11, 39], [11, 39], [-21, 7], [21, 3], [-20, -18], [20, -19]]) {
-          const sy = getTerrainHeight3D(sx, sz);
-          addCyl(grupoEscenario, 0.48, 0.68, 1.05, sx, sy + 0.45, sz, stumpMat, 7);
-        }
-
-        // FASE 8B · ISENGARD (5 ZONAS CONECTADAS ESTILO DARK SOULS)
-        // Zona 2 (Pasadizo de las Forjas, wz 34..50): corredor techado industrial con braseros y giro a la izquierda
-        crearPasadizo3D(grupoEscenario, pushCollider3D, {
-          x1: 0, z1: 34.5, x2: 0, z2: 49.5, ancho: 8.4, alto: 5.5,
-          yBase: 0.30, yFin: 0.30, matMuro: wallMat, matTecho: obsidianMat, matViga: darkIronMat,
-          conTecho: true, conAntorchas: true, abrirLado: { side: -1, fromT: 0.22, toT: 0.75 }
-        });
-        crearPasadizo3D(grupoEscenario, pushCollider3D, {
-          x1: -18.0, z1: 42.0, x2: -4.2, z2: 42.0, ancho: 7.4, alto: 5.2,
-          yBase: 0.30, yFin: 0.30, matMuro: wallMat, matTecho: obsidianMat, matViga: darkIronMat,
-          conTecho: true, conAntorchas: true
-        });
-        addBox(grupoEscenario, 1.4, 5.6, 8.8, -18.5, 2.8, 42.0, obsidianMat).userData.sinRelieveOrganico = true;
-        pushCollider3D(-19.5, 37.6, -17.6, 46.4, 6.0);
-
-        // Zona 3 (Foso de Guerra): terraza elevada Oeste (y = 2.2) para arqueros Uruk-hai con rampa Sur
-        addBox(grupoEscenario, 9.5, 2.4, 14.0, -16.2, 2.2 - 1.2, 13.0, wallMat).userData.sinRelieveOrganico = true;
-        for (let st = 0; st < 8; st++) {
-          const sy = (2.2 * (st + 0.5)) / 8;
-          const sz = 27.0 - (st + 0.5) * (7.0 / 8);
-          addBox(grupoEscenario, 5.8, sy + 0.25, 0.95, -16.2, sy * 0.5, sz, trimMat).userData.sinRelieveOrganico = true;
-        }
-
-        // Zona 4 (Trinchera de Orthanc, wz -24..1): pasillo estrecho con vigas y emboscada lateral Este
-        crearPasadizo3D(grupoEscenario, pushCollider3D, {
-          x1: 0, z1: -24.0, x2: 0, z2: 1.5, ancho: 8.0, alto: 5.4,
-          yBase: 0.30, yFin: 0.30, matMuro: wallMat, matTecho: obsidianMat, matViga: darkIronMat,
-          conTecho: true, conAntorchas: true, abrirLado: { side: 1, fromT: 0.28, toT: 0.68 }
-        });
-        crearPasadizo3D(grupoEscenario, pushCollider3D, {
-          x1: 4.0, z1: -11.5, x2: 16.5, z2: -11.5, ancho: 7.4, alto: 5.0,
-          yBase: 0.30, yFin: 0.30, matMuro: wallMat, matTecho: obsidianMat, matViga: darkIronMat,
-          conTecho: true, conAntorchas: true
-        });
-        addBox(grupoEscenario, 1.4, 5.4, 8.8, 17.0, 2.7, -11.5, obsidianMat).userData.sinRelieveOrganico = true;
-        pushCollider3D(16.2, -16.0, 18.0, -7.0, 6.0);
-        // Fase 17A · Purgados los mamparos y portón bloqueado de Isengard en wz = -14: paso limpio y abierto hacia Orthanc
       } else if (bioma === "minas_tirith") {
         // Fase 21 · Eliminada la carga del modelo externo modelos/Minas_Tirith.glb; se conserva únicamente el cielo/horizonte y la arquitectura propia del nivel (incluida la Torre Blanca procedural).
 

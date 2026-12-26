@@ -47,10 +47,20 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
     }
 
     function construirSuperficiesIsengard() {
+      // Fase 22B · Semicírculo Industrial en L de Isengard:
+      // - Zona 3 (Fosas de Fundición, y = -2.2) con rampa ancha 12m de madera oscura
+      // - Zona 4 (Dique de la Presa, y = +2.4) con rampa Sur desde Explanada y rampa Oeste hacia Calzada
       return [
-        // Zona 3 (Foso de Guerra): terraza elevada Oeste para arqueros Uruk-hai (y = 2.2) + rampa Sur (wz 27 -> 20)
-        { type: "ramp",     minX: -19.2, maxX: -13.2, minZ: 20.0, maxZ: 27.0, yStart: 2.2, yEnd: 0.3, axis: "z" },
-        { type: "platform", minX: -21.0, maxX: -11.4, minZ: 6.0,  maxZ: 20.0, y: 2.2 }
+        // Rampa descenso Este hacia Fosas de Fundición (wx 40->48, wz 48..60, y=0 -> -2.2)
+        { type: "ramp",     minX: 40.0, maxX: 48.0, minZ: 48.0,  maxZ: 60.0, yStart: 0.0,  yEnd: -2.2, axis: "x" },
+        // Fosas de Fundición (26m x 26m, y = -2.2)
+        { type: "platform", minX: 48.0, maxX: 74.0, minZ: 40.0,  maxZ: 66.0, y: -2.2 },
+        // Rampa subida Sur al Dique de la Presa (wx 22..36, wz 28..36, y=2.4 en z=28 -> y=0 en z=36)
+        { type: "ramp",     minX: 22.0, maxX: 36.0, minZ: 28.0,  maxZ: 36.0, yStart: 2.4,  yEnd: 0.0,  axis: "z" },
+        // Dique de la Presa elevado (14m x 40m, y = +2.4)
+        { type: "platform", minX: 22.0, maxX: 36.0, minZ: -12.0, maxZ: 28.0, y: 2.4 },
+        // Rampa bajada Oeste del Dique hacia Calzada de los Barracones (wx 14..22, wz -8..4, y=0 en x=14 -> y=2.4 en x=22)
+        { type: "ramp",     minX: 14.0, maxX: 22.0, minZ: -8.0,  maxZ: 4.0,  yStart: 0.0,  yEnd: 2.4,  axis: "x" }
       ];
     }
 
@@ -169,11 +179,14 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
 
         // Antorchas reales con llamas/chispas flanqueando accesos clave y la Puerta de Niebla
         const esMoriaProps = bioma === "moria";
+        const esIsengardProps = bioma === "isengard";
         const torchPairs = esMinas
           ? [[-14.5, 57.0], [14.5, 57.0], [-14.5, 29.0], [14.5, 29.0], [-6.8, 3.0], [6.8, 3.0], [-5.4, -24.5], [5.4, -24.5]]
           : (esMoriaProps
             ? [[-29.5, 38.0], [-29.5, 50.0], [-6.0, 22.5], [6.0, 22.5], [-4.8, 7.5], [4.8, 7.5], [-4.8, -24.2], [4.8, -24.2]]
-            : [[-5.8, 35.0], [5.8, 35.0], [-5.4, -22.8], [5.4, -22.8]]);
+            : (esIsengardProps
+              ? [[-9.5, 55.0], [-9.5, 70.0], [23.0, 35.0], [35.0, 35.0], [-5.2, -24.2], [5.2, -24.2]]
+              : [[-5.8, 35.0], [5.8, 35.0], [-5.4, -22.8], [5.4, -22.8]]));
         for (const [tx, tz] of torchPairs) {
           put("Torch", tx, tz, 0, 1.0);
           crearLlamaYChispas3D(propGroup, tx, getPropY(tx, tz) + 1.85, tz, 0.72);
@@ -260,6 +273,30 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
             put("Woodfire", fx, fz, 0, sc);
             crearLlamaYChispas3D(propGroup, fx, getPropY(fx, fz) + 0.25, fz, sc);
           }
+        } else if (esIsengardProps) {
+          // --- NIVEL 2 (ISENGARD · FASE 22B): SEMICÍRCULO INDUSTRIAL EN L ---
+          // Cofre de Isengard en Fosas de Fundición (70, 53, y=-2.2) + Cofre de suministros en Calzada Oeste (-20, 4, y=0)
+          put("Chest", 70.0,  53.0, -Math.PI / 2, 1.28, { colRad: 0.85, colH: 1.3 });
+          put("Chest", -20.0, 4.0,  Math.PI / 2,  1.18, { colRad: 0.75, colH: 1.2 });
+          // Suministros, herrería y barricadas industriales
+          for (const [bx, bz] of [[-38.0, 58.0], [12.0, 66.0], [32.0, 42.0], [54.0, 44.0], [-18.0, -14.0], [9.0, -16.0]]) {
+            put("Barrel", bx, bz, 0.4, 1.05, { colRad: 0.7, colH: 1.4 });
+            put("Crate", bx + 1.3, bz - 0.3, 0.2, 1.05, { colRad: 0.75, colH: 1.4 });
+            put("Spikes", bx - 1.2, bz + 0.9, 0.2, 0.9);
+          }
+          // Braseros de hierro/fuego con base sólida en las 6 zonas
+          for (const [fx, fz, sc] of [
+            [-14.0, 56.0, 0.95], [-14.0, 70.0, 0.95],
+            [6.0,   54.0, 1.0],  [26.0,  54.0, 1.0],
+            [56.0,  46.0, 0.95], [56.0,  60.0, 0.95],
+            [29.0,  16.0, 0.90], [29.0,  -4.0, 0.90],
+            [-14.0, -18.0, 1.0], [8.0,   -18.0, 1.0],
+            [-15.0, -36.0, 1.05], [15.0, -36.0, 1.05],
+            [-15.0, -60.0, 1.05], [15.0, -60.0, 1.05]
+          ]) {
+            put("Woodfire", fx, fz, 0, sc);
+            crearLlamaYChispas3D(propGroup, fx, getPropY(fx, fz) + 0.25, fz, sc);
+          }
         } else {
           // Expansión táctica progresiva para Moria, Isengard, Helm y Mordor (Fase 16: sin Wall_Modular suelto en Moria/Helm/Mordor)
           const esMordorP = bioma === "mordor";
@@ -289,8 +326,8 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
           }
         }
 
-        // Fase 6 + 17A + 22A: en Minas Tirith y Moria se omiten por completo las rocas perimetrales sueltas heredadas
-        const esArquitecturaLimpia = esMinas || esMoriaProps;
+        // Fase 6 + 17A + 22A + 22B: en Minas Tirith, Moria e Isengard se omiten por completo las rocas perimetrales sueltas heredadas
+        const esArquitecturaLimpia = esMinas || esMoriaProps || esIsengardProps;
         const esquinasRocosas = esArquitecturaLimpia ? [] : [
           // Esquinas y bordes irregulares de Sala 1
           [-22.5, 69.5, 2.4, 1.4, 1.3, 1.2, true], [22.5, 69.5, 2.5, 1.3, 1.4, 1.1, true],
@@ -593,11 +630,33 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
         addM(-2.8, -18.5, "archer",  "Arquero de Khazad-dûm", "orco_moria", "arquero", 5);
         addM(2.8,  -18.5, "archer",  "Arquero de Khazad-dûm", "orco_moria", "arquero", 5);
       } else if (levelData.bioma === "isengard") {
-        // Nivel 2 (Isengard · 5 Zonas): Zona 1 Anillo Exterior + Zona 2 Pasadizo de las Forjas (giro izq.)
-        const u1 = add1(-4.2, 52.0, "warrior", "Uruk-hai de Isengard", "uruk_hai"); u1.arquetipo = null;
-        const u2 = add1(3.8, 45.0, "warrior", "Uruk de Isengard", "uruk");          u2.arquetipo = null;
-        const u3 = add1(-12.5, 42.0, "warrior", "Uruk de la Forja", "uruk_hai");    u3.arquetipo = null;
-        const u4 = add1(0.0, 36.5, "archer", "Arquero Uruk-hai", "uruk");           u4.arquetipo = "arquero";
+        // Fase 22B · Isengard (Semicírculo Industrial en L: solo Uruk-hai / Uruk / Berserker, >=18m de hoguera en -27, 70)
+        const addI = (wx, wz, role, name, glbKey, arq, camp = 1) => {
+          const o = spawnEnemyInRoomStage(room, levelData, 1, wx, wz, role, null, name, camp, glbKey, false);
+          o.arquetipo = arq;
+          return o;
+        };
+        // Zona 1/2 umbral Este de Brecha (>= 21m de la hoguera en -27, 70)
+        addI(-6.0, 64.0, "warrior", "Uruk-hai de Vanguardia", "uruk_hai", null, 1);
+        addI(-5.0, 58.0, "warrior", "Uruk de Isengard", "uruk", null, 1);
+        addI(-1.0, 61.0, "archer",  "Arquero Uruk-hai", "uruk", "arquero", 1);
+        // Zona 2: Explanada de las Forjas de Guerra
+        addI(10.0, 58.0, "warrior", "Escudero Uruk-hai", "uruk_hai", "escudero", 2);
+        addI(18.0, 48.0, "warrior", "Uruk-hai de las Forjas", "uruk_hai", null, 2);
+        addI(28.0, 62.0, "warrior", "Uruk de las Forjas", "uruk", null, 2);
+        addI(20.0, 40.0, "archer",  "Arquero de la Mano Blanca", "uruk", "arquero", 2);
+        // Zona 3: Fosas de Fundición (y = -2.2, opcional) — Berserker Élite + escoltas
+        addI(61.0, 53.0, "berserker", "Berserker de las Fosas", "uruk_hai", null, 3);
+        addI(55.0, 48.0, "warrior",   "Uruk de Fundición", "uruk", null, 3);
+        addI(55.0, 58.0, "warrior",   "Escudero de Fundición", "uruk_hai", "escudero", 3);
+        // Zona 4: Dique de la Presa (y = +2.4, ruta elevada táctica)
+        addI(29.0, 20.0, "archer",  "Arquero del Dique", "uruk", "arquero", 4);
+        addI(28.5, 8.0,  "warrior", "Escudero del Dique", "uruk_hai", "escudero", 4);
+        addI(29.0, -4.0, "archer",  "Arquero de la Presa", "uruk", "arquero", 4);
+        // Zona 5: Calzada de los Barracones y Maquinaria (y = 0)
+        addI(2.0,   18.0, "warrior", "Uruk-hai de Barracones", "uruk_hai", null, 5);
+        addI(-10.0, -14.0, "warrior", "Escudero de Orthanc", "uruk_hai", "escudero", 5);
+        addI(4.0,   -14.0, "warrior", "Uruk-hai de Orthanc", "uruk_hai", null, 5);
       } else if (levelData.bioma === "minas_tirith") {
         // Fase 20B · Minas Tirith: zona segura >=18m alrededor de la hoguera inicial (0, 71) y spawns 100% despejados de muros/fuente
         const addMT = (wx, wz, role, name, glbKey, arq, camp = 1) => {
@@ -647,7 +706,7 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
       // Patrullas de las zonas avanzadas del distrito (se generan abiertas desde el inicio y duermen >32m)
       if (room.room2Spawned) return;
       room.room2Spawned = true;
-      if (levelData.bioma === "minas_tirith" || levelData.bioma === "moria") return; // Ya generan todas sus zonas en spawnSala1Enemies
+      if (levelData.bioma === "minas_tirith" || levelData.bioma === "moria" || levelData.bioma === "isengard") return; // Ya generan todas sus zonas en spawnSala1Enemies
       const add2 = (wx, wz, role, name = null, campId = 2, glbKey = null) =>
         spawnEnemyInRoomStage(room, levelData, 2, wx, wz, role, null, name, campId, glbKey, spawnMeshNow);
 
@@ -887,7 +946,7 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
         doors: { N: false, S: false, E: false, W: false },
         platforms, obstacles, crates, decorations: [],
         walkableSurfaces,
-        // Fase 9C + 18B + 22A · Barriles explosivos en zonas despejadas
+        // Fase 9C + 18B + 22A + 22B · Barriles explosivos en zonas despejadas
         explosives: esMinasTirith ? [
           { x: to2DX(-7.0),  y: to2DY(66.0),  y3D: 0,   exploded: false, mesh: null },
           { x: to2DX(-14.5), y: to2DY(42.0),  y3D: 0,   exploded: false, mesh: null },
@@ -897,11 +956,15 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
           { x: to2DX(-6.0), y: to2DY(49.5),  y3D: 0,   exploded: false, mesh: null },
           { x: to2DX(28.0), y: to2DY(49.0),  y3D: 0,   exploded: false, mesh: null },
           { x: to2DX(0.0),  y: to2DY(-14.0), y3D: 2.5, exploded: false, mesh: null }
+        ] : (esIsengard ? [
+          { x: to2DX(14.0), y: to2DY(52.0),  y3D: 0,    exploded: false, mesh: null },
+          { x: to2DX(58.0), y: to2DY(53.0),  y3D: -2.2, exploded: false, mesh: null },
+          { x: to2DX(-2.0), y: to2DY(-12.0), y3D: 0,    exploded: false, mesh: null }
         ] : [
           { x: to2DX(-2.5), y: to2DY(esHelm || esMordor ? 53.0 : 41.5), y3D: 0, exploded: false, mesh: null },
           { x: to2DX(4.2),  y: to2DY(15.0), y3D: esHelm ? 1.6 : (esMordor ? 1.9 : undefined), exploded: false, mesh: null },
           { x: to2DX(-1.5), y: to2DY(-13.0), y3D: esMordor ? 2.8 : undefined, exploded: false, mesh: null }
-        ]),
+        ])),
         visitedZones: {},
         visitedZones3D: {},
         shortcuts: esMordor ? [
@@ -914,7 +977,7 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
           }
         ] : [],
         orcs: [], pickups: [],
-        // Fase 18B + 22A · Progresión abierta sin barreras rígidas por sala (solo Puerta de Niebla translúcida en la arena del Jefe)
+        // Fase 18B + 22A + 22B · Progresión abierta sin barreras rígidas por sala (solo Puerta de Niebla translúcida en la arena del Jefe)
         currentStage: 2,
         room1Cleared: true,
         room2Spawned: false,
@@ -922,9 +985,9 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
         shortcutOpened: false,
         bossSpawned: false,
         // Hoguera inicial + Hoguera intermedia + Cofres opcionales
-        shrinePos: { x: to2DX(esMoria ? -49.0 : 0), y: to2DY(esMoria ? 44.0 : (esMinasTirith ? 71.0 : 58.5)) },
+        shrinePos: { x: to2DX(esMoria ? -49.0 : (esIsengard ? -27.0 : 0)), y: to2DY(esMoria ? 44.0 : (esIsengard ? 70.0 : (esMinasTirith ? 71.0 : 58.5))) },
         shrineUsed: false,
-        midGracePos: { x: to2DX(0.0), y: to2DY(esMoria ? 11.0 : (esMinasTirith ? 9.5 : (esMordor ? 13.0 : 12.5))) },
+        midGracePos: { x: to2DX(esIsengard ? -8.0 : 0.0), y: to2DY(esMoria ? 11.0 : (esIsengard ? -4.0 : (esMinasTirith ? 9.5 : (esMordor ? 13.0 : 12.5)))) },
         midGraceActivated: false,
         extraChests: esMinasTirith ? [
           { x: to2DX(-31.0), y: to2DY(43.0), opened: false },
@@ -932,25 +995,28 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
         ] : (esMoria ? [
           { x: to2DX(-38.0), y: to2DY(13.0), opened: false },
           { x: to2DX(40.0),  y: to2DY(49.0), opened: false }
-        ] : null),
+        ] : (esIsengard ? [
+          { x: to2DX(70.0),  y: to2DY(53.0), opened: false },
+          { x: to2DX(-20.0), y: to2DY(4.0),  opened: false }
+        ] : null)),
         optionalChestPos: {
-          x: to2DX(esMinasTirith ? -31.0 : (esMoria ? -38.0 : (esIsengard ? 14.0 : (esHelm ? -15.5 : 15.5)))),
-          y: to2DY(esMinasTirith ? 43.0 : (esMoria ? 13.0 : (esIsengard ? -11.5 : 42.0)))
+          x: to2DX(esMinasTirith ? -31.0 : (esMoria ? -38.0 : (esIsengard ? 70.0 : (esHelm ? -15.5 : 15.5)))),
+          y: to2DY(esMinasTirith ? 43.0 : (esMoria ? 13.0 : (esIsengard ? 53.0 : 42.0)))
         },
         optionalChestOpened: false,
-        // Puerta de Niebla del Jefe centrada en eje Z (0, -26) en todos los niveles (y=4.5 en Minas Tirith, y=2.5 en Moria)
+        // Puerta de Niebla del Jefe centrada en eje Z (0, -26) en todos los niveles
         fogGatePos: { x: to2DX(0.0), y: to2DY(-26.0) },
         fogGateCrossed: false,
         fogGateLocked: false,
         bossDefeated: false,
-        bossMarkerPos: { x: to2DX(0.0), y: to2DY(esMoria ? -48.0 : (esMinasTirith ? -50.0 : -51.5)) },
+        bossMarkerPos: { x: to2DX(0.0), y: to2DY(esMoria ? -48.0 : (esIsengard ? -49.0 : (esMinasTirith ? -50.0 : -51.5))) },
         // Nueva Gracia / Portal dorado en el suelo de la Arena al derrotar al Jefe
-        portalPos: { x: to2DX(0.0), y: to2DY(esMoria ? -58.0 : (esMinasTirith ? -60.0 : -58.5)) },
+        portalPos: { x: to2DX(0.0), y: to2DY(esMoria ? -58.0 : (esIsengard ? -59.0 : (esMinasTirith ? -60.0 : -58.5))) },
         portalActive: false, portalDelay: 0,
         campCenters: [
-          { x: to2DX(esMoria ? -45.0 : 0.0), y: to2DY(esMoria ? 44.0 : (esMinasTirith ? 64.0 : 41.0)), label: esMoria ? "Vestíbulo de Durin" : "Puerta del Primer Círculo" },
-          { x: to2DX(0.0), y: to2DY(esMoria ? 44.0 : (esMinasTirith ? 16.0 : 3.0)), label: esMoria ? "Gran Sala de Dwarrowdelf" : "Plaza de la Fuente" },
-          { x: to2DX(0.0), y: to2DY(esMoria ? -48.0 : (esMinasTirith ? -50.0 : -51.5)), label: esMoria ? "Abismo de Udûn" : "Plaza de la Ciudadela" }
+          { x: to2DX(esMoria ? -45.0 : (esIsengard ? -27.0 : 0.0)), y: to2DY(esMoria ? 44.0 : (esIsengard ? 66.0 : (esMinasTirith ? 64.0 : 41.0))), label: esMoria ? "Vestíbulo de Durin" : (esIsengard ? "Brecha de la Muralla" : "Puerta del Primer Círculo") },
+          { x: to2DX(esIsengard ? 16.0 : 0.0), y: to2DY(esMoria ? 44.0 : (esIsengard ? 54.0 : (esMinasTirith ? 16.0 : 3.0))), label: esMoria ? "Gran Sala de Dwarrowdelf" : (esIsengard ? "Explanada de las Forjas" : "Plaza de la Fuente") },
+          { x: to2DX(0.0), y: to2DY(esMoria ? -48.0 : (esIsengard ? -49.0 : (esMinasTirith ? -50.0 : -51.5))), label: esMoria ? "Abismo de Udûn" : (esIsengard ? "Anillo de Orthanc" : "Plaza de la Ciudadela") }
         ]
       };
       // Genera todas las patrullas del distrito abierto (duermen automáticamente a >32m para mantener 60 FPS)
@@ -961,9 +1027,9 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
       state.dungeon = { "0,0": room };
       state.currentRoomKey = "0,0";
 
-      // Comienza junto al Punto de Gracia inicial (en Moria entra por el Oeste mirando al Este; en los demás mira al Norte)
-      const startWX = esMoria ? -55.0 : 0;
-      const startWZ = esMoria ? 44.0 : (esMinasTirith ? 76.0 : 66.0);
+      // Comienza junto al Punto de Gracia inicial
+      const startWX = esMoria ? -55.0 : (esIsengard ? -27.0 : 0);
+      const startWZ = esMoria ? 44.0 : (esIsengard ? 75.5 : (esMinasTirith ? 76.0 : 66.0));
       aragorn.x = to2DX(startWX);
       aragorn.y = to2DY(startWZ);
       const startH = obtenerAlturaSuelo(startWX, startWZ, 0, room);
@@ -1006,7 +1072,7 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
         const bCols = room.biomeColliders || [];
         for (const o of room.orcs) {
           if (o.isBoss) continue;
-          if ((esMinasTirith || esMoria) && room.shrinePos) {
+          if ((esMinasTirith || esMoria || esIsengard) && room.shrinePos) {
             const dS = Math.hypot(o.x - room.shrinePos.x, o.y - room.shrinePos.y);
             if (dS < 450) { // < 18m
               const ang = Math.atan2(o.y - room.shrinePos.y, o.x - room.shrinePos.x);
@@ -1030,30 +1096,7 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
                 if (d > 1e-4) {
                   o.x += (dx / d) * (margin2D - d + 2);
                   o.y += (dy / d) * (margin2D - d + 2);
-                } else if (esMoriaProps) {
-          // --- NIVEL 1 (MINAS DE MORIA · FASE 22A): CRUZ SUBTERRÁNEA LIMPIA ---
-          // Dos cofres opcionales: 1) Cámara de Mazarbul (-38, 13), 2) Forja Abandonada de Khazad (40, 49)
-          put("Chest", -38.0, 13.0, Math.PI / 2, 1.18, { colRad: 0.75, colH: 1.2 });
-          put("Chest", 40.0,  49.0, -Math.PI / 2, 1.28, { colRad: 0.85, colH: 1.3 });
-          // Suministros y restos de batalla en Mazarbul, Dwarrowdelf y la Forja Abandonada
-          for (const [bx, bz] of [[-21.5, 19.0], [-36.0, 7.0], [23.0, 41.0], [34.0, 56.0], [-20.0, 59.0], [10.0, 59.0]]) {
-            put("Barrel", bx, bz, 0.4, 1.0, { colRad: 0.65, colH: 1.4 });
-            put("Crate", bx + 1.2, bz - 0.3, 0.2, 1.0, { colRad: 0.7, colH: 1.4 });
-            put("Skull", bx - 0.9, bz + 0.8, 0.6, 1.0);
-          }
-          // Braseros de fuego en Vestíbulo, Dwarrowdelf, Forja y Abismo de Udûn
-          for (const [fx, fz, sc] of [
-            [-36.0, 36.0, 0.95], [-36.0, 52.0, 0.95],
-            [-14.0, 32.0, 1.0],  [4.0, 32.0, 1.0],
-            [-14.0, 56.0, 1.0],  [4.0, 56.0, 1.0],
-            [32.0, 43.0, 0.95],  [32.0, 55.0, 0.95],
-            [-13.5, -36.0, 1.05], [13.5, -36.0, 1.05],
-            [-13.5, -58.0, 1.05], [13.5, -58.0, 1.05]
-          ]) {
-            put("Woodfire", fx, fz, 0, sc);
-            crearLlamaYChispas3D(propGroup, fx, getPropY(fx, fz) + 0.25, fz, sc);
-          }
-        } else {
+                } else {
                   const dL = Math.abs(o.x - minX), dR = Math.abs(maxX - o.x);
                   const dT = Math.abs(o.y - minY), dB = Math.abs(maxY - o.y);
                   const m = Math.min(dL, dR, dT, dB);

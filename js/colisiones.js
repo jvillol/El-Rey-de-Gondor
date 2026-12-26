@@ -12,7 +12,7 @@ export { circleRectCollision, resolveObstacles };
 // =========================================================================
 export function obtenerAlturaSuelo(wx, wz, yActual = 0, roomOverride = null) {
   const room = roomOverride || getCurrentRoom();
-  const usaPlanoBase0 = (state.activeBiomeType === "minas_tirith" || state.activeBiomeType === "moria") &&
+  const usaPlanoBase0 = (state.activeBiomeType === "minas_tirith" || state.activeBiomeType === "moria" || state.activeBiomeType === "isengard") &&
     room && room.walkableSurfaces && room.walkableSurfaces.length > 0;
   const baseTerrain = usaPlanoBase0
     ? 0
@@ -32,6 +32,7 @@ export function obtenerAlturaSuelo(wx, wz, yActual = 0, roomOverride = null) {
 
   const maxStepUp = (yActual !== undefined ? yActual : 0) + 0.95;
   const seamPad = 0.45; // Margen de solapamiento en uniones entre rampas, escaleras y plataformas (sin grietas al cruzar bordes)
+  let foundSurfY = -999;
   for (let i = 0; i < room.walkableSurfaces.length; i++) {
     const s = room.walkableSurfaces[i];
     if (!s) continue;
@@ -45,9 +46,13 @@ export function obtenerAlturaSuelo(wx, wz, yActual = 0, roomOverride = null) {
     } else {
       sy = s.y || 0;
     }
-    if (sy <= maxStepUp && sy > bestY) {
-      bestY = sy;
+    if (sy <= maxStepUp && sy > foundSurfY) {
+      foundSurfY = sy;
     }
+  }
+  if (foundSurfY > -900) {
+    // Soporta tanto superficies elevadas (y > 0) como fosas hundidas (ej. Fosas de Fundición de Isengard a y = -2.2)
+    return usaPlanoBase0 ? Math.max(foundSurfY, (bestY > 0 ? bestY : -999)) : Math.max(bestY, foundSurfY);
   }
   return bestY;
 }
@@ -208,6 +213,10 @@ export function acotarEnemigoASala(orc) {
       // Fase 22A · Abismo de la Llama de Udûn (44m x 44m, wx ∈ [-22, 22], wz ∈ [-70, -26])
       orc.x = Math.max(to2DX(-20.5), Math.min(to2DX(20.5), orc.x));
       orc.y = Math.max(to2DY(-68.5), Math.min(to2DY(-28.0), orc.y));
+    } else if (state.activeBiomeType === "isengard") {
+      // Fase 22B · Anillo de Orthanc (46m x 46m, wx ∈ [-23, 23], wz ∈ [-72, -26])
+      orc.x = Math.max(to2DX(-21.2), Math.min(to2DX(21.2), orc.x));
+      orc.y = Math.max(to2DY(-70.2), Math.min(to2DY(-28.0), orc.y));
     } else {
       orc.x = Math.max(to2DX(-20.2), Math.min(to2DX(20.2), orc.x));
       orc.y = Math.max(to2DY(-71.5), Math.min(to2DY(-28.4), orc.y));
@@ -220,6 +229,10 @@ export function acotarEnemigoASala(orc) {
     // Fase 22A · Cruz Subterránea de Moria (Oeste Vestíbulo hasta -62, Este Forja hasta +44, Norte Puente hasta -24.4)
     orc.x = Math.max(to2DX(-60.5), Math.min(to2DX(42.5), orc.x));
     orc.y = Math.max(to2DY(-24.4), Math.min(to2DY(64.5), orc.y));
+  } else if (state.activeBiomeType === "isengard") {
+    // Fase 22B · Semicírculo industrial en L de Isengard (Brecha Oeste -46, Fosas Este +74, Calzada -24..14, Dique +22..36)
+    orc.x = Math.max(to2DX(-44.5), Math.min(to2DX(72.5), orc.x));
+    orc.y = Math.max(to2DY(-24.4), Math.min(to2DY(80.5), orc.y));
   } else {
     // Zonas abiertas sin barrera intermedia rígida (solo tope antes de la Puerta de Niebla)
     orc.y = Math.max(to2DY(-24.4), Math.min(to2DY(70.5), orc.y));
