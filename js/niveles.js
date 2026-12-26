@@ -102,13 +102,20 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
     }
 
     function construirSuperficiesMordor() {
+      // Fase 22D · Tridente Volcánico sobre Islas de Basalto (9 zonas):
+      // - Brazo Oeste: rampa al Bastión de Cirith (y=0->2.4) + Bastión (26m x 30m, y=2.4)
+      // - Eje Central: Escalera de Barad-dûr (16m, y=0->2.25->4.5, descansillo 26m x 12m) -> Meseta de Sauron (54m x 54m, y=4.5)
       return [
-        // Zona 3 (Puente sobre la Lava): rampa Sur (0.25 -> 1.9) + puente central de obsidiana (y = 1.9)
-        { type: "ramp",     minX: -4.5, maxX: 4.5, minZ: 20.0, maxZ: 27.0, yStart: 1.9, yEnd: 0.25, axis: "z" },
-        { type: "platform", minX: -7.5, maxX: 7.5, minZ: 6.0,  maxZ: 20.0, y: 1.9 },
-        // Zona 4 (Corredor de Barad-dûr): pasadizo ascendente hacia el umbral volcánico (1.9 -> 3.1 -> bajada suave a Arena)
-        { type: "ramp",     minX: -4.2, maxX: 4.2, minZ: -16.0, maxZ: 6.0,  yStart: 3.1, yEnd: 1.9, axis: "z" },
-        { type: "ramp",     minX: -4.2, maxX: 4.2, minZ: -25.0, maxZ: -16.0, yStart: 0.4, yEnd: 3.1, axis: "z" }
+        // Rampa hacia Bastión de Cirith (wx -48..-42, wz 37.5..48.5, y=2.4 en x=-48 -> y=0 en x=-42)
+        { type: "ramp",     minX: -48.0, maxX: -42.0, minZ: 37.5,  maxZ: 48.5,  yStart: 2.4,  yEnd: 0.0,  axis: "x" },
+        // Bastión de Cirith (26m x 30m, y = +2.4)
+        { type: "platform", minX: -74.0, maxX: -48.0, minZ: 28.0,  maxZ: 58.0,  y: 2.4 },
+        // Zona 8 (Escalera de Barad-dûr): rampa inferior (y=0->2.25) + descansillo 26m x 12m (y=2.25) + rampa superior (y=2.25->4.5)
+        { type: "ramp",     minX: -8.0,  maxX: 8.0,   minZ: -6.0,  maxZ: 2.0,   yStart: 2.25, yEnd: 0.0,  axis: "z" },
+        { type: "platform", minX: -13.0, maxX: 13.0,  minZ: -18.0, maxZ: -6.0,  y: 2.25 },
+        { type: "ramp",     minX: -8.0,  maxX: 8.0,   minZ: -26.0, maxZ: -18.0, yStart: 4.5,  yEnd: 2.25, axis: "z" },
+        // Zona 9 (Meseta del Ojo de Sauron, 54m x 54m, y = 4.5): Arena de Sauron (cubre umbral sin hueco)
+        { type: "platform", minX: -27.5, maxX: 27.5,  minZ: -80.5, maxZ: -25.0, y: 4.5 }
       ];
     }
 
@@ -201,7 +208,7 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
               ? [[-9.5, 55.0], [-9.5, 70.0], [23.0, 35.0], [35.0, 35.0], [-5.2, -24.2], [5.2, -24.2]]
               : (esHelmProps
                 ? [[-39.0, 63.0], [-39.0, 75.0], [-15.5, 27.0], [-15.5, 39.0], [-6.8, 17.0], [6.8, 17.0], [-5.2, -24.2], [5.2, -24.2]]
-                : [[-5.8, 35.0], [5.8, 35.0], [-5.4, -22.8], [5.4, -22.8]])));
+                : [[-7.0, 58.5], [7.0, 58.5], [-6.2, 27.5], [6.2, 27.5], [-6.2, 14.5], [6.2, 14.5], [-5.2, -24.2], [5.2, -24.2]])));
         for (const [tx, tz] of torchPairs) {
           put("Torch", tx, tz, 0, 1.0);
           crearLlamaYChispas3D(propGroup, tx, getPropY(tx, tz) + 1.85, tz, 0.72);
@@ -336,36 +343,33 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
             crearLlamaYChispas3D(propGroup, fx, getPropY(fx, fz) + 0.25, fz, sc);
           }
         } else {
-          // Expansión táctica progresiva para Mordor
-          const esMordorP = bioma === "mordor";
-          const esHelmP = bioma === "helm";
-          const esMoriaP = bioma === "moria";
-          for (const side of [-1, 1]) {
-            if (!esHelmP && !esMordorP && !esMoriaP) {
-              put("Wall_Modular", side * 8.6, -13.5, Math.PI / 2, 1.05, { colRad: 1.3, colH: 4.2 });
-            }
-            if (!esMordorP) {
-              put("Column", side * 11.0, 12.0, 0, 1.05, { colRad: 0.9, colH: 5.2 });
-              put("Fence_Straight_Modular", side * 14.5, 4.5, side * 0.25, 1.0, { colRad: 1.0, colH: 1.8 });
-            }
+          // --- NIVEL 5 (MORDOR · FASE 22D): TRIDENTE VOLCÁNICO SOBRE ISLAS DE BASALTO (0 PROPS SOBRE LAVA) ---
+          // Dos cofres opcionales: 1) Cofre Legendario en Bastión de Cirith (-69, 43, y=2.4), 2) Cofre Grande en Fraguas (69, 43, y=0)
+          put("Chest", -69.0, 43.0, Math.PI / 2,  1.34, { colRad: 0.85, colH: 1.3 });
+          put("Chest", 69.0,  43.0, -Math.PI / 2, 1.30, { colRad: 0.85, colH: 1.3 });
+          // Suministros de hierro/madera SOLO sobre islas y puentes sólidos (jamás sobre el mar de lava)
+          for (const [bx, bz] of [[-14.0, 68.0], [14.0, 68.0], [-14.0, 34.0], [14.0, 34.0], [-56.0, 34.0], [56.0, 34.0], [-9.0, -12.0], [9.0, -12.0]]) {
+            put("Barrel", bx, bz, 0.4, 1.05, { colRad: 0.7, colH: 1.4 });
+            put("Crate", bx + 1.3, bz - 0.3, 0.2, 1.05, { colRad: 0.75, colH: 1.4 });
+            put("Skull", bx - 1.0, bz + 0.8, 0.7, 1.0);
           }
-          if (room && room.optionalChestPos) {
-            put("Chest", to3DX(room.optionalChestPos.x), to3DZ(room.optionalChestPos.y), Math.PI / 2, 1.18, { colRad: 0.75, colH: 1.2 });
-          }
-          const propSpots = esMordorP
-            ? [[-14.0, 53.0], [14.0, 53.0], [-4.5, 16.5], [4.5, 10.5]]
-            : [[-18.0, 48.0], [18.0, 48.0], [-15.5, 9.0], [15.5, -7.5]];
-          for (const [bx, bz] of propSpots) {
-            if (esMordorP && getTerrainHeight3D(bx, bz) < WATER_Y + 0.15 && Math.abs(bx) > 6.5) continue;
-            put("Barrel", bx, bz, 0.3, 1.0, { colRad: 0.65, colH: 1.4 });
-            put("Crate", bx + 1.2, bz + 0.4, 0.5, 1.0, { colRad: 0.7, colH: 1.4 });
-            if (!esMordorP) put("Spikes", bx - 1.3, bz - 0.8, 0.2, 0.9);
-            put("Skull", bx + 0.5, bz - 1.2, 0.8, 1.0);
+          // Braseros con base de hierro macizo sobre las islas, puentes y Meseta del Ojo de Sauron
+          for (const [fx, fz, sc] of [
+            [-12.0, 62.0, 0.95], [12.0, 62.0, 0.95],
+            [-16.0, 50.0, 1.0],  [16.0, 50.0, 1.0],
+            [-60.0, 52.0, 0.95], [60.0, 52.0, 0.95],
+            [-5.5,  21.0, 0.95], [5.5,  21.0, 0.95],
+            [-10.0, -15.0, 1.0], [10.0, -15.0, 1.0],
+            [-18.0, -36.0, 1.1], [18.0, -36.0, 1.1],
+            [-18.0, -68.0, 1.1], [18.0, -68.0, 1.1]
+          ]) {
+            put("Woodfire", fx, fz, 0, sc);
+            crearLlamaYChispas3D(propGroup, fx, getPropY(fx, fz) + 0.25, fz, sc);
           }
         }
 
-        // Fase 6 + 17A + 22A + 22B + 22C: en Minas Tirith, Moria, Isengard y Helm se omiten las rocas perimetrales sueltas heredadas
-        const esArquitecturaLimpia = esMinas || esMoriaProps || esIsengardProps || esHelmProps;
+        // Todos los niveles reconstruidos desde cero (1..5) omiten las rocas perimetrales sueltas heredadas
+        const esArquitecturaLimpia = true;
         const esquinasRocosas = esArquitecturaLimpia ? [] : [
           // Esquinas y bordes irregulares de Sala 1
           [-22.5, 69.5, 2.4, 1.4, 1.3, 1.2, true], [22.5, 69.5, 2.5, 1.3, 1.4, 1.1, true],
@@ -756,11 +760,36 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
         addH(0.0,  -10.0, "archer",  "Arquero de Cuernavilla", "uruk", "arquero", 5);
         addH(-5.0, -11.0, "warrior", "Uruk-hai de Cuernavilla", "uruk_hai", null, 5);
       } else {
-        // Nivel 5 (Mordor · 5 Zonas): Zona 1 Puerta Negra + Zona 2 Desfiladero de Ceniza (alcoba Este)
-        const d1 = add1(-3.2, 51.5, "warrior", "Escudero de Morannon", "orco");    d1.arquetipo = "escudero";
-        const d2 = add1(2.8, 39.5, "warrior", "Lancero del Desfiladero", "orco");  d2.arquetipo = "lancero";
-        const d3 = add1(12.0, 42.0, "archer", "Arquero de Barad-dûr", "orco");     d3.arquetipo = "arquero";
-        add1(0.0, 36.8, "black_guard", "Capitán de la Puerta Negra", "capitan_orco");
+        // Fase 22D · Nivel 5: Mordor (Tridente Volcánico de 9 zonas — Orcos, Arqueros Negros, Escuderos, Capitanes Orcos de Mordor y Olog-hai; >=18m de ambas hogueras)
+        const addMD = (wx, wz, role, name, glbKey, arq, camp = 1) => {
+          const o = spawnEnemyInRoomStage(room, levelData, 1, wx, wz, role, null, name, camp, glbKey, false);
+          o.arquetipo = arq;
+          return o;
+        };
+        // Zona 2: Isla Central de Gorgoroth (>= 22m de hoguera inicial en 0, 71 y >= 26m de Baluarte en 0, 8)
+        addMD(-9.0, 49.0, "warrior", "Escudero de Gorgoroth", "orco", "escudero", 1);
+        addMD(9.0,  49.0, "warrior", "Lancero de Gorgoroth", "orco", "lancero", 1);
+        addMD(0.0,  43.0, "black_guard", "Capitán de Gorgoroth", "capitan_orco", null, 1);
+        addMD(-10.0, 36.0, "archer", "Arquero Negro de Mordor", "orco", "arquero", 1);
+        // Zona 3: Puente de las Cadenas (Brazo Oeste)
+        addMD(-30.0, 43.0, "warrior", "Escudero de las Cadenas", "orco", "escudero", 2);
+        addMD(-37.0, 43.0, "archer",  "Arquero de las Cadenas", "orco", "arquero", 2);
+        // Zona 4: Bastión de Cirith (Ala Oeste elevada y = 2.4 — Capitán Orco + 2 Escuderos Pesados)
+        addMD(-60.0, 43.0, "black_guard", "Capitán Orco de Cirith", "capitan_orco", null, 3);
+        addMD(-55.0, 38.0, "warrior",     "Guardia Escudero de Cirith", "orco", "escudero", 3);
+        addMD(-55.0, 48.0, "warrior",     "Guardia Escudero de Cirith", "orco", "escudero", 3);
+        // Zona 5: Pasarela de la Escoria (Brazo Este)
+        addMD(32.0, 43.0, "warrior", "Escudero de la Escoria", "orco", "escudero", 4);
+        addMD(40.0, 43.0, "archer",  "Arquero de la Escoria", "orco", "arquero", 4);
+        // Zona 6: Fraguas y Armería de Barad-dûr (Ala Este — Olog-hai Élite + 2 guardias)
+        addMD(60.0, 43.0, "troll",   "Olog-hai de Barad-dûr", "troll", "bruto", 5);
+        addMD(54.0, 37.0, "warrior", "Orco de las Fraguas", "orco", "lancero", 5);
+        addMD(54.0, 49.0, "warrior", "Escudero de las Fraguas", "orco", "escudero", 5);
+        // Zona 8: Escalera de Barad-dûr (descansillo y = 2.25 — Guardia Negra + Capitán Orco, >= 20m de hoguera Baluarte en 0, 8)
+        addMD(-5.0, -10.5, "warrior",     "Escudero de la Guardia Negra", "orco", "escudero", 6);
+        addMD(5.0,  -10.5, "warrior",     "Escudero de la Guardia Negra", "orco", "escudero", 6);
+        addMD(0.0,  -14.5, "black_guard", "Capitán de la Guardia Negra", "capitan_orco", null, 6);
+        addMD(0.0,  -17.0, "archer",      "Arquero de Barad-dûr", "orco", "arquero", 6);
       }
     }
 
@@ -768,7 +797,7 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
       // Patrullas de las zonas avanzadas del distrito (se generan abiertas desde el inicio y duermen >32m)
       if (room.room2Spawned) return;
       room.room2Spawned = true;
-      if (levelData.bioma === "minas_tirith" || levelData.bioma === "moria" || levelData.bioma === "isengard" || levelData.bioma === "helm") return; // Ya generan todas sus zonas en spawnSala1Enemies
+      if (levelData.bioma === "minas_tirith" || levelData.bioma === "moria" || levelData.bioma === "isengard" || levelData.bioma === "helm" || levelData.bioma === "mordor") return; // Todos los niveles generan sus zonas en spawnSala1Enemies
       const add2 = (wx, wz, role, name = null, campId = 2, glbKey = null) =>
         spawnEnemyInRoomStage(room, levelData, 2, wx, wz, role, null, name, campId, glbKey, spawnMeshNow);
 
@@ -1028,33 +1057,27 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
           { x: to2DX(16.0), y: to2DY(38.0),  y3D: 0,    exploded: false, mesh: null },
           { x: to2DX(0.0),  y: to2DY(-5.0),  y3D: 1.75, exploded: false, mesh: null }
         ] : [
-          { x: to2DX(-2.5), y: to2DY(53.0),  y3D: 0,   exploded: false, mesh: null },
-          { x: to2DX(4.2),  y: to2DY(15.0),  y3D: 1.9, exploded: false, mesh: null },
-          { x: to2DX(-1.5), y: to2DY(-13.0), y3D: 2.8, exploded: false, mesh: null }
+          { x: to2DX(0.0),   y: to2DY(49.0),  y3D: 0,    exploded: false, mesh: null },
+          { x: to2DX(35.0),  y: to2DY(43.0),  y3D: 0,    exploded: false, mesh: null },
+          { x: to2DX(58.0),  y: to2DY(48.0),  y3D: 0,    exploded: false, mesh: null },
+          { x: to2DX(0.0),   y: to2DY(-12.5), y3D: 2.25, exploded: false, mesh: null }
         ]))),
         visitedZones: {},
         visitedZones3D: {},
-        shortcuts: esMordor ? [
-          {
-            id: "mordor_atajo_barad", label: "Reja de Barad-dûr",
-            wx: 14.8, wz: -14.0, x: to2DX(14.8), y: to2DY(-14.0),
-            width: 5.4, height: 5.8, unlockSide: "north",
-            opened: false, openProgress: 0, colliderTag: "shortcut_mordor_1",
-            gateMesh: null, leverMesh: null
-          }
-        ] : [],
+        // Fase 22D · Cero rejas/atajos bloqueados en todos los niveles (solo Puerta de Niebla del Jefe)
+        shortcuts: [],
         orcs: [], pickups: [],
-        // Fase 18B + 22A + 22B + 22C · Progresión abierta sin barreras rígidas por sala
+        // Fase 18B + 22A-22D · Progresión abierta sin barreras rígidas por sala
         currentStage: 2,
         room1Cleared: true,
         room2Spawned: false,
         room2Cleared: true,
         shortcutOpened: false,
         bossSpawned: false,
-        // Hoguera inicial + Hoguera intermedia (Cavernas Centelleantes en Helm) + Cofres opcionales
-        shrinePos: { x: to2DX(esMoria ? -49.0 : (esIsengard ? -27.0 : (esHelm ? -58.0 : 0))), y: to2DY(esMoria ? 44.0 : (esIsengard ? 70.0 : (esHelm ? 69.0 : (esMinasTirith ? 71.0 : 58.5)))) },
+        // Hoguera inicial + Hoguera intermedia (Baluarte de Ceniza en Mordor) + Cofres opcionales
+        shrinePos: { x: to2DX(esMoria ? -49.0 : (esIsengard ? -27.0 : (esHelm ? -58.0 : 0))), y: to2DY(esMoria ? 44.0 : (esIsengard ? 70.0 : (esHelm ? 69.0 : 71.0))) },
         shrineUsed: false,
-        midGracePos: { x: to2DX(esIsengard ? -8.0 : (esHelm ? -32.0 : 0.0)), y: to2DY(esMoria ? 11.0 : (esIsengard ? -4.0 : (esHelm ? 33.0 : (esMinasTirith ? 9.5 : 13.0)))) },
+        midGracePos: { x: to2DX(esIsengard ? -8.0 : (esHelm ? -32.0 : 0.0)), y: to2DY(esMoria ? 11.0 : (esIsengard ? -4.0 : (esHelm ? 33.0 : (esMinasTirith ? 9.5 : 8.0)))) },
         midGraceActivated: false,
         extraChests: esMinasTirith ? [
           { x: to2DX(-31.0), y: to2DY(43.0), opened: false },
@@ -1068,10 +1091,13 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
         ] : (esHelm ? [
           { x: to2DX(67.0),  y: to2DY(40.0), opened: false },
           { x: to2DX(-42.0), y: to2DY(33.0), opened: false }
-        ] : null))),
+        ] : [
+          { x: to2DX(-69.0), y: to2DY(43.0), opened: false },
+          { x: to2DX(69.0),  y: to2DY(43.0), opened: false }
+        ]))),
         optionalChestPos: {
-          x: to2DX(esMinasTirith ? -31.0 : (esMoria ? -38.0 : (esIsengard ? 70.0 : (esHelm ? 67.0 : 15.5)))),
-          y: to2DY(esMinasTirith ? 43.0 : (esMoria ? 13.0 : (esIsengard ? 53.0 : (esHelm ? 40.0 : 42.0))))
+          x: to2DX(esMinasTirith ? -31.0 : (esMoria ? -38.0 : (esIsengard ? 70.0 : (esHelm ? 67.0 : -69.0)))),
+          y: to2DY(esMinasTirith ? 43.0 : (esMoria ? 13.0 : (esIsengard ? 53.0 : (esHelm ? 40.0 : 43.0))))
         },
         optionalChestOpened: false,
         // Puerta de Niebla del Jefe centrada en eje Z (0, -26) en todos los niveles
@@ -1079,14 +1105,14 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
         fogGateCrossed: false,
         fogGateLocked: false,
         bossDefeated: false,
-        bossMarkerPos: { x: to2DX(0.0), y: to2DY(esMoria ? -48.0 : (esIsengard ? -49.0 : (esHelm || esMinasTirith ? -50.0 : -51.5))) },
+        bossMarkerPos: { x: to2DX(0.0), y: to2DY(esMoria ? -48.0 : (esIsengard ? -49.0 : (esMordor ? -53.0 : -50.0))) },
         // Nueva Gracia / Portal dorado en el suelo de la Arena al derrotar al Jefe
-        portalPos: { x: to2DX(0.0), y: to2DY(esMoria ? -58.0 : (esIsengard ? -59.0 : (esHelm || esMinasTirith ? -60.0 : -58.5))) },
+        portalPos: { x: to2DX(0.0), y: to2DY(esMoria ? -58.0 : (esIsengard ? -59.0 : (esMordor ? -64.0 : -60.0))) },
         portalActive: false, portalDelay: 0,
         campCenters: [
-          { x: to2DX(esMoria ? -45.0 : (esIsengard ? -27.0 : (esHelm ? -58.0 : 0.0))), y: to2DY(esMoria ? 44.0 : (esIsengard ? 66.0 : (esHelm ? 69.0 : (esMinasTirith ? 64.0 : 41.0)))), label: esHelm ? "Calzada de Cuernavilla" : (esMoria ? "Vestíbulo de Durin" : (esIsengard ? "Brecha de la Muralla" : "Puerta del Primer Círculo")) },
-          { x: to2DX(esIsengard ? 16.0 : (esHelm ? 12.0 : 0.0)), y: to2DY(esMoria ? 44.0 : (esIsengard ? 54.0 : (esHelm ? 36.0 : (esMinasTirith ? 16.0 : 3.0)))), label: esHelm ? "Patio Interior del Abismo" : (esMoria ? "Gran Sala de Dwarrowdelf" : (esIsengard ? "Explanada de las Forjas" : "Plaza de la Fuente")) },
-          { x: to2DX(0.0), y: to2DY(esMoria ? -48.0 : (esIsengard ? -49.0 : (esHelm || esMinasTirith ? -50.0 : -51.5))), label: esHelm ? "Plaza del Cuerno" : (esMoria ? "Abismo de Udûn" : (esIsengard ? "Anillo de Orthanc" : "Plaza de la Ciudadela")) }
+          { x: to2DX(esMoria ? -45.0 : (esIsengard ? -27.0 : (esHelm ? -58.0 : 0.0))), y: to2DY(esMoria ? 44.0 : (esIsengard ? 66.0 : (esHelm ? 69.0 : 68.0))), label: esMordor ? "Umbral de la Puerta Negra" : (esHelm ? "Calzada de Cuernavilla" : (esMoria ? "Vestíbulo de Durin" : (esIsengard ? "Brecha de la Muralla" : "Puerta del Primer Círculo"))) },
+          { x: to2DX(esIsengard ? 16.0 : (esHelm ? 12.0 : 0.0)), y: to2DY(esMoria ? 44.0 : (esIsengard ? 54.0 : (esHelm ? 36.0 : (esMordor ? 43.0 : 16.0)))), label: esMordor ? "Isla Central de Gorgoroth" : (esHelm ? "Patio Interior del Abismo" : (esMoria ? "Gran Sala de Dwarrowdelf" : (esIsengard ? "Explanada de las Forjas" : "Plaza de la Fuente"))) },
+          { x: to2DX(0.0), y: to2DY(esMoria ? -48.0 : (esIsengard ? -49.0 : (esMordor ? -53.0 : -50.0))), label: esMordor ? "Meseta del Ojo de Sauron" : (esHelm ? "Plaza del Cuerno" : (esMoria ? "Abismo de Udûn" : (esIsengard ? "Anillo de Orthanc" : "Plaza de la Ciudadela"))) }
         ]
       };
       // Genera todas las patrullas del distrito abierto (duermen automáticamente a >32m para mantener 60 FPS)
@@ -1099,7 +1125,7 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
 
       // Comienza junto al Punto de Gracia inicial (en Moria y Helm entra por el Oeste mirando al Este)
       const startWX = esMoria ? -55.0 : (esIsengard ? -27.0 : (esHelm ? -64.0 : 0));
-      const startWZ = esMoria ? 44.0 : (esIsengard ? 75.5 : (esHelm ? 69.0 : (esMinasTirith ? 76.0 : 66.0)));
+      const startWZ = esMoria ? 44.0 : (esIsengard ? 75.5 : (esHelm ? 69.0 : 76.0));
       aragorn.x = to2DX(startWX);
       aragorn.y = to2DY(startWZ);
       const startH = obtenerAlturaSuelo(startWX, startWZ, 0, room);
@@ -1143,17 +1169,17 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
         const bCols = room.biomeColliders || [];
         for (const o of room.orcs) {
           if (o.isBoss) continue;
-          if ((esMinasTirith || esMoria || esIsengard || esHelm) && room.shrinePos) {
+          if (room.shrinePos) {
             const dS = Math.hypot(o.x - room.shrinePos.x, o.y - room.shrinePos.y);
-            if (dS < 450) { // < 18m
+            if (dS < 450) { // < 18m de la Hoguera Inicial
               const ang = Math.atan2(o.y - room.shrinePos.y, o.x - room.shrinePos.x);
               o.x = room.shrinePos.x + Math.cos(ang) * 465;
               o.y = room.shrinePos.y + Math.sin(ang) * 465;
             }
           }
-          if (esHelm && room.midGracePos) {
+          if ((esHelm || esMordor) && room.midGracePos) {
             const dM = Math.hypot(o.x - room.midGracePos.x, o.y - room.midGracePos.y);
-            if (dM < 450) { // < 18m de la hoguera de Cavernas Centelleantes
+            if (dM < 450) { // < 18m de la hoguera intermedia segura (Cavernas Centelleantes / Baluarte de Ceniza)
               const ang = Math.atan2(o.y - room.midGracePos.y, o.x - room.midGracePos.x);
               o.x = room.midGracePos.x + Math.cos(ang) * 465;
               o.y = room.midGracePos.y + Math.sin(ang) * 465;

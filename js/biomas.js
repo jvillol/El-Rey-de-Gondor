@@ -23,7 +23,7 @@ import { crearLlamaYChispas3D } from "./render3d.js";
 import {
   crearTexturaNieblaDarkSouls, obtenerMaterialSilleriaGondor, obtenerMaterialPiedraMoria,
   obtenerMaterialPiedraIsengard, obtenerMaterialMaderaIsengard, obtenerMaterialBarroIsengard,
-  obtenerMaterialPiedraHelm, aplicarUVMundoCaja, crearMaterialAguaFuente
+  obtenerMaterialPiedraHelm, obtenerMaterialBasaltoMordor, aplicarUVMundoCaja, crearMaterialAguaFuente
 } from "./materialesPBR.js";
 
 let modeloArbolBase = null;
@@ -383,20 +383,11 @@ window.addEventListener("keydown", (e) => {
           colors[i * 3] = cWetDark.r; colors[i * 3 + 1] = cWetDark.g; colors[i * 3 + 2] = cWetDark.b;
         }
       } else {
-        const cObsidian = new THREE.Color(0x140d0c);
-        const cBasalt = new THREE.Color(0x2b1915);
-        const cEmberShore = new THREE.Color(0x592011);
+        // Fase 22D · Mordor: lecho volcánico plano muy por debajo del mar de lava (y = -4.6)
+        const cObsidian = new THREE.Color(0x140a08);
         for (let i = 0; i < posArr.count; i++) {
-          const vx = posArr.getX(i), vz = posArr.getZ(i);
-          const vy = getTerrainHeight3D(vx, vz);
-          posArr.setY(i, vy);
-          if (vy < WATER_Y + 0.18) {
-            tmpC.copy(cEmberShore);
-          } else {
-            const n = (Math.sin(vx * 0.09 + vz * 0.08) + 1) * 0.5;
-            tmpC.copy(cObsidian).lerp(cBasalt, n * 0.85);
-          }
-          colors[i * 3] = tmpC.r; colors[i * 3 + 1] = tmpC.g; colors[i * 3 + 2] = tmpC.b;
+          posArr.setY(i, -4.6);
+          colors[i * 3] = cObsidian.r; colors[i * 3 + 1] = cObsidian.g; colors[i * 3 + 2] = cObsidian.b;
         }
       }
       terrGeo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
@@ -526,10 +517,11 @@ window.addEventListener("keydown", (e) => {
           emissive: 0xff3b00,
           emissiveIntensity: 1.05
         });
-        const lavaMesh = new THREE.Mesh(new THREE.PlaneGeometry(W3 + 60, H3 + 60), lavaPlaneMat);
+        const lavaMesh = new THREE.Mesh(new THREE.PlaneGeometry(W3 + 100, H3 + 100), lavaPlaneMat);
         lavaMesh.rotation.x = -Math.PI / 2;
-        lavaMesh.position.y = WATER_Y;
+        lavaMesh.position.y = bioma === "mordor" ? -3.8 : WATER_Y;
         lavaMesh.renderOrder = 2;
+        lavaMesh.userData.skipPBR = true;
         grupoEscenario.add(lavaMesh);
       }
 
@@ -553,14 +545,16 @@ window.addEventListener("keydown", (e) => {
         const esPiedraMT = bioma === "minas_tirith" && mat !== woodPlankMat;
         const esPiedraIse = bioma === "isengard" && mat !== woodPlankMat && mat !== darkIronMat;
         const esPiedraHelm = bioma === "helm" && mat !== woodPlankMat && mat !== darkIronMat;
+        const esPiedraMordor = bioma === "mordor" && mat !== woodPlankMat && mat !== darkIronMat && mat !== obsidianMat;
         const useMat = esPiedraMT
           ? obtenerMaterialSilleriaGondor(mat === trimMat)
           : (esPiedraMoria ? obtenerMaterialPiedraMoria(mat === trimMat)
             : (esPiedraIse ? obtenerMaterialPiedraIsengard(mat === trimMat)
-              : (esPiedraHelm ? obtenerMaterialPiedraHelm(mat === trimMat) : mat)));
+              : (esPiedraHelm ? obtenerMaterialPiedraHelm(mat === trimMat)
+                : (esPiedraMordor ? obtenerMaterialBasaltoMordor(mat === trimMat) : mat))));
         const m = addBox(parent, w, h, d, x, y, z, useMat);
-        if (esPiedraMT || esPiedraMoria || esPiedraIse || esPiedraHelm) aplicarUVMundoCaja(m, 4.0);
-        else if (mat === woodPlankMat || mat === darkIronMat) m.userData.skipPBR = true;
+        if (esPiedraMT || esPiedraMoria || esPiedraIse || esPiedraHelm || esPiedraMordor) aplicarUVMundoCaja(m, 4.0);
+        else if (mat === woodPlankMat || mat === darkIronMat || mat === obsidianMat) m.userData.skipPBR = true;
         m.castShadow = false;
         m.receiveShadow = true;
         m.frustumCulled = false;
@@ -632,9 +626,10 @@ window.addEventListener("keydown", (e) => {
       const isMT = bioma === "minas_tirith";
       const isIsengard = bioma === "isengard";
       const isHelm = bioma === "helm";
+      const isMordor = bioma === "mordor";
 
-      // 1-3. Cierres exteriores legacy (se omiten en los biomas reconstruidos desde cero)
-      if (!isMT && !isMoria && !isIsengard && !isHelm) {
+      // 1-3. Cierres exteriores legacy desactivados (los 5 niveles están reconstruidos desde cero con crearMuroSolido)
+      if (!isMT && !isMoria && !isIsengard && !isHelm && !isMordor) {
       pushCollider3D(-32, 72.5, 32, 82, 16);
       pushCollider3D(-36, 32.5, -24.0, 74, 16);
       pushCollider3D(24.0, 32.5, 36, 74, 16);
@@ -721,15 +716,15 @@ window.addEventListener("keydown", (e) => {
           }
         }
       }
-      } // fin !isMT && !isMoria && !isIsengard && !isHelm
-      if (isMT || isMoria || isIsengard || isHelm) {
+      } // fin legacy
+      if (isMT || isMoria || isIsengard || isHelm || isMordor) {
         state.roomGate1Mesh = new THREE.Group();
         state.roomGate1Mesh.visible = false;
       }
 
-      // 4. BARRERA DEL JEFE (wz = -26, centrada en x=0: y=4.5 en Minas Tirith, y=2.5 en Moria, y=3.5 en Helm, y=0 en Isengard)
+      // 4. BARRERA DEL JEFE (wz = -26, centrada en x=0: y=4.5 en Minas Tirith y Mordor, y=3.5 en Helm, y=2.5 en Moria, y=0 en Isengard)
       const fogGateCX = 0.0;
-      const fogGateBaseY = bioma === "minas_tirith" ? 4.5 : (bioma === "helm" ? 3.5 : (bioma === "moria" ? 2.5 : (bioma === "isengard" ? 0.0 : getTerrainHeight3D(0, -26))));
+      const fogGateBaseY = (bioma === "minas_tirith" || bioma === "mordor") ? 4.5 : (bioma === "helm" ? 3.5 : (bioma === "moria" ? 2.5 : 0.0));
       pushCollider3D(-78, -27.7, fogGateCX - 4.2, -24.3, 17);
       pushCollider3D(fogGateCX + 4.2, -27.7, 78, -24.3, 17);
       if (!room || !room.bossDefeated) {
@@ -820,8 +815,8 @@ window.addEventListener("keydown", (e) => {
         const isMinasTirith = bioma === "minas_tirith";
         const arenaCX = 0, arenaCZ = -51.5, arenaR = 24.2;
 
-        if (isMinasTirith || isIsengard || isHelm) {
-          // Fase 17A + 22B + 22C · Minas Tirith, Isengard y Abismo de Helm construyen sus propias arenas cerradas
+        if (isMinasTirith || isIsengard || isHelm || isMordor) {
+          // Fase 17A + 22A-22D · Todos los niveles construyen sus propias arenas cerradas en sus bloques dedicados
         } else {
           const segs = 20;
           for (let s = 0; s < segs; s++) {
@@ -858,8 +853,8 @@ window.addEventListener("keydown", (e) => {
       // Estrado rúnico central de la Arena del Jefe (centrado en x=0 en todos los niveles)
       {
         const bmx = 0;
-        const bmz = bioma === "moria" ? -48.0 : (bioma === "minas_tirith" || bioma === "helm" ? -50.0 : -51.5);
-        const bmy = bioma === "minas_tirith" ? 4.5 : (bioma === "helm" ? 3.5 : (bioma === "moria" ? 2.5 : (bioma === "isengard" ? 0.0 : getTerrainHeight3D(bmx, bmz))));
+        const bmz = bioma === "moria" ? -48.0 : (bioma === "mordor" ? -53.0 : (bioma === "minas_tirith" || bioma === "helm" ? -50.0 : -49.0));
+        const bmy = (bioma === "minas_tirith" || bioma === "mordor") ? 4.5 : (bioma === "helm" ? 3.5 : (bioma === "moria" ? 2.5 : 0.0));
         state.roomBossMarkerMesh = new THREE.Group();
         state.roomBossMarkerMesh.position.set(bmx, bmy, bmz);
 
@@ -1788,16 +1783,53 @@ window.addEventListener("keydown", (e) => {
         state.helmRainMesh.frustumCulled = false;
         grupoEscenario.add(state.helmRainMesh);
       } else if (bioma === "mordor") {
-        // --- NIVEL 5: MORDOR (Suelo volcánico negro, lava brillante, cielo rojo y el Ojo de Sauron sobre Barad-dûr en el horizonte) ---
+        // =====================================================================
+        // FASE 22D · BORRÓN Y CUENTA NUEVA — MORDOR (TRIDENTE VOLCÁNICO SOBRE ISLAS DE BASALTO, 9 ZONAS)
+        // Basalto volcánico negro/ceniza + hierro forjado PBR (UV mundo 4m), mar de lava decorativo a y=-3.8 (0 props sobre lava),
+        // parapetos no saltables en toda isla/puente/rampa y apoyo garantizado a y=4.5 en la Meseta de Sauron:
+        //   1) Umbral de la Puerta Negra (42m x 24m, y=0)
+        //   2) Isla Central de Gorgoroth (44m x 30m, y=0, nudo del tridente)
+        //   3) Puente de las Cadenas (Brazo Oeste, 11m x 20m + rampa 6m)
+        //   4) Bastión de Cirith (Ala Oeste elevada, 26m x 30m, y=+2.4, Capitán Orco + Cofre Legendario)
+        //   5) Pasarela de la Escoria (Brazo Este, 11m x 24m, y=0)
+        //   6) Fraguas y Armería de Barad-dûr (Ala Este, 28m x 30m, y=0, Olog-hai Élite + Cofre Grande)
+        //   7) Gran Puente de la Lava y Baluarte de Ceniza (puente 14m + baluarte 28m x 12m con Hoguera Segura)
+        //   8) Escalera de Barad-dûr (16m ancho, subida maciza y=0->2.25->4.5, descansillo 26m x 12m)
+        //   9) Meseta del Ojo de Sauron (54m x 54m, y=4.5, Arena de Sauron + Barad-dûr y el Ojo al fondo)
+        // =====================================================================
+        const mordorBasaltMat = obtenerMaterialBasaltoMordor(false);
+        const mordorTrimMat = obtenerMaterialBasaltoMordor(true);
+        const eyeBannerRedMat = makeMat(0x5c110c, 0.78, 0.08);
+        const eyeBannerGoldMat = makeMat(0xff6e1a, 0.45, 0.2, 0xc93b08, 0.45);
+        const addMordor = (w, h, d, x, y, z, mat = mordorBasaltMat, tile = 4.0) => {
+          const m = addBox(grupoEscenario, w, h, d, x, y, z, mat);
+          if (mat === mordorBasaltMat || mat === mordorTrimMat) aplicarUVMundoCaja(m, tile);
+          else m.userData.skipPBR = true;
+          m.castShadow = false;
+          m.receiveShadow = true;
+          m.frustumCulled = false;
+          return m;
+        };
+        const addEyeBanner = (x, y, z, rotY = 0) => {
+          const grp = new THREE.Group();
+          grp.position.set(x, y, z);
+          grp.rotation.y = rotY;
+          addBox(grp, 1.35, 3.2, 0.08, 0, 0, 0, eyeBannerRedMat).userData.skipPBR = true;
+          addBox(grp, 0.65, 1.1, 0.10, 0, 0.15, 0.01, eyeBannerGoldMat).userData.skipPBR = true;
+          addBox(grp, 1.55, 0.16, 0.16, 0, 1.65, 0, darkIronMat).userData.skipPBR = true;
+          grupoEscenario.add(grp);
+        };
+
+        // --- BARAD-DÛR Y EL OJO FLAMEANTE DE SAURON (decorado colosal lejano fuera del perímetro Norte, sin estorbar cámara) ---
         state.eyeOfSauronGroup = new THREE.Group();
         state.eyeOfSauronGroup.position.set(0, 0, -132);
-        addCyl(state.eyeOfSauronGroup, 14, 22, 34, 0, 17, 0, obsidianMat, 8);
-        addCyl(state.eyeOfSauronGroup, 9.5, 13.5, 30, 0, 48, 0, obsidianMat, 8);
-        addCyl(state.eyeOfSauronGroup, 5.2, 8.8, 22, 0, 72, 0, obsidianMat, 8);
+        addCyl(state.eyeOfSauronGroup, 14, 22, 34, 0, 17, 0, obsidianMat, 8).userData.skipPBR = true;
+        addCyl(state.eyeOfSauronGroup, 9.5, 13.5, 30, 0, 48, 0, obsidianMat, 8).userData.skipPBR = true;
+        addCyl(state.eyeOfSauronGroup, 5.2, 8.8, 22, 0, 72, 0, obsidianMat, 8).userData.skipPBR = true;
         const leftHorn = addCyl(state.eyeOfSauronGroup, 0.3, 2.2, 19, -5.4, 89, 0, obsidianMat, 6);
-        leftHorn.rotation.z = 0.18;
+        leftHorn.userData.skipPBR = true; leftHorn.rotation.z = 0.18;
         const rightHorn = addCyl(state.eyeOfSauronGroup, 0.3, 2.2, 19, 5.4, 89, 0, obsidianMat, 6);
-        rightHorn.rotation.z = -0.18;
+        rightHorn.userData.skipPBR = true; rightHorn.rotation.z = -0.18;
 
         const eyePivot = new THREE.Group();
         eyePivot.position.set(0, 92, 1.5);
@@ -1807,122 +1839,168 @@ window.addEventListener("keydown", (e) => {
         );
         outerEyeGlow.scale.set(1.45, 0.78, 0.45);
         eyePivot.add(outerEyeGlow);
-
-        const fieryIris = new THREE.Mesh(
-          new THREE.SphereGeometry(3.9, 20, 16),
-          new THREE.MeshBasicMaterial({ color: 0xff8800, fog: false })
-        );
+        const fieryIris = new THREE.Mesh(new THREE.SphereGeometry(3.9, 20, 16), new THREE.MeshBasicMaterial({ color: 0xff8800, fog: false }));
         fieryIris.scale.set(1.42, 0.72, 0.52);
         eyePivot.add(fieryIris);
-
-        const innerCore = new THREE.Mesh(
-          new THREE.SphereGeometry(2.6, 16, 14),
-          new THREE.MeshBasicMaterial({ color: 0xffe066, fog: false })
-        );
+        const innerCore = new THREE.Mesh(new THREE.SphereGeometry(2.6, 16, 14), new THREE.MeshBasicMaterial({ color: 0xffe066, fog: false }));
         innerCore.scale.set(1.25, 0.66, 0.58);
         eyePivot.add(innerCore);
-
-        const slitPupil = new THREE.Mesh(
-          new THREE.BoxGeometry(0.62, 4.3, 3.6),
-          new THREE.MeshBasicMaterial({ color: 0x050202, fog: false })
-        );
-        eyePivot.add(slitPupil);
-
+        eyePivot.add(new THREE.Mesh(new THREE.BoxGeometry(0.62, 4.3, 3.6), new THREE.MeshBasicMaterial({ color: 0x050202, fog: false })));
         const gazeBeam = new THREE.Mesh(
           new THREE.ConeGeometry(9.5, 95, 16, 1, true),
-          new THREE.MeshBasicMaterial({
-            color: 0xff3b00,
-            transparent: true,
-            opacity: 0.14,
-            blending: THREE.AdditiveBlending,
-            side: THREE.DoubleSide,
-            depthWrite: false,
-            fog: false
-          })
+          new THREE.MeshBasicMaterial({ color: 0xff3b00, transparent: true, opacity: 0.14, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false, fog: false })
         );
         gazeBeam.rotation.x = Math.PI / 2 + 0.42;
         gazeBeam.position.set(0, -18, 42);
         eyePivot.add(gazeBeam);
-
         state.eyeOfSauronGroup.add(eyePivot);
         state.eyeOfSauronGroup.userData = { eyePivot, outerEyeGlow };
         grupoEscenario.add(state.eyeOfSauronGroup);
 
-        let ms = 6311;
-        const mrand = () => { ms = (ms * 9301 + 49297) % 233280; return ms / 233280; };
-        for (let i = 0; i < 22; i++) {
-          const mx = (mrand() - 0.5) * 46, mz = -22 + mrand() * 88;
-          if (Math.abs(mx) < 6.8 || (mz > 33 && Math.abs(mx) > 20) || overlapsStructure3D(mx, mz, 1.1)) continue;
-          const my = getTerrainHeight3D(mx, mz);
-          if (my < WATER_Y + 0.12) continue;
-          addLowPolyIco(grupoEscenario, 1.1 + mrand() * 0.85, mx, my + 0.45, mz, obsidianMat, i * 17, 1, 0.28, 0.85, 1.9, 0.85, true);
-          if (i % 2 === 0) addLowPolyIco(grupoEscenario, 0.46, mx + 0.55, my + 0.65, mz, lavaGlowMat, i * 29, 0, 0.2, 0.5, 1.8, 0.5);
-        }
+        // --- ZONA 1: UMBRAL DE LA PUERTA NEGRA (42m x 24m: wx ∈ [-21, 21], wz ∈ [58, 82], y = 0) ---
+        addMordor(42.0, 4.2, 24.0, 0.0, -2.1, 70.0, mordorBasaltMat);
+        // Monumental Puerta Negra de Morannon cerrada a la espalda (wz = 82.9)
+        crearMuroSolido(grupoEscenario, 43.6, 9.5, 1.8, 0.0, 4.75, 82.9, mordorBasaltMat, { h3D: 18 });
+        addMordor(11.0, 8.2, 0.6, 0.0, 4.1, 81.8, darkIronMat);
+        addMordor(1.8, 12.5, 2.2, -6.4, 6.25, 82.2, obsidianMat);
+        addMordor(1.8, 12.5, 2.2, 6.4, 6.25, 82.2, obsidianMat);
+        addEyeBanner(-12.0, 4.6, 81.8, Math.PI);
+        addEyeBanner(12.0, 4.6, 81.8, Math.PI);
+        crearMuroSolido(grupoEscenario, 1.8, 3.6, 25.6, -21.9, 1.8, 70.0, mordorBasaltMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 1.8, 3.6, 25.6, 21.9, 1.8, 70.0, mordorBasaltMat, { h3D: 16 });
+        // Muro Norte flanqueando el paso amplio de 16m (wx ∈ [-8, 8]) hacia Isla Central de Gorgoroth
+        crearMuroSolido(grupoEscenario, 14.0, 4.2, 1.8, -15.0, 2.1, 58.0, mordorTrimMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 14.0, 4.2, 1.8, 15.0, 2.1, 58.0, mordorTrimMat, { h3D: 16 });
 
-        for (const [lx, lz, ang, len] of [
-          [-8.0, 50, 0.2, 11], [8.0, 44, -0.18, 11],
-          [-8.5, 8, -0.15, 13], [8.5, -5, 0.17, 13],
-          [-10.0, -16, 0.12, 10], [10.0, -16, -0.12, 10]
-        ]) {
-          const ly = getTerrainHeight3D(lx, lz);
-          const crack = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.10, len), lavaGlowMat);
-          crack.position.set(lx, ly + 0.04, lz);
-          crack.rotation.y = ang;
-          grupoEscenario.add(crack);
-        }
-
-        for (let i = 0; i < campBonfire3D.length; i++) {
-          const bp = campBonfire3D[i], by = getTerrainHeight3D(bp.x, bp.z);
-          addCyl(grupoEscenario, 0.75, 0.48, 0.65, bp.x, by + 0.32, bp.z, obsidianMat, 8);
-          addCyl(grupoEscenario, 0.60, 0.44, 0.10, bp.x, by + 0.64, bp.z, lavaGlowMat, 8);
-          crearLlamaYChispas3D(grupoEscenario, bp.x, by + 0.62, bp.z, 1.15);
-        }
-
-        // FASE 10A · MORDOR (5 ZONAS VOLCÁNICAS: DESFILADERO, PUENTE SOBRE LA LAVA, CORREDOR DE BARAD-DÛR Y ATAJO)
-        // Zona 2: Desfiladero de Ceniza (basalto/obsidiana + braseros + alcoba lateral Este con cofre)
-        crearPasadizo3D(grupoEscenario, pushCollider3D, {
-          x1: 0, z1: 34.5, x2: 0, z2: 49.5, ancho: 8.4, alto: 5.8,
-          yBase: 0.25, yFin: 0.25, matMuro: wallMat, matTecho: obsidianMat, matViga: darkIronMat,
-          conTecho: true, conAntorchas: true, abrirLado: { side: 1, fromT: 0.24, toT: 0.72 }
-        });
-        crearPasadizo3D(grupoEscenario, pushCollider3D, {
-          x1: 4.2, z1: 42.0, x2: 17.5, z2: 42.0, ancho: 7.4, alto: 5.2,
-          yBase: 0.25, yFin: 0.25, matMuro: wallMat, matTecho: obsidianMat, matViga: darkIronMat,
-          conTecho: true, conAntorchas: true
-        });
-        addBox(grupoEscenario, 1.4, 5.6, 8.8, 18.0, 2.8, 42.0, obsidianMat).userData.sinRelieveOrganico = true;
-        pushCollider3D(17.2, 37.6, 19.0, 46.4, 6.0);
-
-        // Zona 3: Puente sobre la Lava (plataforma elevada de obsidiana y=1.9 + rampa Sur + barandillas/colisiones perimetrales anti-lava)
-        addBox(grupoEscenario, 15.0, 2.2, 14.0, 0.0, 1.9 - 1.1, 13.0, obsidianMat).userData.sinRelieveOrganico = true;
-        // Barandillas de obsidiana y colisionadores firmes en todo el perímetro del puente, rampa Sur y enlace Norte para impedir caminar sobre la lava
+        // --- ZONA 2: ISLA CENTRAL DE GORGOROTH (44m x 30m: wx ∈ [-22, 22], wz ∈ [28, 58], y = 0) ---
+        addMordor(44.0, 4.2, 30.0, 0.0, -2.1, 43.0, mordorBasaltMat);
+        // Cierres perimetrales dejando 3 brazos abiertos: Oeste (z 37.5..48.5), Este (z 37.5..48.5), Norte (x -7..7)
         for (const side of [-1, 1]) {
-          addBox(grupoEscenario, 0.9, 1.35, 14.4, side * 7.85, 1.9 + 0.65, 13.0, obsidianMat).userData.sinRelieveOrganico = true;
-          pushCollider3D(side < 0 ? -9.2 : 7.35, 5.6, side < 0 ? -7.35 : 9.2, 20.4, 8.0);
-          addBox(grupoEscenario, 0.8, 1.25, 7.2, side * 4.85, 1.1 + 0.55, 23.5, obsidianMat).userData.sinRelieveOrganico = true;
-          pushCollider3D(side < 0 ? -6.2 : 4.45, 19.8, side < 0 ? -4.45 : 6.2, 27.2, 7.0);
-          // Cierre Norte del puente enlazando con Corredor de Barad-dûr (wx ±4.5..7.5 en wz = 5.8)
-          addBox(grupoEscenario, 3.6, 1.35, 0.9, side * 6.0, 1.9 + 0.65, 5.8, obsidianMat).userData.sinRelieveOrganico = true;
-          pushCollider3D(side < 0 ? -8.0 : 4.2, 5.0, side < 0 ? -4.2 : 8.0, 6.6, 8.0);
+          crearMuroSolido(grupoEscenario, 1.6, 3.4, 10.6, side * 22.8, 1.7, 32.5, mordorBasaltMat, { h3D: 16 });
+          crearMuroSolido(grupoEscenario, 1.6, 3.4, 10.6, side * 22.8, 1.7, 53.5, mordorBasaltMat, { h3D: 16 });
+          crearMuroSolido(grupoEscenario, 16.0, 3.6, 1.6, side * 15.0, 1.8, 28.0, mordorBasaltMat, { h3D: 16 });
+          // Obeliscos de obsidiana perimetrales
+          addMordor(1.8, 9.5, 1.8, side * 20.4, 4.75, 31.0, obsidianMat);
+          addMordor(1.8, 9.5, 1.8, side * 20.4, 4.75, 55.0, obsidianMat);
         }
-        for (let st = 0; st < 8; st++) {
-          const sy = 0.25 + (1.65 * (st + 0.5)) / 8;
-          const sz = 27.0 - (st + 0.5) * (7.0 / 8);
-          addBox(grupoEscenario, 9.0, sy + 0.2, 0.95, 0.0, sy * 0.5, sz, wallMat).userData.sinRelieveOrganico = true;
+        // Coberturas de roca sólida en la Isla Central
+        crearMuroSolido(grupoEscenario, 3.2, 1.7, 1.6, -10.5, 0.85, 43.0, mordorTrimMat, { h3D: 2.0 });
+        crearMuroSolido(grupoEscenario, 3.2, 1.7, 1.6, 10.5, 0.85, 43.0, mordorTrimMat, { h3D: 2.0 });
+
+        // --- ZONA 3 (BRAZO OESTE): PUENTE DE LAS CADENAS (11m ancho x 20m largo: wx ∈ [-42, -22], wz ∈ [37.5, 48.5], y = 0) ---
+        addMordor(20.0, 1.6, 11.0, -32.0, -0.8, 43.0, mordorTrimMat);
+        addMordor(2.6, 4.6, 10.0, -32.0, -2.5, 43.0, mordorBasaltMat);
+        crearMuroSolido(grupoEscenario, 20.6, 1.6, 1.2, -32.0, 0.8, 36.9, mordorTrimMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 20.6, 1.6, 1.2, -32.0, 0.8, 49.1, mordorTrimMat, { h3D: 16 });
+        for (const px of [-26, -38]) {
+          addMordor(0.9, 4.8, 0.9, px, 2.4, 36.9, darkIronMat);
+          addMordor(0.9, 4.8, 0.9, px, 2.4, 49.1, darkIronMat);
+        }
+        // Rampa maciza Oeste hacia Bastión de Cirith (wx -48..-42, wz 37.5..48.5, y=2.4 en x=-48 -> y=0 en x=-42)
+        for (let i = 0; i < 8; i++) {
+          const t = (i + 0.5) / 8;
+          const sy = 2.4 * (1 - t);
+          const hBlock = Math.max(0.6, sy + 4.0);
+          const sx = -48.0 + (i + 0.5) * 0.75;
+          addMordor(0.84, hBlock, 11.0, sx, sy - hBlock * 0.5, 43.0, i % 2 === 0 ? mordorBasaltMat : mordorTrimMat);
+        }
+        crearMuroSolido(grupoEscenario, 6.8, 4.8, 1.3, -45.0, 2.0, 36.85, mordorBasaltMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 6.8, 4.8, 1.3, -45.0, 2.0, 49.15, mordorBasaltMat, { h3D: 16 });
+
+        // --- ZONA 4 (ALA OESTE ELEVADA): BASTIÓN DE CIRITH (26m x 30m: wx ∈ [-74, -48], wz ∈ [28, 58], y = +2.4) ---
+        addMordor(26.0, 6.6, 30.0, -61.0, 2.4 - 3.3, 43.0, mordorBasaltMat);
+        crearMuroSolido(grupoEscenario, 27.6, 3.6, 1.6, -61.0, 2.4 + 1.8, 27.2, mordorBasaltMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 27.6, 3.6, 1.6, -61.0, 2.4 + 1.8, 58.8, mordorBasaltMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 1.6, 3.6, 31.6, -74.8, 2.4 + 1.8, 43.0, mordorBasaltMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 1.6, 3.6, 10.6, -47.2, 2.4 + 1.8, 32.5, mordorBasaltMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 1.6, 3.6, 10.6, -47.2, 2.4 + 1.8, 53.5, mordorBasaltMat, { h3D: 16 });
+        addEyeBanner(-73.8, 2.4 + 3.0, 43.0, Math.PI / 2);
+
+        // --- ZONA 5 (BRAZO ESTE): PASARELA DE LA ESCORIA (11m ancho x 24m largo: wx ∈ [22, 46], wz ∈ [37.5, 48.5], y = 0) ---
+        addMordor(24.0, 1.6, 11.0, 34.0, -0.8, 43.0, mordorTrimMat);
+        addMordor(2.6, 4.6, 10.0, 34.0, -2.5, 43.0, mordorBasaltMat);
+        crearMuroSolido(grupoEscenario, 24.6, 1.6, 1.2, 34.0, 0.8, 36.9, mordorTrimMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 24.6, 1.6, 1.2, 34.0, 0.8, 49.1, mordorTrimMat, { h3D: 16 });
+
+        // --- ZONA 6 (ALA ESTE): FRAGUAS Y ARMERÍA DE BARAD-DÛR (28m x 30m: wx ∈ [46, 74], wz ∈ [28, 58], y = 0) ---
+        addMordor(28.0, 4.2, 30.0, 60.0, -2.1, 43.0, mordorBasaltMat);
+        crearMordorWalls: {
+          crearMuroSolido(grupoEscenario, 29.6, 3.8, 1.6, 60.0, 1.9, 27.2, mordorBasaltMat, { h3D: 16 });
+          crearMuroSolido(grupoEscenario, 29.6, 3.8, 1.6, 60.0, 1.9, 58.8, mordorBasaltMat, { h3D: 16 });
+          crearMuroSolido(grupoEscenario, 1.6, 3.8, 31.6, 74.8, 1.9, 43.0, mordorBasaltMat, { h3D: 16 });
+          crearMuroSolido(grupoEscenario, 1.6, 3.8, 10.6, 45.2, 1.9, 32.5, mordorBasaltMat, { h3D: 16 });
+          crearMuroSolido(grupoEscenario, 1.6, 3.8, 10.6, 45.2, 1.9, 53.5, mordorBasaltMat, { h3D: 16 });
+        }
+        // Hornos macizos oscuros en el muro Este de las Fraguas (sobre la isla, jamás sobre lava)
+        for (const fz of [35.0, 51.0]) {
+          crearMuroSolido(grupoEscenario, 2.8, 4.8, 4.2, 72.0, 2.4, fz, mordorTrimMat, { h3D: 6.0 });
+          addMordor(0.6, 1.8, 2.2, 70.4, 1.2, fz, lavaGlowMat);
         }
 
-        // Zona 4: Corredor de Barad-dûr (pasadizo ascendente oscuro + mamparos volcánicos con atajo Este en wx = 14.8, wz = -14)
-        crearPasadizo3D(grupoEscenario, pushCollider3D, {
-          x1: 0, z1: -24.0, x2: 0, z2: 2.0, ancho: 8.0, alto: 6.0,
-          yBase: 1.9, yFin: 2.4, matMuro: wallMat, matTecho: obsidianMat, matViga: darkIronMat,
-          conTecho: true, conAntorchas: true
-        });
-        addBox(grupoEscenario, 21.8, 7.0, 2.2, -15.7, 3.2, -14.0, obsidianMat).userData.sinRelieveOrganico = true;
-        pushCollider3D(-26.8, -15.3, -4.6, -12.7, 8.0);
-        addBox(grupoEscenario, 7.5, 7.0, 2.2, 8.35, 3.2, -14.0, obsidianMat).userData.sinRelieveOrganico = true;
-        pushCollider3D(4.5, -15.3, 12.1, -12.7, 8.0);
-        addBox(grupoEscenario, 9.2, 7.0, 2.2, 22.1, 3.2, -14.0, obsidianMat).userData.sinRelieveOrganico = true;
-        pushCollider3D(17.5, -15.3, 26.8, -12.7, 8.0);
+        // --- ZONA 7 (EJE CENTRAL NORTE): GRAN PUENTE DE LA LAVA + BALUARTE DE CENIZA (puente 14m wz 14..28 + baluarte 28m x 12m wz 2..14, y = 0) ---
+        addMordor(14.0, 1.6, 14.0, 0.0, -0.8, 21.0, mordorTrimMat);
+        addMordor(13.0, 4.6, 2.6, 0.0, -2.5, 21.0, mordorBasaltMat);
+        crearMuroSolido(grupoEscenario, 1.3, 1.8, 14.6, -7.65, 0.9, 21.0, mordorTrimMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 1.3, 1.8, 14.6, 7.65, 0.9, 21.0, mordorTrimMat, { h3D: 16 });
+        // Baluarte de Ceniza (28m x 12m: wx ∈ [-14, 14], wz ∈ [2, 14], y = 0) con Hoguera Intermedia Segura
+        addMordor(28.0, 4.2, 12.0, 0.0, -2.1, 8.0, mordorBasaltMat);
+        crearMuroSolido(grupoEscenario, 1.6, 3.4, 13.6, -14.8, 1.7, 8.0, mordorBasaltMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 1.6, 3.4, 13.6, 14.8, 1.7, 8.0, mordorBasaltMat, { h3D: 16 });
+        for (const side of [-1, 1]) {
+          crearMuroSolido(grupoEscenario, 7.6, 3.4, 1.4, side * 11.2, 1.7, 14.7, mordorBasaltMat, { h3D: 16 });
+          crearMuroSolido(grupoEscenario, 6.8, 3.4, 1.4, side * 11.4, 1.7, 1.3, mordorBasaltMat, { h3D: 16 });
+        }
+
+        // --- ZONA 8: ESCALERA DE BARAD-DÛR (16m ancho, subida maciza y=0->2.25->4.5, descansillo 26m x 12m) ---
+        for (let i = 0; i < 10; i++) {
+          const t = (i + 0.5) / 10;
+          const sy = 2.25 * (1 - t); // y=2.25 en z=-6 -> y=0 en z=2
+          const hBlock = Math.max(0.6, sy + 4.0);
+          const sz = -6.0 + (i + 0.5) * 0.8;
+          addMordor(16.0, hBlock, 0.88, 0.0, sy - hBlock * 0.5, sz, i % 2 === 0 ? mordorBasaltMat : mordorTrimMat);
+        }
+        crearMuroSolido(grupoEscenario, 1.5, 5.6, 8.8, -8.75, 2.4, -2.0, mordorBasaltMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 1.5, 5.6, 8.8, 8.75, 2.4, -2.0, mordorBasaltMat, { h3D: 16 });
+        // Descansillo de combate de la Guardia Negra (26m x 12m: wx ∈ [-13, 13], wz ∈ [-18, -6], y = 2.25)
+        addMordor(26.0, 6.4, 12.0, 0.0, 2.25 - 3.2, -12.0, mordorBasaltMat);
+        crearMuroSolido(grupoEscenario, 1.5, 3.4, 12.8, -13.75, 2.25 + 1.7, -12.0, mordorBasaltMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 1.5, 3.4, 12.8, 13.75, 2.25 + 1.7, -12.0, mordorBasaltMat, { h3D: 16 });
+        for (const side of [-1, 1]) {
+          crearMuroSolido(grupoEscenario, 5.4, 3.4, 1.4, side * 10.7, 2.25 + 1.7, -6.0, mordorTrimMat, { h3D: 16 });
+          crearMuroSolido(grupoEscenario, 5.4, 3.4, 1.4, side * 10.7, 2.25 + 1.7, -18.0, mordorTrimMat, { h3D: 16 });
+          addEyeBanner(side * 12.8, 2.25 + 2.8, -12.0, side > 0 ? -Math.PI / 2 : Math.PI / 2);
+        }
+        // Tramo superior macizo (16m ancho: wx ∈ [-8, 8], wz ∈ [-26, -18], y = 2.25 -> 4.5)
+        for (let i = 0; i < 10; i++) {
+          const t = (i + 0.5) / 10;
+          const sy = 4.5 - 2.25 * t; // y=4.5 en z=-26 -> y=2.25 en z=-18
+          const hBlock = Math.max(0.6, sy + 4.0);
+          const sz = -26.0 + (i + 0.5) * 0.8;
+          addMordor(16.0, hBlock, 0.88, 0.0, sy - hBlock * 0.5, sz, i % 2 === 0 ? mordorBasaltMat : mordorTrimMat);
+        }
+        crearMuroSolido(grupoEscenario, 1.5, 7.6, 8.8, -8.75, 3.6, -22.0, mordorBasaltMat, { h3D: 16 });
+        crearMuroSolido(grupoEscenario, 1.5, 7.6, 8.8, 8.75, 3.6, -22.0, mordorBasaltMat, { h3D: 16 });
+
+        // --- ZONA 9: MESETA DEL OJO DE SAURON (54m x 54m: wx ∈ [-27, 27], wz ∈ [-80, -26], y = 4.5, Arena de Sauron) ---
+        addMordor(54.0, 8.6, 54.0, 0.0, 4.5 - 4.3, -53.0, mordorBasaltMat);
+        // Anillo volcánico de obsidiana en el centro de la Meseta
+        const sauronRing = new THREE.Mesh(new THREE.RingGeometry(11.0, 16.5, 36), obsidianMat);
+        sauronRing.rotation.x = -Math.PI / 2;
+        sauronRing.position.set(0, 4.54, -53.0);
+        sauronRing.userData.skipPBR = true;
+        grupoEscenario.add(sauronRing);
+        // Parapetos perimetrales cerrados y monolitos de obsidiana (Box3 acoplado, no saltables)
+        crearMuroSolido(grupoEscenario, 55.6, 3.8, 1.8, 0.0, 4.5 + 1.9, -80.9, mordorBasaltMat, { h3D: 18 });
+        crearMuroSolido(grupoEscenario, 1.8, 3.8, 55.6, -27.9, 4.5 + 1.9, -53.0, mordorBasaltMat, { h3D: 18 });
+        crearMuroSolido(grupoEscenario, 1.8, 3.8, 55.6, 27.9, 4.5 + 1.9, -53.0, mordorBasaltMat, { h3D: 18 });
+        crearMuroSolido(grupoEscenario, 22.8, 4.0, 1.8, -16.8, 4.5 + 2.0, -26.0, mordorBasaltMat, { h3D: 18 });
+        crearMuroSolido(grupoEscenario, 22.8, 4.0, 1.8, 16.8, 4.5 + 2.0, -26.0, mordorBasaltMat, { h3D: 18 });
+        for (const side of [-1, 1]) {
+          for (let cz = -76; cz <= -32; cz += 11.0) {
+            addMordor(2.0, 9.5, 2.0, side * 25.8, 4.5 + 4.75, cz, obsidianMat);
+          }
+          addEyeBanner(side * 14.0, 4.5 + 3.0, -79.8, 0);
+        }
       }
 
       // PLATAFORMAS, RUINAS, PEÑASCOS Y ATALAYAS ESCALABLES CON CIMIENTOS PROFUNDOS

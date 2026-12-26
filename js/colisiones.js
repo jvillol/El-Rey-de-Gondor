@@ -12,7 +12,7 @@ export { circleRectCollision, resolveObstacles };
 // =========================================================================
 export function obtenerAlturaSuelo(wx, wz, yActual = 0, roomOverride = null) {
   const room = roomOverride || getCurrentRoom();
-  const usaPlanoBase0 = (state.activeBiomeType === "minas_tirith" || state.activeBiomeType === "moria" || state.activeBiomeType === "isengard" || state.activeBiomeType === "helm") &&
+  const usaPlanoBase0 = (state.activeBiomeType === "minas_tirith" || state.activeBiomeType === "moria" || state.activeBiomeType === "isengard" || state.activeBiomeType === "helm" || state.activeBiomeType === "mordor") &&
     room && room.walkableSurfaces && room.walkableSurfaces.length > 0;
   const baseTerrain = usaPlanoBase0
     ? 0
@@ -23,8 +23,10 @@ export function obtenerAlturaSuelo(wx, wz, yActual = 0, roomOverride = null) {
     return bestY;
   }
 
-  // Fase 18B + 19 + 22A + 22C · Al cruzar la Puerta de Niebla en arenas elevadas (Minas Tirith 4.5, Moria 2.5, Helm 3.5), asegura apoyo inmediato
+  // Fase 18B + 19 + 22A + 22C + 22D · Al cruzar la Puerta de Niebla en arenas elevadas (Minas Tirith 4.5, Mordor 4.5, Helm 3.5, Moria 2.5), asegura apoyo inmediato
   if (state.activeBiomeType === "minas_tirith" && wz <= -25.0 && Math.abs(wx) <= 24.5 && ((room && room.fogGateCrossed) || yActual >= 2.8)) {
+    bestY = Math.max(bestY, 4.5);
+  } else if (state.activeBiomeType === "mordor" && wz <= -25.0 && Math.abs(wx) <= 27.5 && ((room && room.fogGateCrossed) || yActual >= 2.8)) {
     bestY = Math.max(bestY, 4.5);
   } else if (state.activeBiomeType === "moria" && wz <= -25.0 && Math.abs(wx) <= 22.5 && ((room && room.fogGateCrossed) || yActual >= 1.5)) {
     bestY = Math.max(bestY, 2.5);
@@ -145,25 +147,24 @@ export function resolverColisionesSolidasConProps(entity, room) {
 
   // Fase 18B · Sin barreras rígidas entre zonas abiertas (solo se mantiene el perímetro físico real con crearMuroSolido)
 
-  // Fase 15A · Mordor (Puente sobre la Lava): si Aragorn o un enemigo cae por debajo del nivel del puente sobre la lava, recibe daño de fuego y regresa arriba
+  // Fase 22D · Salvaguarda de lava en Mordor: si cualquier entidad cayese por debajo de y < -1.5, recibe daño de fuego y regresa a suelo válido
   if (state.activeBiomeType === "mordor") {
-    const mwx = to3DX(entity.x), mwz = to3DZ(entity.y);
     const ezNow = entity.z !== undefined ? entity.z : ez;
-    if (mwz > 2.5 && mwz < 27.5 && ezNow < 0.25 && getTerrainHeight3D(mwx, mwz) < WATER_Y + 0.12) {
+    if (ezNow < -1.5) {
       if (entity.hp > 0 && (!entity._lavaTick || performance.now() - entity._lavaTick > 900)) {
         entity._lavaTick = performance.now();
         entity.hp = Math.max(1, entity.hp - 12);
       }
       entity.x = to2DX(0);
-      entity.y = to2DY(13.0);
-      entity.z = 1.95;
+      entity.y = to2DY(to3DZ(entity.y) < 28 ? 8.0 : 43.0);
+      entity.z = 0.0;
       if (entity.vz !== undefined) entity.vz = 0;
     }
   }
 
-  // Fase 19 + 22A + 22C · Al cruzar la Puerta de Niebla en arenas elevadas (Minas Tirith 4.5, Moria 2.5, Helm 3.5), garantiza apoyo superior
-  if ((state.activeBiomeType === "minas_tirith" || state.activeBiomeType === "moria" || state.activeBiomeType === "helm") && room.fogGateCrossed && (entity.isPlayer || entity.weapon !== undefined)) {
-    const arenaY = state.activeBiomeType === "minas_tirith" ? 4.5 : (state.activeBiomeType === "helm" ? 3.5 : 2.5);
+  // Fase 19 + 22A + 22C + 22D · Al cruzar la Puerta de Niebla en arenas elevadas (Minas Tirith 4.5, Mordor 4.5, Helm 3.5, Moria 2.5), garantiza apoyo superior
+  if ((state.activeBiomeType === "minas_tirith" || state.activeBiomeType === "mordor" || state.activeBiomeType === "moria" || state.activeBiomeType === "helm") && room.fogGateCrossed && (entity.isPlayer || entity.weapon !== undefined)) {
+    const arenaY = (state.activeBiomeType === "minas_tirith" || state.activeBiomeType === "mordor") ? 4.5 : (state.activeBiomeType === "helm" ? 3.5 : 2.5);
     if (to3DZ(entity.y) > -30.5) {
       entity.y = to2DY(-31.8);
     }
@@ -223,6 +224,10 @@ export function acotarEnemigoASala(orc) {
       // Fase 22C · Plaza del Cuerno de Cuernavilla (48m x 48m, wx ∈ [-24, 24], wz ∈ [-74, -26])
       orc.x = Math.max(to2DX(-22.2), Math.min(to2DX(22.2), orc.x));
       orc.y = Math.max(to2DY(-72.2), Math.min(to2DY(-28.0), orc.y));
+    } else if (state.activeBiomeType === "mordor") {
+      // Fase 22D · Meseta del Ojo de Sauron (54m x 54m, wx ∈ [-27, 27], wz ∈ [-80, -26])
+      orc.x = Math.max(to2DX(-25.2), Math.min(to2DX(25.2), orc.x));
+      orc.y = Math.max(to2DY(-78.2), Math.min(to2DY(-28.0), orc.y));
     } else {
       orc.x = Math.max(to2DX(-20.2), Math.min(to2DX(20.2), orc.x));
       orc.y = Math.max(to2DY(-71.5), Math.min(to2DY(-28.4), orc.y));
@@ -242,6 +247,10 @@ export function acotarEnemigoASala(orc) {
   } else if (state.activeBiomeType === "helm") {
     // Fase 22C · Frente horizontal Oeste↔Este + Repliegue del Abismo de Helm (wx ∈ [-70, +70], wz ∈ [-24.4, 80.5])
     orc.x = Math.max(to2DX(-70.0), Math.min(to2DX(70.0), orc.x));
+    orc.y = Math.max(to2DY(-24.4), Math.min(to2DY(80.5), orc.y));
+  } else if (state.activeBiomeType === "mordor") {
+    // Fase 22D · Tridente Volcánico de Mordor (Bastión Cirith -74 hasta Fraguas +74, wz ∈ [-24.4, 80.5])
+    orc.x = Math.max(to2DX(-72.0), Math.min(to2DX(72.0), orc.x));
     orc.y = Math.max(to2DY(-24.4), Math.min(to2DY(80.5), orc.y));
   } else {
     // Zonas abiertas sin barrera intermedia rígida (solo tope antes de la Puerta de Niebla)

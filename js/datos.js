@@ -615,11 +615,16 @@
         { id: "patio_interior_abismo",  nombre: "Patio Interior del Abismo",                bounds: { minX: -14, maxX: 40,  minZ: 16,  maxZ: 56,  minY: -1,  maxY: 2.0 } }
       ],
       mordor: [
-        { id: "puerta_negra",      nombre: "Puerta Negra (Morannon)",   minZ: 50,   maxZ: 999 },
-        { id: "desfiladero_ceniza", nombre: "Desfiladero de Ceniza",    minZ: 32,   maxZ: 50 },
-        { id: "puente_lava",       nombre: "Puente sobre la Lava",      minZ: 2,    maxZ: 32 },
-        { id: "corredor_barad_dur", nombre: "Corredor de Barad-dûr",    minZ: -26,  maxZ: 2 },
-        { id: "monte_destino",     nombre: "Cima del Monte del Destino", minZ: -999, maxZ: -26 }
+        // Fase 22D · Tridente Volcánico sobre Islas de Basalto (9 zonas interconectadas con detección 3D)
+        { id: "meseta_sauron",       nombre: "Meseta del Ojo de Sauron",               bounds: { minX: -29, maxX: 29,  minZ: -82, maxZ: -26, minY: 3.2, maxY: 20 } },
+        { id: "escalera_barad_dur",  nombre: "Escalera de Barad-dûr",                  bounds: { minX: -15, maxX: 15,  minZ: -26, maxZ: 2,   minY: -1,  maxY: 20 } },
+        { id: "puente_lava_baluarte", nombre: "Gran Puente de la Lava y Baluarte",     bounds: { minX: -16, maxX: 16,  minZ: 2,   maxZ: 28,  minY: -1,  maxY: 20 } },
+        { id: "bastion_cirith",      nombre: "Bastión de Cirith",                      bounds: { minX: -76, maxX: -46, minZ: 26,  maxZ: 60,  minY: 1.0, maxY: 20 } },
+        { id: "puente_cadenas",      nombre: "Puente de las Cadenas",                  bounds: { minX: -48, maxX: -22, minZ: 35,  maxZ: 51,  minY: -1,  maxY: 20 } },
+        { id: "fraguas_barad_dur",   nombre: "Fraguas y Armería de Barad-dûr",         bounds: { minX: 46,  maxX: 76,  minZ: 26,  maxZ: 60,  minY: -1,  maxY: 20 } },
+        { id: "pasarela_escoria",    nombre: "Pasarela de la Escoria",                 bounds: { minX: 22,  maxX: 46,  minZ: 35,  maxZ: 51,  minY: -1,  maxY: 20 } },
+        { id: "isla_gorgoroth",      nombre: "Isla Central de Gorgoroth",              bounds: { minX: -24, maxX: 24,  minZ: 28,  maxZ: 58,  minY: -1,  maxY: 20 } },
+        { id: "umbral_puerta_negra", nombre: "Umbral de la Puerta Negra",              bounds: { minX: -24, maxX: 24,  minZ: 58,  maxZ: 84,  minY: -1,  maxY: 20 } }
       ]
     };
 
@@ -628,7 +633,7 @@
       const zonas = ZONAS_NIVEL[bioma];
       if (!zonas || zonas.length === 0) return { id: "zona", nombre: "Tierra Media", esJefe: false };
       if (room && room.fogGateCrossed) {
-        const zBoss = zonas.find((z) => z.id === "plaza_ciudadela" || z.id === "abismo_udun" || z.id === "anillo_orthanc" || z.id === "plaza_cuernavilla" || z.id === "camara" || z.id === "orthanc" || z.id === "patio_cuernavilla" || z.id === "monte_destino") || zonas[zonas.length - 1];
+        const zBoss = zonas.find((z) => z.id === "plaza_ciudadela" || z.id === "abismo_udun" || z.id === "anillo_orthanc" || z.id === "plaza_cuernavilla" || z.id === "meseta_sauron" || z.id === "camara" || z.id === "orthanc" || z.id === "patio_cuernavilla" || z.id === "monte_destino") || zonas[zonas.length - 1];
         return { id: zBoss.id, nombre: zBoss.nombre, esJefe: true };
       }
       for (let i = 0; i < zonas.length; i++) {
