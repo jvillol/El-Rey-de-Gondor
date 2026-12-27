@@ -693,7 +693,16 @@ function aplicarArmaActivaAragorn(u) {
             const durRoll = (gi.clipDuracion && gi.clipDuracion.voltereta) || 1.5;
             gi.playClip("voltereta", Math.min(8, Math.max(1, durRoll / Math.max(0.2, aragorn.dashDurationCur || 0.26))));
           } else if (!usandoArcoEquipado && (aragorn.swordTimer > 0 || (aragorn.fbxSwordAnimTimer && aragorn.fbxSwordAnimTimer > 0))) {
-            gi.playClip("espada", aragorn.isHeavyAttack ? 1.45 : 1.75);
+            // Fase 24 · Combo en 3 pasos: Golpe 1 (espada) -> Golpe 2 (Aragor_Combo) -> Golpe 3 (Aragorn_Patada) con fallback silencioso
+            if (!aragorn.isHeavyAttack && aragorn.comboStep === 2 && tiene("combo2")) {
+              const dur2 = (gi.clipDuracion && gi.clipDuracion.combo2) || 0.85;
+              gi.playClip("combo2", Math.max(1.0, Math.min(1.85, dur2 / 0.54)));
+            } else if (!aragorn.isHeavyAttack && aragorn.comboStep === 3 && tiene("combo3")) {
+              const dur3 = (gi.clipDuracion && gi.clipDuracion.combo3) || 0.90;
+              gi.playClip("combo3", Math.max(1.0, Math.min(1.85, dur3 / 0.58)));
+            } else {
+              gi.playClip("espada", aragorn.isHeavyAttack ? 1.45 : 1.75);
+            }
           } else if (usandoArcoEquipado && aragorn.fbxBowAnimTimer && aragorn.fbxBowAnimTimer > 0) {
             gi.playClip(tiene("arcoDisparo") ? "arcoDisparo" : "arco", 1.25);
           } else if (usandoArcoEquipado && (aragorn.isChargingBow || aragorn.isAimingBow)) {

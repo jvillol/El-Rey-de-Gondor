@@ -594,7 +594,13 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
       escudo: "modelos/Escudo.fbx",                // Guardia del Escudero (Fase 2A)
       escudoAtaque: "modelos/Escudo_Ataque.fbx",  // Golpe de escudo / contraataque del Escudero
       lanza: "modelos/Lanza.fbx",                 // Estocada / embestida del Lancero
-      correr: "modelos/Aragorn_correr.fbx"        // Fase 6: clip Mixamo de carrera retargeteable a enemigos y compañeros
+      correr: "modelos/Aragorn_correr.fbx",       // Fase 6: clip Mixamo de carrera retargeteable a enemigos y compañeros
+      // Fase 24 · Nuevas animaciones Mixamo de combos y variedad de ataques (caché global única)
+      ataqueEnemigo1: "modelos/Ataque_Enemigo.fbx",
+      ataqueEnemigo2: "modelos/Ataque_Enemigo2.fbx",
+      aragornCombo: "modelos/Aragor_Combo.fbx",
+      aragornPatada: "modelos/Aragorn_Patada.fbx",
+      ataqueJefe: "modelos/Ataque_Jefe.fbx"
     };
     const promesasClipsExtra = {};
     const RE_HIPS_POS = /Hips\.position$/i;
@@ -677,6 +683,38 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
         }
       }
       return new THREE.AnimationClip(clip.name, clip.duration, tracksMapeados);
+    }
+
+    // Fase 24 · Retargeting seguro de esqueleto Mixamo (con o sin prefijo mixamorig:/mixamorig1:) + bloqueo total de Root Motion X/Z en Hips
+    // Conserva rotaciones puras In Place sin alterar la escala del modelo ni el agarre de armas/escudos en las manos.
+    export function adaptarClipAEsqueleto(clipBase, rootMesh) {
+      if (!clipBase || !rootMesh) return clipBase;
+      const mapaHuesos = new Map();
+      rootMesh.traverse((n) => {
+        if (n.isBone && n.name) {
+          const limpio = n.name.replace(/^.*(?:mixamorig\d*:?|[:|\/])/i, "").toLowerCase();
+          if (limpio && !mapaHuesos.has(limpio)) mapaHuesos.set(limpio, n.name);
+        }
+      });
+      const tracksMapeados = [];
+      for (const tr of clipBase.tracks) {
+        // Conserva únicamente rotaciones .quaternion (descarta .position de Hips/raíz para evitar teletransporte X/Z y .scale para no deformar)
+        if (!/\.quaternion$/i.test(tr.name)) continue;
+        const dotIdx = tr.name.lastIndexOf(".");
+        const huesoSrc = tr.name.slice(0, dotIdx);
+        const prop = tr.name.slice(dotIdx);
+        const limpio = huesoSrc.replace(/^.*(?:mixamorig\d*:?|[:|\/])/i, "").toLowerCase();
+        const huesoDst = mapaHuesos.get(limpio);
+        if (!huesoDst) continue;
+        if (huesoDst !== huesoSrc) {
+          const clonTr = tr.clone();
+          clonTr.name = huesoDst + prop;
+          tracksMapeados.push(clonTr);
+        } else {
+          tracksMapeados.push(tr);
+        }
+      }
+      return new THREE.AnimationClip(clipBase.name, clipBase.duration, tracksMapeados);
     }
 
     // Devuelve un clip con el track de caderas adaptado:
@@ -887,7 +925,7 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
       if (gi && gi.mixer) gi.mixer.timeScale = activa ? 1 : 0;
     }
 
-    // Reproduce un clip propio del arquetipo (escudo, escudoAtaque, lanza, arcoIdle, arcoTensar, arcoDisparo)
+    // Reproduce un clip propio del arquetipo o variante de ataque (escudo, lanza, ataqueEnemigo1/2, ataqueJefe, arco*)
     export function reproducirClipEnemigo(gi, clave, escala = 1.0, enBucle = false) {
       if (!gi || !gi.mixer || !gi.mainAction || !gi.hipsRest) return null;
       const base = clipsExtraCache[clave];
@@ -895,7 +933,11 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
       if (!gi.accionesExtra) gi.accionesExtra = {};
       let act = gi.accionesExtra[clave];
       if (!act) {
-        const clip = adaptarClipACaderas(base, gi.hipsRef, gi.hipsRest.y, "fijo");
+        const esClipRetarget = clave === "ataqueEnemigo1" || clave === "ataqueEnemigo2" || clave === "ataqueJefe";
+        const clip = (esClipRetarget && gi.clon)
+          ? adaptarClipAEsqueleto(base, gi.clon)
+          : adaptarClipACaderas(base, gi.hipsRef, gi.hipsRest.y, "fijo");
+        if (!clip || !clip.tracks || clip.tracks.length === 0) return null;
         act = gi.mixer.clipAction(clip);
         act.setLoop(enBucle ? THREE.LoopRepeat : THREE.LoopOnce, enBucle ? Infinity : 1);
         act.clampWhenFinished = !enBucle;
@@ -1192,7 +1234,7 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
         }),
         asegurarArmaCargada("espada_aragorn"),
         asegurarArmaCargada("arco"),
-        asegurarClipsExtra(["salto", "voltereta", "morir", "arcoIdle", "arcoTensar", "arcoDisparo"])
+        asegurarClipsExtra(["salto", "voltereta", "morir", "arcoIdle", "arcoTensar", "arcoDisparo", "aragornCombo", "aragornPatada"])
       ]).then(([resCorrer, resEspada, resArco]) => {
         delete promesasModelos3D[clave];
         if (!resCorrer && !resEspada && !resArco) {
@@ -1353,7 +1395,11 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
         if (cComp.armaIzquierda) armasRequeridas.add(cComp.armaIzquierda);
       }
 
-      const promesas = [cargarAragornUnicoFBX(), asegurarClipsExtra(["morirOrco", "golpe", "correr"]), asegurarFlechaGLBCargada()];
+      const promesas = [
+        cargarAragornUnicoFBX(),
+        asegurarClipsExtra(["morirOrco", "golpe", "correr", "ataqueEnemigo1", "ataqueEnemigo2", "ataqueJefe"]),
+        asegurarFlechaGLBCargada()
+      ];
       // Niveles con arquetipos (Moria, Isengard, Minas Tirith, Mordor): armas y animaciones de Escudero, Lancero y Arquero
       if (nivelId === 1 || nivelId === 2 || nivelId === 3 || nivelId === 5) {
         promesas.push(
@@ -1481,6 +1527,8 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
           const actionMap = {
             correr: crearAccion(norm(clipPrimario)),
             espada: crearAccion(norm(datos.clipEspada || clips[0])),
+            combo2: crearAccion(clipsExtraCache.aragornCombo ? adaptarClipAEsqueleto(clipsExtraCache.aragornCombo, clon) : null, true),
+            combo3: crearAccion(clipsExtraCache.aragornPatada ? adaptarClipAEsqueleto(clipsExtraCache.aragornPatada, clon) : null, true),
             arco: crearAccion(norm(datos.clipArco || clips[0])),
             arcoIdle: crearAccion(norm(clipsExtraCache.arcoIdle, "fijo")),
             arcoTensar: crearAccion(norm(clipsExtraCache.arcoTensar, "fijo"), true),
@@ -1493,7 +1541,7 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
           for (const k of Object.keys(actionMap)) {
             if (actionMap[k]) clipDuracion[k] = actionMap[k].getClip().duration;
           }
-          for (const k of ["espada", "arco", "arcoIdle", "arcoTensar", "arcoDisparo", "salto", "voltereta", "morir", "correr"]) {
+          for (const k of ["espada", "combo2", "combo3", "arco", "arcoIdle", "arcoTensar", "arcoDisparo", "salto", "voltereta", "morir", "correr"]) {
             const act = actionMap[k];
             if (act) {
               act.play();
@@ -1526,10 +1574,11 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
             if (!nextAction) return;
             nextAction.timeScale = timeScale;
             if (activeKind === kind) return;
+            const fadeDur = (kind === "combo2" || kind === "combo3" || kind === "espada") ? 0.10 : 0.14;
             nextAction.enabled = true;
             nextAction.reset().play();
             if (activeAction && activeAction !== nextAction) {
-              activeAction.crossFadeTo(nextAction, 0.14, false);
+              activeAction.crossFadeTo(nextAction, fadeDur, false);
             }
             activeAction = nextAction;
             activeKind = kind;

@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { CONFIG, NIVELES, ARQUETIPOS, COMBATE_SOULS, DIALOGOS_COMPANEROS, FASE2_SUBTITULOS_JEFES, obtenerArquetipo, detectarZonaActual } from "./datos.js";
 import {
   equiparArquetipoEnemigo, establecerActivacionEnemigo, establecerDestelloArma,
-  reproducirClipEnemigo, finalizarClipEnemigo
+  reproducirClipEnemigo, finalizarClipEnemigo, clipsExtraCache
 } from "./modelosLoader.js";
 import {
   state, aragorn, enemyArrows, allyProjectiles, bossHazards, bossShockwaves,
@@ -437,6 +437,24 @@ export function startBossTelegraphedAttack(orc, target, stepOrType) {
   orc.bossAttackAngle = Math.atan2(dy, dx);
   const by = Math.max(WATER_Y + 0.06, orc.z || getTerrainHeight2D(orc.x, orc.y)) + 0.08;
 
+  // Fase 24 · Variedad de ataque en Jefes humanoides (TODOS EXCEPTO EL BALROG): alterna ataque propio con Ataque_Jefe.fbx sincronizado con el parry
+  const esJefeHumanoide = orc.isBoss && orc.role !== "balrog";
+  const esAtaqueMeleeJefe = ["slash", "thrust", "shield_bash", "slam_wave", "heavy_slash"].includes(step.type);
+  const giBoss = glbDe(orc);
+  if (esJefeHumanoide && esAtaqueMeleeJefe && giBoss && clipsExtraCache.ataqueJefe) {
+    orc._bossAtkToggle = !orc._bossAtkToggle;
+    if (orc._bossAtkToggle) {
+      const targetDur = Math.max(0.55, (step.windup || 0.6) + (step.dur || 0.32));
+      const clipDur = clipsExtraCache.ataqueJefe.duration || 1.1;
+      const ts = Math.max(0.75, Math.min(1.75, clipDur / targetDur));
+      reproducirClipEnemigo(giBoss, "ataqueJefe", ts, false);
+    } else {
+      finalizarClipEnemigo(giBoss);
+    }
+  } else if (giBoss && giBoss.accionExtraActiva) {
+    finalizarClipEnemigo(giBoss);
+  }
+
   // Código visual estricto: rojo intenso en ataques imbloqueables, dorado/blanco en parryables
   const ringCol = orc.bossUnblockable ? 0xff1e1e : 0xffe066;
   spawnWaterOrAirRing(orc.x, orc.y, by, ringCol, orc.bossUnblockable ? 2.8 : 2.0);
@@ -693,6 +711,8 @@ export function updateEldenBossAI(orc, room, target, dx, dy, dist, dt) {
       if (orc.comboQueue && orc.comboQueue.length > 0) {
         startBossTelegraphedAttack(orc, target, orc.comboQueue.shift());
       } else {
+        const giRec = glbDe(orc);
+        if (giRec && giRec.accionExtraActiva) finalizarClipEnemigo(giRec);
         orc.bossState = "recover";
         orc.state = "cooldown";
         const baseRec = step.recovery || 1.12;
@@ -780,7 +800,17 @@ function iaEscudero(orc, target, dx, dy, dist, dt) {
     orc.guardiaActiva = false;
     orc.contraDelay = 0;
     orc.vx = 0; orc.vy = 0;
-    const r = reproducirClipEnemigo(gi, cfg.clips.ataque, cfg.ataque.velAnim);
+    const opcEsc = [cfg.clips.ataque];
+    if (clipsExtraCache.ataqueEnemigo1) opcEsc.push("ataqueEnemigo1");
+    if (clipsExtraCache.ataqueEnemigo2) opcEsc.push("ataqueEnemigo2");
+    let clipEsc = opcEsc[Math.floor(Math.random() * opcEsc.length)];
+    if (clipEsc === orc._lastAtkVar && (orc._atkStreak || 0) >= 2 && opcEsc.length > 1) {
+      const otras = opcEsc.filter((c) => c !== clipEsc);
+      clipEsc = otras[Math.floor(Math.random() * otras.length)];
+    }
+    orc._atkStreak = (clipEsc === orc._lastAtkVar) ? ((orc._atkStreak || 0) + 1) : 1;
+    orc._lastAtkVar = clipEsc;
+    const r = reproducirClipEnemigo(gi, clipEsc, cfg.ataque.velAnim);
     orc.attackClipDur = r ? r.duracion : 0.9;
   };
 
@@ -1074,8 +1104,13 @@ export function updateOrcs(dt) {
           const nx = dist ? dx / dist : Math.cos(aragorn.swordAngle), ny = dist ? dy / dist : Math.sin(aragorn.swordAngle);
           const mult = aragorn.isHeavyAttack ? 1.85 : (aragorn.comboStep === 3 ? 1.35 : 1.0);
           const dmg = Math.round(getSwordDamage() * mult);
-          const poiseDmg = aragorn.isHeavyAttack ? 52 : (aragorn.comboStep === 3 ? 32 : 18);
-          const kbForce = aragorn.isHeavyAttack ? CONFIG.swordKnockback * 1.45 : CONFIG.swordKnockback;
+          // Fase 24 · Golpe 3 (Aragorn_Patada): plus de ruptura de guardia/postura y retroceso táctico contundente
+          const esPatadaCombo = !aragorn.isHeavyAttack && aragorn.comboStep === 3;
+          const poiseDmg = aragorn.isHeavyAttack ? 52 : (esPatadaCombo ? 48 : 18);
+          const kbForce = aragorn.isHeavyAttack ? CONFIG.swordKnockback * 1.45 : (esPatadaCombo ? CONFIG.swordKnockback * 1.60 : CONFIG.swordKnockback);
+          if (esPatadaCombo && !orc.isBoss && orc.hp > 0 && orc.staggerTimer <= 0) {
+            orc.staggerTimer = Math.max(orc.staggerTimer || 0, 0.35);
+          }
           if (damageOrc(orc, dmg, nx, ny, kbForce, "sword", aragorn.isHeavyAttack, poiseDmg)) { room.orcs.splice(i, 1); continue; }
         }
       }
@@ -1400,6 +1435,30 @@ export function updateOrcs(dt) {
             orc.state = "windup";
             orc.stateTimer = isFastMelee ? CONFIG.orcWindupTime * 0.68 : CONFIG.orcWindupTime;
             orc.vx = 0; orc.vy = 0;
+            // Fase 24 · Variedad de ataques en enemigos con espada (alternando propio, Ataque_Enemigo y Ataque_Enemigo2 sin repetir 3 veces seguidas)
+            const esEspadachin = orc.role !== "archer" && orc.role !== "warg" && orc.role !== "troll" && orc.role !== "brute";
+            const giAtk = glbDe(orc);
+            if (esEspadachin && giAtk && (clipsExtraCache.ataqueEnemigo1 || clipsExtraCache.ataqueEnemigo2)) {
+              const opciones = [0];
+              if (clipsExtraCache.ataqueEnemigo1) opciones.push(1);
+              if (clipsExtraCache.ataqueEnemigo2) opciones.push(2);
+              let elegido = opciones[Math.floor(Math.random() * opciones.length)];
+              if (elegido === orc._lastAtkVar && (orc._atkStreak || 0) >= 2 && opciones.length > 1) {
+                const otras = opciones.filter((v) => v !== elegido);
+                elegido = otras[Math.floor(Math.random() * otras.length)];
+              }
+              orc._atkStreak = (elegido === orc._lastAtkVar) ? ((orc._atkStreak || 0) + 1) : 1;
+              orc._lastAtkVar = elegido;
+              if (elegido === 1 || elegido === 2) {
+                const claveClip = elegido === 1 ? "ataqueEnemigo1" : "ataqueEnemigo2";
+                const durClip = (clipsExtraCache[claveClip] && clipsExtraCache[claveClip].duration) || 0.9;
+                const durTotal = orc.stateTimer + CONFIG.orcAttackDuration + 0.14;
+                const ts = Math.max(0.85, Math.min(1.85, durClip / Math.max(0.35, durTotal)));
+                reproducirClipEnemigo(giAtk, claveClip, ts, false);
+              } else if (giAtk.accionExtraActiva) {
+                finalizarClipEnemigo(giAtk);
+              }
+            }
             // Breve destello telegrafiado antes de lanzar el golpe
             spawnParticles(orc.x + (dx / dist) * 18, orc.y + (dy / dist) * 18, 4, ["#ffe066", "#ff8833"]);
           } else {
@@ -1428,7 +1487,11 @@ export function updateOrcs(dt) {
           }
         } else {
           orc.stateTimer -= dt;
-          if (orc.stateTimer <= 0) orc.state = "walk";
+          if (orc.stateTimer <= 0) {
+            orc.state = "walk";
+            const giEnd = glbDe(orc);
+            if (giEnd && giEnd.accionExtraActiva) finalizarClipEnemigo(giEnd);
+          }
         }
       }
     }

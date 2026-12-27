@@ -692,6 +692,19 @@ if (typeof window !== "undefined" && !window.__reyGondorFase9DListener) {
       if (aragorn.swordTimer > 0) aragorn.swordTimer = Math.max(0, aragorn.swordTimer - dt);
       if (aragorn.swordCooldownTimer > 0) aragorn.swordCooldownTimer = Math.max(0, aragorn.swordCooldownTimer - dt);
       if (aragorn.comboResetTimer > 0) aragorn.comboResetTimer = Math.max(0, aragorn.comboResetTimer - dt);
+      // Fase 24 · Ventana de encadenamiento de ~1.1s para el combo de 3 pasos (Golpe 1 -> Aragor_Combo -> Aragorn_Patada)
+      // Si expira la ventana, o Aragorn esquiva o bloquea, el siguiente ataque vuelve limpio al Golpe 1.
+      if (aragorn.swordSwingId !== aragorn._lastComboSwingId && aragorn.swordTimer > 0) {
+        aragorn._lastComboSwingId = aragorn.swordSwingId;
+        if (!aragorn.isHeavyAttack) {
+          aragorn.comboResetTimer = 1.1;
+          aragorn.fbxSwordAnimTimer = aragorn.comboStep === 3 ? 0.56 : (aragorn.comboStep === 2 ? 0.52 : 0.46);
+        }
+      }
+      if ((aragorn.comboResetTimer <= 0 && aragorn.swordTimer <= 0) || aragorn.dashTimer > 0 || aragorn.isBlocking) {
+        aragorn.comboStep = 0;
+        if (aragorn.dashTimer > 0 || aragorn.isBlocking) aragorn.comboResetTimer = 0;
+      }
       if (aragorn.dashCooldownTimer > 0) aragorn.dashCooldownTimer = Math.max(0, aragorn.dashCooldownTimer - dt);
       if (aragorn.isChargingBow) aragorn.bowCharge = Math.min(getBowMaxCharge(), aragorn.bowCharge + dt);
       if (state.victoryBannerTimer > 0) state.victoryBannerTimer = Math.max(0, state.victoryBannerTimer - dt);
