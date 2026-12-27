@@ -513,36 +513,20 @@
       parryStagger: 1.6,
       riposteRange: 60,      // ~2.4 m
       riposteMult: 2.5,
+      bossRiposteMaxPct: 0.20, // Fase 25B · Tope de daño por Riposte contra jefes (~20% de vida máxima)
       riposteZoomDur: 0.35,
       hitstopHeavy: 0.045,
       hitstopParry: 0.075,
       hitstopRiposte: 0.075,
-      slashTrailDur: 0.18,
-      perfectoRangos: [
-        { min: 0,  nombre: "Normal",    dmgMult: 1.00, xpMult: 1.00, color: "#9fb3c8" },
-        { min: 25, nombre: "Bueno",     dmgMult: 1.15, xpMult: 1.00, color: "#63e6be" },
-        { min: 55, nombre: "Excelente", dmgMult: 1.35, xpMult: 1.15, color: "#70cbff" },
-        { min: 90, nombre: "PERFECTO",  dmgMult: 1.65, xpMult: 1.50, color: "#ffd966" }
-      ],
-      perfectoPuntos: {
-        golpe: 6,
-        pesado: 12,
-        parry: 22,
-        riposte: 30,
-        danoRecibido: -35,
-        esperaDecaimiento: 4.5,
-        tasaDecaimiento: 7.5
-      }
+      slashTrailDur: 0.18
     };
 
-    export function obtenerRangoPerfecto(valor = 0) {
-      const rangos = COMBATE_SOULS.perfectoRangos;
-      let actual = rangos[0];
-      for (let i = 0; i < rangos.length; i++) {
-        if (valor >= rangos[i].min) actual = rangos[i];
-      }
-      return actual;
-    }
+    // Fase 25B · Economía ajustada de cofres (-58%/-60% oro respecto a los valores anteriores)
+    export const COFRES_ORO = {
+      normal: 14,
+      grande: 20,
+      legendario: 28
+    };
 
     // Fase 9C · Banco de frases cortas de lore para los compañeros (estilo subtítulo cinematográfico)
     export const DIALOGOS_COMPANEROS = {

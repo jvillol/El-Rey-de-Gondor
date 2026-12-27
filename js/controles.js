@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { CONFIG, LEVELS } from "./datos.js";
+import { CONFIG, LEVELS, COFRES_ORO } from "./datos.js";
 import {
   state, aragorn, mouse, keys, gpState, arrows, enemyArrows, SHIFT_TAP_MS, GAMEPAD_DEADZONE,
   getCurrentLevel, getCurrentRoom, getSwordCooldown, getBowMaxCharge,
@@ -461,13 +461,7 @@ export function ejecutarAccionPausa(idx) {
       const pos = isMid ? room.midGracePos : room.shrinePos;
       if (!pos) return false;
 
-      aragorn.hp = aragorn.maxHp;
-      aragorn.stamina = aragorn.maxStamina;
-      aragorn.flasks = aragorn.maxFlasks;
-      aragorn.arrows = Math.max(aragorn.arrows, CONFIG.startingArrows);
-      if (state.companion) state.companion.hp = state.companion.maxHp;
-
-      // Guarda la posición como checkpoint de reaparición en el nivel actual
+      // Fase 25B · Las hogueras fijan el punto de control SIN curar vida ni rellenar Athelas
       state.checkpoint = { levelIndex: state.currentLevelIndex, x: pos.x, y: pos.y };
       if (isMid) {
         room.midGraceActivated = true;
@@ -475,15 +469,17 @@ export function ejecutarAccionPausa(idx) {
           room.midGraceRingMesh.material.color.setHex(0x80ffdb);
           room.midGraceRingMesh.material.opacity = 0.85;
         }
+      } else {
+        room.shrineUsed = true;
       }
 
       const gy = getTerrainHeight2D(pos.x, pos.y);
       spawnWaterOrAirRing(pos.x, pos.y, gy + 0.12, isMid ? 0x80ffdb : 0xffe07d, 3.6);
       spawnParticles(pos.x, pos.y, 26, ["#ffd966", "#fff3bf", "#80ffdb"]);
-      addFloatingText(aragorn.x, aragorn.y, isMid ? "¡PUNTO DE GRACIA ACTIVADO!" : "¡Gracia descansada · Vida y Athelas al máximo!", "#ffe07d", 15);
+      addFloatingText(aragorn.x, aragorn.y, "✦ Hoguera encendida · Punto de control guardado ✦", "#ffe07d", 15);
       showBanner(
-        isMid ? "PUNTO DE GRACIA ACTIVADO" : "Gracia Restaurada",
-        isMid ? "Reaparición guardada en este punto · Vida, Resistencia y Athelas al máximo" : "Vida, Resistencia y Frascos de Athelas recuperados",
+        "HOGUERA ENCENDIDA",
+        "Punto de control guardado — Reaparecerás aquí si caes en combate",
         2.6
       );
       return true;
@@ -579,14 +575,17 @@ export function ejecutarAccionPausa(idx) {
       }
       if (room && room.optionalChestPos && !room.optionalChestOpened && Math.hypot(aragorn.x - room.optionalChestPos.x, aragorn.y - room.optionalChestPos.y) < 88 && (sourceBtn === "E" || sourceBtn === "A")) {
         room.optionalChestOpened = true;
-        aragorn.coins += 35;
-        aragorn.arrows += 6;
+        const tierCofre = room.optionalChestPos.tier || "normal";
+        const oroCofre = COFRES_ORO[tierCofre] || COFRES_ORO.normal;
+        const nombreCofre = tierCofre === "legendario" ? "Cofre Legendario" : (tierCofre === "grande" ? "Cofre Grande" : "Cofre de Gondor");
+        aragorn.coins += oroCofre;
+        aragorn.arrows += 5;
         aragorn.flasks = Math.min(aragorn.maxFlasks + 1, aragorn.flasks + 1);
         const cy = getTerrainHeight2D(room.optionalChestPos.x, room.optionalChestPos.y);
         spawnWaterOrAirRing(room.optionalChestPos.x, room.optionalChestPos.y, cy + 0.15, 0xffd700, 3.0);
         spawnParticles(room.optionalChestPos.x, room.optionalChestPos.y, 24, ["#ffd700", "#fff3bf", "#51cf66"]);
-        addFloatingText(aragorn.x, aragorn.y, "+35 monedas · +6 flechas · +1 Athelas", "#ffd966", 15);
-        showBanner("¡Cofre de Gondor saqueado!", "Has encontrado monedas, flechas y un frasco de Athelas", 2.4);
+        addFloatingText(aragorn.x, aragorn.y, `+${oroCofre} monedas · +5 flechas · +1 Athelas`, "#ffd966", 15);
+        showBanner(`¡${nombreCofre} saqueado!`, `Has obtenido ${oroCofre} monedas, 5 flechas y un frasco de Athelas`, 2.4);
         return true;
       }
       if (isNearGrace(room) && (sourceBtn === "E" || sourceBtn === "A" || sourceBtn === "Y")) {

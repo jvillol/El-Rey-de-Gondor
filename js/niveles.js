@@ -1111,20 +1111,20 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
         midGracePos: { x: to2DX(esIsengard ? -8.0 : (esHelm ? -32.0 : 0.0)), y: to2DY(esMoria ? 11.0 : (esIsengard ? -4.0 : (esHelm ? 33.0 : (esMinasTirith ? 9.5 : 8.0)))) },
         midGraceActivated: false,
         extraChests: esMinasTirith ? [
-          { x: to2DX(-31.0), y: to2DY(43.0), opened: false },
-          { x: to2DX(-49.0), y: to2DY(15.0), opened: false }
+          { x: to2DX(-31.0), y: to2DY(43.0), opened: false, tier: "normal" },
+          { x: to2DX(-49.0), y: to2DY(15.0), opened: false, tier: "grande" }
         ] : (esMoria ? [
-          { x: to2DX(-38.0), y: to2DY(13.0), opened: false },
-          { x: to2DX(40.0),  y: to2DY(49.0), opened: false }
+          { x: to2DX(-38.0), y: to2DY(13.0), opened: false, tier: "normal" },
+          { x: to2DX(40.0),  y: to2DY(49.0), opened: false, tier: "grande" }
         ] : (esIsengard ? [
-          { x: to2DX(70.0),  y: to2DY(53.0), opened: false },
-          { x: to2DX(-20.0), y: to2DY(4.0),  opened: false }
+          { x: to2DX(70.0),  y: to2DY(53.0), opened: false, tier: "grande" },
+          { x: to2DX(-20.0), y: to2DY(4.0),  opened: false, tier: "normal" }
         ] : (esHelm ? [
-          { x: to2DX(67.0),  y: to2DY(40.0), opened: false },
-          { x: to2DX(-42.0), y: to2DY(33.0), opened: false }
+          { x: to2DX(67.0),  y: to2DY(40.0), opened: false, tier: "grande" },
+          { x: to2DX(-42.0), y: to2DY(33.0), opened: false, tier: "normal" }
         ] : [
-          { x: to2DX(-69.0), y: to2DY(43.0), opened: false },
-          { x: to2DX(69.0),  y: to2DY(43.0), opened: false }
+          { x: to2DX(-69.0), y: to2DY(43.0), opened: false, tier: "legendario" },
+          { x: to2DX(69.0),  y: to2DY(43.0), opened: false, tier: "grande" }
         ]))),
         optionalChestPos: {
           x: to2DX(esMinasTirith ? -31.0 : (esMoria ? -38.0 : (esIsengard ? 70.0 : (esHelm ? 67.0 : -69.0)))),

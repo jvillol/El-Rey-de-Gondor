@@ -1,4 +1,4 @@
-import { CONFIG, NIVELES, LEVELS, obtenerRangoPerfecto, detectarZonaActual } from "./datos.js";
+import { CONFIG, NIVELES, LEVELS, detectarZonaActual } from "./datos.js";
 import {
   state, aragorn, mouse, gpState, effects,
   getCurrentLevel, getCurrentRoom, getBowMaxCharge, getDamageReduction,
@@ -554,35 +554,6 @@ import { obtenerAlturaSuelo2D } from "./colisiones.js";
       drawSlot(100, "Athelas", `${aragorn.flasks}/${aragorn.maxFlasks}`, isPad ? "R" : "R", aragorn.flasks > 0 ? "#51cf66" : "#7a8594", aragorn.flasks > 0);
       drawSlot(182, "Flechas", String(aragorn.arrows), isPad ? "RT" : "Arco", aragorn.arrows > 0 ? "#ffe066" : "#e06c75", aragorn.weapon === "bow");
 
-      // FASE 9C · Medidor compacto de "Modo Perfecto" (estilo El Retorno del Rey) encima de las ranuras rápidas
-      {
-        const pmVal = state.perfectMeter || 0;
-        const rango = obtenerRangoPerfecto(pmVal);
-        const esPerfecto = pmVal >= 90;
-        const pulse = esPerfecto ? (0.65 + Math.sin(state.worldTime * 10) * 0.35) : 0.45;
-        const pmX = 18, pmY = slotY - 46, pmW = 238, pmH = 36;
-        ctx.save();
-        ctx.fillStyle = esPerfecto ? "rgba(38, 28, 8, 0.88)" : "rgba(10, 13, 18, 0.80)";
-        ctx.fillRect(pmX, pmY, pmW, pmH);
-        ctx.strokeStyle = esPerfecto ? `rgba(255, 217, 102, ${pulse})` : "rgba(214, 185, 118, 0.42)";
-        ctx.lineWidth = esPerfecto ? 2.0 : 1.1;
-        ctx.strokeRect(pmX, pmY, pmW, pmH);
-        ctx.textAlign = "left";
-        ctx.font = "700 11.5px Georgia, 'Segoe UI', serif";
-        ctx.fillStyle = rango.color;
-        ctx.fillText(esPerfecto ? "✦ MODO PERFECTO ✦" : `Rango: ${rango.nombre}`, pmX + 8, pmY + 15);
-        ctx.textAlign = "right";
-        ctx.font = "600 10.5px 'Segoe UI', sans-serif";
-        ctx.fillStyle = "#e8e0cc";
-        ctx.fillText(`x${rango.dmgMult.toFixed(2)} Daño${rango.xpMult > 1 ? ` · x${rango.xpMult} XP` : ""}`, pmX + pmW - 8, pmY + 15);
-        // Barra de progreso
-        ctx.fillStyle = "#181a20";
-        ctx.fillRect(pmX + 8, pmY + 22, pmW - 16, 7);
-        ctx.fillStyle = rango.color;
-        ctx.fillRect(pmX + 8, pmY + 22, (pmW - 16) * (pmVal / 100), 7);
-        ctx.restore();
-      }
-
       // FASE 9C · Subtítulo cinematográfico de lore de compañeros (parte inferior-media, 3.5s)
       if (state.companionDialogue && state.companionDialogue.timer > 0) {
         const dlg = state.companionDialogue;
@@ -664,8 +635,8 @@ import { obtenerAlturaSuelo2D } from "./colisiones.js";
             state.bannerTimer = 0;
           }
           promptText = enemigoCerca
-            ? "Enemigos cerca · No puedes descansar en la Hoguera"
-            : `Descansar en la Hoguera (revive enemigos menores) [${btnInteract}]`;
+            ? "Enemigos cerca · No puedes usar la Hoguera"
+            : `Encender Hoguera · Guardar punto de control [${btnInteract}]`;
         }
         if (promptText) {
           ctx.save();

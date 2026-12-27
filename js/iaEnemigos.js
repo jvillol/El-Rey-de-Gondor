@@ -984,7 +984,7 @@ export function updateOrcs(dt) {
       }
       if (bestChest) {
         room._activeChestRef = bestChest;
-        room.optionalChestPos = { x: bestChest.x, y: bestChest.y };
+        room.optionalChestPos = { x: bestChest.x, y: bestChest.y, tier: bestChest.tier || "normal" };
         room.optionalChestOpened = false;
       } else {
         room.optionalChestOpened = true;

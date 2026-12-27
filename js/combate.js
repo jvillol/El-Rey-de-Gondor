@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { CONFIG, NIVELES, LEVELS, ARQUETIPOS, COMBATE_SOULS, obtenerArquetipo, obtenerRangoPerfecto, ZONAS_NIVEL, CARTEL_JEFE_DERROTADO } from "./datos.js";
+import { CONFIG, NIVELES, LEVELS, ARQUETIPOS, COMBATE_SOULS, obtenerArquetipo, ZONAS_NIVEL, CARTEL_JEFE_DERROTADO } from "./datos.js";
 import {
   disposeObjeto3D, iniciarMuerteEnemigo, liberarInstanciaAnimada,
   equiparArquetipoEnemigo, establecerActivacionEnemigo, establecerDestelloArma,
@@ -42,20 +42,7 @@ export {
   pickNextBossAttack, startBossTelegraphedAttack, updateEldenBossAI
 };
 
-// Fase 9C · Medidor de Modo Perfecto (sube con golpes/parry/riposte, decae tras 4.5s, cae -35 al recibir daño)
-export function ajustarModoPerfecto(delta) {
-  const prev = state.perfectMeter || 0;
-  const next = Math.max(0, Math.min(100, prev + delta));
-  state.perfectMeter = next;
-  if (delta > 0) {
-    state.perfectDecayDelay = COMBATE_SOULS.perfectoPuntos.esperaDecaimiento;
-    if (prev < 90 && next >= 90) {
-      spawnParticles(aragorn.x, aragorn.y, 18, ["#ffd966", "#ffffff", "#fff3bf"]);
-      addFloatingText(aragorn.x, aragorn.y, "✦ ¡MODO PERFECTO! ✦", "#ffd966", 18);
-      emitirDialogoCompanero("perfecto");
-    }
-  }
-}
+// Fase 25B · Modo Perfecto eliminado; se mantiene únicamente el combo de 3 animaciones de espada + patada
 
 // Fase 9C · Barriles explosivos / Pebeteros volcables: daño de fuego en área (radio 4.2m = 105u), aturdimiento y chispas
 export function detonarExplosivo(room, idx) {
@@ -200,12 +187,7 @@ export function descansarEnHoguera(room = getCurrentRoom()) {
     room.shrineUsed = true;
   }
 
-  // Recompensa: recarga al 100% vida, estamina, frascos de Athelas/Miruvor y compañero
-  aragorn.hp = aragorn.maxHp;
-  aragorn.stamina = aragorn.maxStamina;
-  aragorn.flasks = aragorn.maxFlasks;
-  aragorn.arrows = Math.max(aragorn.arrows, CONFIG.startingArrows);
-  if (state.companion) state.companion.hp = state.companion.maxHp;
+  // Fase 25B · Las hogueras fijan el punto de control (checkpoint) SIN curar vida ni rellenar Athelas
   state.checkpoint = { levelIndex: state.currentLevelIndex, x: pos.x, y: pos.y };
 
   // Riesgo Dark Souls: revive enemigos menores de salas no-jefe respetando jefes caídos y atajos abiertos
@@ -214,14 +196,14 @@ export function descansarEnHoguera(room = getCurrentRoom()) {
   const gy = obtenerAlturaSuelo2D(pos.x, pos.y, aragorn.z, room);
   spawnWaterOrAirRing(pos.x, pos.y, gy + 0.14, 0xffc857, 4.2);
   spawnParticles(pos.x, pos.y, 28, ["#ffd966", "#ff9e2c", "#fff3bf", "#ffffff"]);
-  state.bonfireBannerText = primeraVez ? "HOGUERA ENCENDIDA" : "DESCANSANDO EN LA HOGUERA";
+  state.bonfireBannerText = primeraVez ? "HOGUERA ENCENDIDA" : "PUNTO DE CONTROL GUARDADO";
   state.bonfireBannerSub = revividos > 0
-    ? "Vida, estamina y frascos restaurados · Los enemigos menores han regresado"
-    : "Punto de reaparición guardado · Vida, estamina y frascos al 100%";
+    ? "Punto de control guardado · Los enemigos menores han regresado"
+    : "Hoguera encendida — Punto de control guardado";
   state.bonfireBannerMax = 3.0;
   state.bonfireBannerTimer = 3.0;
   state.bonfireFlashTimer = 0.75;
-  addFloatingText(aragorn.x, aragorn.y, primeraVez ? "✦ HOGUERA ENCENDIDA ✦" : "✦ Vida y Frascos al 100% ✦", "#ffd966", 16);
+  addFloatingText(aragorn.x, aragorn.y, "✦ Punto de control guardado ✦", "#ffd966", 16);
   return true;
 }
 
@@ -346,7 +328,11 @@ if (typeof window !== "undefined" && !window.__reyGondorFase9DListener) {
       const distAragornOrc = Math.hypot(orc.x - aragorn.x, orc.y - aragorn.y);
       if (orc.staggerTimer > 0 && source === "sword" && distAragornOrc <= (COMBATE_SOULS.riposteRange || 60) + (orc.radius || 18)) {
         finalAmt = Math.round(amount * (COMBATE_SOULS.riposteMult || 2.5));
-        if (!orc.isBoss && orc.role !== "troll" && orc.role !== "brute") {
+        if (orc.isBoss) {
+          // Fase 25B · Tope razonable de Riposte contra Jefes (~20% de su vida máxima) para que nunca mueran de 1 golpe
+          const capJefe = Math.max(45, Math.round((orc.maxHp || 400) * (COMBATE_SOULS.bossRiposteMaxPct || 0.20)));
+          finalAmt = Math.min(finalAmt, capJefe);
+        } else if (orc.role !== "troll" && orc.role !== "brute") {
           finalAmt = Math.max(finalAmt, orc.hp); // Muerte garantizada en enemigos menores
         }
         orc.staggerTimer = 0;
@@ -381,16 +367,9 @@ if (typeof window !== "undefined" && !window.__reyGondorFase9DListener) {
         }
       }
 
-      // Fase 14A · Balance de compañeros: no reciben multiplicador de Modo Perfecto y aplican 0.35x contra Jefes
-      if (source === "ally") {
-        if (orc.isBoss) finalAmt = Math.max(1, Math.round(finalAmt * 0.35));
-      } else {
-        const rangoPerf = obtenerRangoPerfecto(state.perfectMeter || 0);
-        finalAmt = Math.max(1, Math.round(finalAmt * rangoPerf.dmgMult));
-        if (source === "sword" || source === "arrow") {
-          const pts = COMBATE_SOULS.perfectoPuntos;
-          ajustarModoPerfecto(riposte ? pts.riposte : (isCrit ? pts.pesado : pts.golpe));
-        }
+      // Fase 14A + 25B · Sin multiplicador de Modo Perfecto; compañeros aplican 0.35x contra Jefes
+      if (source === "ally" && orc.isBoss) {
+        finalAmt = Math.max(1, Math.round(finalAmt * 0.35));
       }
 
       finalAmt = Math.max(1, Math.abs(Math.round(finalAmt || 1)));
@@ -428,8 +407,7 @@ if (typeof window !== "undefined" && !window.__reyGondorFase9DListener) {
             corpses.push({ mesh: orc.mesh, gi: giMuerte, dissolveOnly: true, pausado: true, descanso: 0.65, maxDescanso: 0.65, x: orc.x, y: orc.y, isBoss: orc.isBoss });
           }
         }
-        const rangoXp = obtenerRangoPerfecto(state.perfectMeter || 0);
-        const xpGain = Math.round((orc.isBoss ? 95 : 25) * rangoXp.xpMult);
+        const xpGain = orc.isBoss ? 95 : 25;
         state.orcsDefeated += 1;
         grantXp(xpGain);
         if (orc.isBoss || orc.role === "troll" || orc.role === "brute" || orc.role === "black_guard") {
@@ -598,7 +576,6 @@ if (typeof window !== "undefined" && !window.__reyGondorFase9DListener) {
           // PARRY PERFECTO si bloqueas justo antes del golpe (~0.22s): destello dorado, 0 daño, hitstop 0.075s, chispas metálicas, aturde 1.6s
           if (aragorn.parryWindowTimer > 0) {
             state.hitstopTimer = Math.max(state.hitstopTimer || 0, COMBATE_SOULS.hitstopParry || 0.075);
-            ajustarModoPerfecto(COMBATE_SOULS.perfectoPuntos.parry);
             dispararChispasMetalicas3D(aragorn.x, aragorn.y, 16);
             spawnParticles(aragorn.x, aragorn.y, 22, ["#ffd966", "#ffffff", "#70cbff"]);
             addFloatingText(aragorn.x, aragorn.y, "¡PARRY PERFECTO!", "#ffd966", 17);
@@ -647,7 +624,6 @@ if (typeof window !== "undefined" && !window.__reyGondorFase9DListener) {
       }
       const finalDmg = Math.max(1, Math.round(amount * (1 - getDamageReduction())));
       aragorn.hp = Math.max(0, aragorn.hp - finalDmg);
-      ajustarModoPerfecto(COMBATE_SOULS.perfectoPuntos.danoRecibido);
       aragorn.invulnTimer = CONFIG.invulnDuration;
       spawnParticles(aragorn.x, aragorn.y, 10, ["#ff6b6b", "#ffd166"]);
       addFloatingText(aragorn.x, aragorn.y, `-${finalDmg}`, "#ff6b6b", 14);
@@ -784,13 +760,6 @@ if (typeof window !== "undefined" && !window.__reyGondorFase9DListener) {
             }
           }
         }
-      }
-
-      // Decaimiento lento del Modo Perfecto tras 4.5s sin combatir
-      if ((state.perfectDecayDelay || 0) > 0) {
-        state.perfectDecayDelay = Math.max(0, state.perfectDecayDelay - dt);
-      } else if ((state.perfectMeter || 0) > 0) {
-        state.perfectMeter = Math.max(0, state.perfectMeter - COMBATE_SOULS.perfectoPuntos.tasaDecaimiento * dt);
       }
 
       const inp = getCameraMoveInput();
