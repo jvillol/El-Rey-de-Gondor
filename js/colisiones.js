@@ -134,7 +134,7 @@ export function resolverColisionesSolidasConProps(entity, room) {
         } else {
           continue;
         }
-        if (surfH <= ez + 0.95) continue;
+        if (surfH <= ez + 1.05) continue;
         const minX = to2DX(s.minX), maxX = to2DX(s.maxX);
         const minY = to2DY(s.minZ), maxY = to2DY(s.maxZ);
         if (resolverCaja(Math.min(minX, maxX), Math.max(minX, maxX), Math.min(minY, maxY), Math.max(minY, maxY))) {
@@ -145,7 +145,9 @@ export function resolverColisionesSolidasConProps(entity, room) {
     if (!pushed) break;
   }
 
-  // Fase 18B · Sin barreras rígidas entre zonas abiertas (solo se mantiene el perímetro físico real con crearMuroSolido)
+  // Fase 18B + 23D · Sin barreras traseras legacy entre zonas abiertas (desactiva siempre room1Cleared/room2RearLocked para garantizar ida y vuelta en los 5 niveles)
+  if (room.room1Cleared) room.room1Cleared = false;
+  if (room.room2RearLocked) room.room2RearLocked = false;
   // Fase 23B · Durante la defensa del Muro del Bajo (Abismo de Helm), acota el tramo defendido entre ambas barreras (-21.4..15.4)
   if (state.activeBiomeType === "helm" && room.helmSiege && room.helmSiege.phase === "combat") {
     const ewxH = to3DX(entity.x), ewzH = to3DZ(entity.y);

@@ -1098,11 +1098,11 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
         // Fase 22D · Cero rejas/atajos bloqueados en todos los niveles (solo Puerta de Niebla del Jefe)
         shortcuts: [],
         orcs: [], pickups: [],
-        // Fase 18B + 22A-22D · Progresión abierta sin barreras rígidas por sala
+        // Fase 18B + 22A-22D + 23D · Progresión abierta 100% ida y vuelta (room1Cleared=false evita activar la antigua barrera trasera en wz=30.4)
         currentStage: 2,
-        room1Cleared: true,
+        room1Cleared: false,
+        room2RearLocked: false,
         room2Spawned: false,
-        room2Cleared: true,
         shortcutOpened: false,
         bossSpawned: false,
         // Hoguera inicial + Hoguera intermedia (Baluarte de Ceniza en Mordor) + Cofres opcionales

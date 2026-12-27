@@ -1119,13 +1119,12 @@ window.addEventListener("keydown", (e) => {
           crearMuroSolido(grupoEscenario, 1.4, 1.1, 0.9, ax, 0.55, az, darkIronMat, { h3D: 1.6 });
         }
 
-        // --- ZONA 3: DESCENSO A LAS PROFUNDIDADES (14m ancho, giro Norte, subida maciza y = 0 -> 2.5 + rellano hoguera) ---
+        // --- ZONA 3: DESCENSO A LAS PROFUNDIDADES (14m ancho, giro Norte, subida maciza y = 0 -> 2.5 + rellano hoguera, ida y vuelta fluida) ---
         for (let i = 0; i < 10; i++) {
-          const t = (i + 0.5) / 10;
-          const sy = 2.5 * (1 - t); // y=2.5 en z=14 -> y=0 en z=22
-          const hBlock = Math.max(0.5, sy + 0.5);
+          const sy = 2.5 * (1 - (i + 1) / 10); // rasante exacta en el borde sur de cada peldaño (y=2.25..0.00) para subir y bajar sin trabas
+          const hBlock = Math.max(0.5, sy + 0.55);
           const sz = 14.0 + (i + 0.5) * 0.8;
-          addDwarfStone(14.0, hBlock, 0.88, 0.0, sy - hBlock * 0.5, sz, i % 2 === 0 ? moriaStoneMat : moriaTrimMat);
+          addDwarfStone(14.0, hBlock, 0.86, 0.0, sy - hBlock * 0.5, sz, i % 2 === 0 ? moriaStoneMat : moriaTrimMat);
         }
         crearMuroSolido(grupoEscenario, 1.6, 18.0, 9.0, -7.8, 9.0, 18.0, moriaStoneMat, { h3D: 18 });
         crearMuroSolido(grupoEscenario, 1.6, 18.0, 9.0, 7.8, 9.0, 18.0, moriaStoneMat, { h3D: 18 });
