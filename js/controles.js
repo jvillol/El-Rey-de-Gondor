@@ -120,7 +120,7 @@ export function ejecutarAccionPausa(idx) {
           camState.targetYaw += gpState.camX * 2.35 * camState.sensitivity * dt;
         }
         if (Math.abs(gpState.camY) > 0) {
-          camState.targetPitch = Math.max(0.08, Math.min(0.60, camState.targetPitch + gpState.camY * 1.35 * camState.sensitivity * dt));
+          camState.targetPitch = Math.max(0.12, Math.min(0.56, camState.targetPitch + gpState.camY * 1.35 * camState.sensitivity * dt));
         }
       }
 
@@ -1025,7 +1025,7 @@ export function ejecutarAccionPausa(idx) {
         if (!state.lockedTarget) {
           camState.targetYaw += mx * MOUSE_YAW_SENS * camState.sensitivity;
         }
-        camState.targetPitch = Math.max(0.08, Math.min(0.60, camState.targetPitch + my * MOUSE_PITCH_SENS * camState.sensitivity));
+        camState.targetPitch = Math.max(0.12, Math.min(0.56, camState.targetPitch + my * MOUSE_PITCH_SENS * camState.sensitivity));
       } else if (state.gameState === "playing") {
         const ndcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
         const ndcY = -((e.clientY - rect.top) / rect.height) * 2 + 1;

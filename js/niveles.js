@@ -1165,18 +1165,18 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
       state.dungeon = { "0,0": room };
       state.currentRoomKey = "0,0";
 
-      // Comienza junto al Punto de Gracia inicial (en Moria y Helm entra por el Oeste mirando al Este)
+      // Comienza junto al Punto de Gracia inicial con la cámara alineada limpiamente tras la espalda de Aragorn hacia el recorrido
       const startWX = esMoria ? -55.0 : (esIsengard ? -27.0 : (esHelm ? -64.0 : 0));
       const startWZ = esMoria ? 44.0 : (esIsengard ? 75.5 : (esHelm ? 69.0 : 76.0));
       aragorn.x = to2DX(startWX);
       aragorn.y = to2DY(startWZ);
       const startH = obtenerAlturaSuelo(startWX, startWZ, 0, room);
       state.lockedTarget = null;
-      const entraMirandoEste = esMoria || esHelm;
-      camState.yaw = entraMirandoEste ? Math.PI / 2 : 0;
-      camState.targetYaw = camState.yaw;
-      camState.pitch = 0.30;
-      camState.targetPitch = 0.30;
+      const startYaw = (esMoria || esHelm) ? (Math.PI / 2) : (esIsengard ? (Math.PI * 0.42) : 0);
+      camState.yaw = startYaw;
+      camState.targetYaw = startYaw;
+      camState.pitch = 0.28;
+      camState.targetPitch = 0.28;
       camState.zSmooth = startH;
       aragorn.z = startH;
       aragorn.vz = 0;
@@ -1184,14 +1184,10 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
       aragorn.groundZ = startH;
       aragorn.jumpsLeft = 1;
       aragorn.turnLean = 0;
-      aragorn.aimAngle = entraMirandoEste ? 0 : -Math.PI / 2;
-      if (entraMirandoEste) {
-        camState.curPos.set(startWX - 9.2, startH + 4.4, startWZ);
-        camState.curLook.set(startWX + 6.0, startH + 2.0, startWZ);
-      } else {
-        camState.curPos.set(to3DX(aragorn.x), startH + 4.4, to3DZ(aragorn.y) + 9.2);
-        camState.curLook.set(to3DX(aragorn.x), startH + 2.0, to3DZ(aragorn.y) - 6.0);
-      }
+      aragorn.aimAngle = startYaw - Math.PI / 2;
+      const initFwdX = Math.sin(startYaw), initFwdZ = -Math.cos(startYaw);
+      camState.curPos.set(startWX - initFwdX * 9.2, startH + 4.4, startWZ - initFwdZ * 9.2);
+      camState.curLook.set(startWX + initFwdX * 6.0, startH + 2.0, startWZ + initFwdZ * 6.0);
       if (state.companion) { state.companion.x = aragorn.x - 45; state.companion.y = aragorn.y + 24; }
       state.bossUiLastBossRef = null;
       state.bossUiComboDmg = 0;
@@ -1266,8 +1262,8 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
       }
       syncRoomEntities3D();
 
-      // Espera a que TODOS los modelos y texturas del nivel estén en caché antes de instanciar enemigos y quitar la pantalla de carga
-      const timeoutSeguridad = new Promise((resolve) => setTimeout(resolve, 6500));
+      // Fase 25A · Precarga obligatoria en TODOS los niveles: espera a que TODAS las skins/modelos de enemigos, compañero y jefe estén listos antes de devolver el control
+      const timeoutSeguridad = new Promise((resolve) => setTimeout(resolve, 16000));
       Promise.race([promesaModelos, timeoutSeguridad]).finally(() => {
         if (miTokenCarga !== state.tokenCargaNivel) return;
         syncRoomEntities3D();
@@ -1414,12 +1410,16 @@ import { obtenerAlturaSuelo } from "./colisiones.js";
       aragorn.vy = 0;
       aragorn.grounded = true;
       aragorn.jumpsLeft = 1;
-      aragorn.aimAngle = -Math.PI / 2;
-      camState.yaw = 0;
-      camState.targetYaw = 0;
+      const cpYaw = (state.activeBiomeType === "moria" || state.activeBiomeType === "helm") && to3DZ(cp.y) > 40 ? (Math.PI / 2) : 0;
+      aragorn.aimAngle = cpYaw - Math.PI / 2;
+      camState.yaw = cpYaw;
+      camState.targetYaw = cpYaw;
+      camState.pitch = 0.28;
+      camState.targetPitch = 0.28;
       camState.zSmooth = cpH;
-      camState.curPos.set(to3DX(aragorn.x), cpH + 4.4, to3DZ(aragorn.y) + 9.2);
-      camState.curLook.set(to3DX(aragorn.x), cpH + 2.0, to3DZ(aragorn.y) - 6.0);
+      const cpFwdX = Math.sin(cpYaw), cpFwdZ = -Math.cos(cpYaw);
+      camState.curPos.set(to3DX(aragorn.x) - cpFwdX * 9.2, cpH + 4.4, to3DZ(aragorn.y) - cpFwdZ * 9.2);
+      camState.curLook.set(to3DX(aragorn.x) + cpFwdX * 6.0, cpH + 2.0, to3DZ(aragorn.y) + cpFwdZ * 6.0);
 
       // Fase 23B · Si muere antes de completar el Asalto al Muro del Bajo, reinicia limpiamente el evento y quita barreras
       if (room.helmSiege && !room.helmSiege.completed) {

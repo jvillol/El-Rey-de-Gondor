@@ -88,9 +88,9 @@ function gameLoop(ts) {
       updateBossHazards(dt);
     }
   }
-  if (!enHitstop && !esPausa && !esTitulo && !esCinematica) updatePickupsAndFx(dt);
+  if (!enHitstop && !esPausa && !esTitulo && !esCinematica && !state.nivelCargandoGPU) updatePickupsAndFx(dt);
 
-  sync3DScene((enHitstop || esPausa) ? 0 : dt);
+  sync3DScene((enHitstop || esPausa || state.nivelCargandoGPU) ? 0 : dt);
   renderer.render(scene, camera);
   drawHUD();
 

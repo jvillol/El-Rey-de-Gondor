@@ -153,8 +153,9 @@ import { obtenerAlturaSuelo2D } from "./colisiones.js";
       // Barras de vida 2D proyectadas sobre enemigos cercanos, acompañante, Lock-On y textos flotantes
       const room = getCurrentRoom();
       for (const orc of room.orcs) {
+        if (!orc.mesh || !orc.mesh.visible) continue; // Fase 25A · Si el enemigo está oculto (>68m), jamás dibuja su barra flotando
         const dHero = Math.hypot(orc.x - aragorn.x, orc.y - aragorn.y);
-        if (dHero > 1150 && state.lockedTarget !== orc) continue;
+        if (dHero > 1700 && state.lockedTarget !== orc) continue;
         // Fase 23C · Usa la altura real 3D sobre walkableSurface (orc.z, ej. y=4.5 en Ciudadela) en vez de getTerrainHeight2D (=0)
         const oy = (orc.z !== undefined ? orc.z : obtenerAlturaSuelo2D(orc.x, orc.y, 0, room)) + (orc.bossJumpZ || 0);
         const h = orc.role === "balrog" ? 5.2 : orc.role === "sauron" ? 5.0 : (orc.role === "troll" || orc.role === "brute" || orc.role === "cave_troll") ? 4.8 : (orc.role === "witch_king" || orc.role === "orthanc_specter" || orc.role === "lurtz") ? 3.5 : orc.role === "wraith" ? 3.1 : 2.7;

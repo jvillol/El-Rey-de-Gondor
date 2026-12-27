@@ -1148,10 +1148,10 @@ export function updateOrcs(dt) {
       continue;
     }
 
-    // Fase 19 · Activación / dormido progresivo por distancia real (<28m = 700u revela y activa, >32m = 800u duerme sin física ni animaciones)
+    // Fase 25A · Activación/dormido estable a 52m–55m (1300u–1375u) para evitar congelado o parpadeo de animaciones a media distancia
     const distHero2D = Math.hypot(aragorn.x - orc.x, aragorn.y - orc.y);
     if (!orc.isBoss) {
-      const radioAct = orc._revealed || orc.aggroed ? 800 : 700;
+      const radioAct = orc._iaActiva ? 1375 : 1300;
       const activa = distHero2D <= radioAct;
       if (activa && !orc._revealed) orc._revealed = true;
       establecerActivacionEnemigo(orc, activa);

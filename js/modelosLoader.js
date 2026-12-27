@@ -1320,8 +1320,11 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
           const animsOriginales = (res.animations || []).map((c) => estabilizarClipMixamoInPlace(c));
 
           // Si un FBX fue exportado desde Mixamo "Without Skin" (0 mallas visibles):
+          // Fase 25A · Los compañeros (gimli, faramir, legolas, gandalf) JAMÁS caen en la malla de Aragorn:
+          // conservan su propio modelo 3D esculpido con su skin, armadura y armas reales.
+          const esCompanero = clave === "gimli" || clave === "faramir" || clave === "legolas" || clave === "gandalf";
           if (contarMallasVisibles(escena) === 0) {
-            if (cfg.rutaMallaRespaldo) {
+            if (cfg.rutaMallaRespaldo && !esCompanero) {
               console.warn(
                 `[El Rey de Gondor] "${cfg.ruta}" fue exportado sin malla ("Without Skin"); aplicando su animación sobre "${cfg.rutaMallaRespaldo}".`
               );
@@ -1329,8 +1332,8 @@ import { AJUSTES_MODELOS, ARQUETIPOS } from "./datos.js";
               const resDonante = await cargarArchivo3DPromesa(cfg.rutaMallaRespaldo, "fbx");
               escena = resDonante.scene;
             } else {
-              console.warn(
-                `[El Rey de Gondor] Aviso: "${cfg.ruta}" no contiene malla 3D (exportado "Without Skin" en Mixamo). Usando figura provisional de respaldo para evitar personaje invisible.`
+              console.info(
+                `[El Rey de Gondor] "${cfg.ruta}" sin malla propia; usando skin y modelo 3D propio de ${clave} (nunca la skin de Aragorn).`
               );
               liberarEscenaCompletaGPU(escena);
               return null;

@@ -815,18 +815,20 @@ window.addEventListener("keydown", (e) => {
           }
         }
         const pH = isMoria ? 10.2 : 8.2;
-        addBox(grupoEscenario, 2.4, pH + 1.6, 3.6, fogGateCX - 5.0, gateY + pH * 0.5 - 0.5, -26, trimMat);
-        addBox(grupoEscenario, 2.4, pH + 1.6, 3.6, fogGateCX + 5.0, gateY + pH * 0.5 - 0.5, -26, trimMat);
+        const esNivelReconstruido = isMT || isMoria || isIsengard || isHelm || isMordor;
+        const pDepth = esNivelReconstruido ? 2.0 : 3.6;
+        addBox(grupoEscenario, 2.4, pH + 1.6, pDepth, fogGateCX - 5.0, gateY + pH * 0.5 - 0.5, -26, trimMat);
+        addBox(grupoEscenario, 2.4, pH + 1.6, pDepth, fogGateCX + 5.0, gateY + pH * 0.5 - 0.5, -26, trimMat);
         // Colisionadores sólidos individuales en ambos pilares del portal de la Arena del Jefe (vano central libre)
-        pushCollider3D(fogGateCX - 6.4, -28.0, fogGateCX - 3.7, -24.0, pH + 6.0);
-        pushCollider3D(fogGateCX + 3.7, -28.0, fogGateCX + 6.4, -24.0, pH + 6.0);
-        addBox(grupoEscenario, 12.6, 1.9, 3.8, fogGateCX, gateY + pH + 0.6, -26, wallMat);
-        addBox(grupoEscenario, 8.8, 1.0, 4.0, fogGateCX, gateY + pH + 1.9, -26, trimMat);
+        pushCollider3D(fogGateCX - 6.2, -27.2, fogGateCX - 3.8, -24.8, pH + 6.0);
+        pushCollider3D(fogGateCX + 3.8, -27.2, fogGateCX + 6.2, -24.8, pH + 6.0);
+        addBox(grupoEscenario, 12.6, 1.9, pDepth + 0.2, fogGateCX, gateY + pH + 0.6, -26, wallMat);
+        addBox(grupoEscenario, 8.8, 1.0, pDepth + 0.4, fogGateCX, gateY + pH + 1.9, -26, trimMat);
         if (isMoria) {
-          addBox(grupoEscenario, 13.0, 14, 3.6, fogGateCX, gateY + pH + 8.2, -26, wallMat);
-          buildDwarvenBrazier3D(fogGateCX - 5.6, -22.6, 1.1);
-          buildDwarvenBrazier3D(fogGateCX + 5.6, -22.6, 2.9);
-        } else {
+          addBox(grupoEscenario, 13.0, 14, pDepth, fogGateCX, gateY + pH + 8.2, -26, wallMat);
+        }
+        // Fase 25A · En los 5 niveles reconstruidos las antorchas del umbral ya se colocan sobre walkableSurface en niveles.js (evita postes fantasma en las escaleras de Helm/MT/Mordor)
+        if (!esNivelReconstruido) {
           buildStandingTorch3D(fogGateCX - 5.4, -22.8, 1.1, 0xff9429);
           buildStandingTorch3D(fogGateCX + 5.4, -22.8, 2.9, 0xff9429);
         }
@@ -1257,12 +1259,11 @@ window.addEventListener("keydown", (e) => {
         // Muro Norte dividido alrededor del paso bajo a Calzada (wx ∈ [-8, 14] abierto) y rampa al Dique (wx ∈ [22, 36] abierto)
         crearMuroSolido(grupoEscenario, 8.4, 5.2, 1.8, 18.0, 2.6, 36.0, iseTrimMat, { h3D: 16 });
         crearMuroSolido(grupoEscenario, 5.4, 5.2, 1.8, 38.7, 2.6, 36.0, iseTrimMat, { h3D: 16 });
-        // Pilares de hierro y andamios periféricos en la Explanada (sin bloquear combate central)
-        for (const [px, pz] of [[0.0, 68.5], [16.0, 68.5], [32.0, 68.5]]) {
-          addIse(1.4, 7.5, 1.4, px, 3.75, pz, darkIronMat);
+        // Pilares de hierro sólidos en el borde Sur de la Explanada (Box3 acoplado, sin pasarela fantasma atravesable)
+        for (const [px, pz] of [[0.0, 70.5], [16.0, 70.5], [32.0, 70.5]]) {
+          crearMuroSolido(grupoEscenario, 1.4, 7.5, 1.4, px, 3.75, pz, darkIronMat, { h3D: 8.0 });
           addWhiteHandBanner(px, 4.5, pz - 0.8, Math.PI);
         }
-        addIse(34.0, 0.35, 2.4, 16.0, 6.8, 68.5, iseWoodMat, 3.0);
 
         // --- ZONA 3: FOSAS DE FUNDICIÓN (Ala Sur-Este opcional: rampa 12m wx 40->48, fosa 26m x 26m wx 48..74, wz 40..66, y = -2.2) ---
         for (let i = 0; i < 10; i++) {
@@ -1335,9 +1336,7 @@ window.addEventListener("keydown", (e) => {
         crearMuroSolido(grupoEscenario, 1.8, 4.8, 37.6, -24.9, 2.4, -8.0, iseStoneMat, { h3D: 16 });
         crearMuroSolido(grupoEscenario, 1.8, 4.8, 18.4, 14.9, 2.4, -17.2, iseStoneMat, { h3D: 16 });
         crearMuroSolido(grupoEscenario, 1.8, 4.8, 6.4, 14.9, 2.4, 7.6, iseStoneMat, { h3D: 16 });
-        // Muro Norte flanqueando la Puerta de Niebla (wx ∈ [-4.4, 4.4] abierto hacia Anillo de Orthanc)
-        crearMuroSolido(grupoEscenario, 20.4, 5.2, 1.8, -14.8, 2.6, -26.0, iseStoneMat, { h3D: 18 });
-        crearMuroSolido(grupoEscenario, 10.4, 5.2, 1.8, 9.8, 2.6, -26.0, iseStoneMat, { h3D: 18 });
+        // Fase 25A · Eliminado muro duplicado en wz=-26.0 (el perímetro de Zona 6 Anillo de Orthanc ya cierra ambos lados de la Puerta de Niebla)
         // Carros de asedio y herrería en los flancos de la Calzada
         for (const [cx, cz] of [[-17.5, -4.0], [-17.5, -18.0]]) {
           crearMuroSolido(grupoEscenario, 3.6, 1.5, 1.8, cx, 0.75, cz, woodPlankMat, { h3D: 2.0 });

@@ -807,7 +807,7 @@ function aplicarArmaActivaAragorn(u) {
         state.helmSiegeBarriers.userData.edgeMat.opacity = 0.42 + Math.sin(state.worldTime * 6.0) * 0.14;
       }
 
-      // Fase 19 + 23B · Visibilidad/spawn progresivo por distancia (los últimos <= 5 rezagados siempre visibles para no bloquear el sello)
+      // Fase 25A · Visibilidad limpia a 68m (histéresis 72m) para evitar enemigos invisibles y parpadeo a media distancia
       const room = getCurrentRoom();
       const restantesNivel = contarEnemigosRestantesNivel(room);
       const forzarVisRezagados = restantesNivel > 0 && restantesNivel <= 5;
@@ -822,26 +822,18 @@ function aplicarArmaActivaAragorn(u) {
         if (orc.hp > 0 && !orc.bossHidden) {
           if (orc.isBoss) {
             vis = Boolean(room && room.fogGateCrossed);
+          } else if (forzarVisRezagados || orc.aggroed) {
+            orc._revealed = true;
+            vis = true;
           } else {
-            if (forzarVisRezagados) {
-              orc._revealed = true;
-              vis = true;
-            } else {
-              if (!orc._revealed && distM <= 28.0) {
-                orc._revealed = true;
-                orc._revealFade = 0.01;
-                spawnParticles(orc.x, orc.y, 6, ["#d8d2c5", "#9aa2ad"]);
-              }
-              if (!orc.aggroed && distM > 32.0) {
-                vis = false;
-              } else {
-                vis = Boolean(orc._revealed || orc.aggroed || distM <= 28.0);
-              }
-            }
+            // Histéresis estable 68m -> 72m sin encendidos/apagados bruscos ni escala pulsante
+            const radioVis = orc.mesh.visible ? 72.0 : 68.0;
+            vis = distM <= radioVis;
+            if (vis) orc._revealed = true;
           }
         }
         orc.mesh.visible = vis;
-        const wantShadow = vis && (orc.isBoss || distM < 26.0);
+        const wantShadow = vis && (orc.isBoss || distM < 28.0);
         if (orc._castShadowOn !== wantShadow) {
           orc._castShadowOn = wantShadow;
           setCastShadowMeshes(orc.mesh, wantShadow);
@@ -1003,9 +995,8 @@ function aplicarArmaActivaAragorn(u) {
           }
         }
 
-        // Animación de modelos .FBX (AnimationMixer con animations[0])
-        // Fase 2B: si el enemigo está desactivado fuera de su radio de activación, saltamos mixer.update(dt) para ahorrar CPU
-        if (ou.glbInst && orc._iaActiva !== false) {
+        // Fase 25A · Animación continua y estable de AnimationMixer para todos los enemigos visibles dentro de 55m (sin parpadeos ni T-pose)
+        if (ou.glbInst && (orc.isBoss || distM <= 55.0)) {
           const gi = ou.glbInst;
           const orcSpd = Math.hypot(orc.vx, orc.vy);
           const orcMoving = orcSpd > 6;
